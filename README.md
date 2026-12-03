@@ -162,6 +162,47 @@ request, since a codelist asked of Eurostat comes from the cache. A codelist tha
 second base asked has, of which none is known, costs the first base's refusal again for each
 page.
 
+### A dataset's structure
+
+```python
+from xippios.eurostat import get_dataset_structure, list_dataset_codes
+
+milk = get_dataset_structure("apro_mk_cola")
+milk.data.label  # "Production of main cows' milk products - annual data"
+milk.data.obs_count, milk.data.obs_period_overall_latest  # (9502, "2025")
+[(d.id, d.codelist, d.code_count) for d in milk.data.dimensions]
+# [("freq", "FREQ", 1), ("milkitem", "MILKITEM", 3), ("dairyprod", "DAIRYPROD", 10),
+#  ("unit", "UNIT", 2), ("geo", "GEO", 45), ("TIME_PERIOD", None, None)]
+milk.meta.vintage  # "2026-11-05T11:00:00+0100": the dataset's last update, as printed
+list_dataset_codes("apro_mk_cola", search="austria").data
+# [DatasetCode(dimension="geo", code="AT", label="Austria")]
+soya = list_dataset_codes("DS-045409", dimension="product", search="1201")
+soya.data[0]
+# DatasetCode(dimension="product", code="1201", label="Soya beans, whether or not broken")
+```
+
+`get_dataset_structure(dataset_code, *, lang=Lang.EN)` answers one record: the dataset's
+title, its last data update and structure change, with Eurostat's zone, its number of
+values and its first and last period, and its dimensions in key order, the order of
+`download_dataset`'s `key`, each with its label, its codelist, which `list_codes` lists
+whole, and how many of its codes the dataset holds; the time dimension comes last. Each is
+`None` where Eurostat prints none. `list_dataset_codes(dataset_code, *, dimension=None,
+search=None, lang=Lang.EN)` answers the codes the dataset holds, the values its filters
+take, one row each with its dimension and label; `dimension` keeps one dimension, `"time"`
+the periods, and `search` keeps a code or label that holds its text. Both read Eurostat's
+structure in SDMX-ML (`dataflowQuery`): one request on the main base, whose answer lists
+the codes the dataset uses, so its codes come with their labels in English, French and
+German, and no periods. A `DS-` dataset takes two requests on the Comext base, its dataflow
+and its content constraint (`contentConstraintQuery`), the codes and periods it holds; its
+dimensions have no label there, and the labels of its codes come from the codelists that
+`list_codes` reads, the package's copy in English without a request, so a trade dataset in
+French sends twelve at most. An answer in SDMX-ML is not cached, so a call asks again. A
+dataset Eurostat does not hold raises `NotFoundError`, which names the closest codes of the
+table of contents; a dimension the dataset lacks raises `InvalidRequestError` after the
+dataflow is asked. Over MCP `eurostat_list_dataset_codes` takes up to 1,000 codes within
+the family's 64 KB and takes no `offset`: a trade dataset's tens of thousands of products
+are cut with a note that names `dimension` and `search`.
+
 ### Bulk download
 
 ```python

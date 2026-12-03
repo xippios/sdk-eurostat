@@ -18,7 +18,7 @@ this file.
 | Credentials | none; the API is open |
 | Rate limit | 30 requests per minute, burst 1; a self-imposed pace, upstream documents no rate in numbers (sdk-core ADR-0033); the user guide states a fair-use rule without a number: past thresholds it does not give on concurrent requests, requests and extraction cost per day, 7 and 30 days, requests are answered asynchronously (`docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md`, "Fair use of the service"); enforced client-side in `_client.py` |
 | Write tools | no, this package is read-only |
-| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes gzip-compressed (`compressed=true`), the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, the plain file too, as `api.sdmx.data_query` writes it without `compressed`; the parser tests read the samples under `tests/fixtures/files/`, these and the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020) |
+| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes gzip-compressed (`compressed=true`), the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, the plain file too, as `api.sdmx.data_query` writes it without `compressed`; the parser tests read the samples under `tests/fixtures/files/`, these and the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020); and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's structure queries, read by `parse/sdmx_structure.py` with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API.
@@ -91,8 +91,8 @@ What Eurostat does that its documentation does not state stands in
 `docs/upstream/OBSERVED.md` once, each note with the probe that showed it: the empty cube
 for a code that matches nothing, the shapes of its refusals and of its asynchronous
 answers, what the Comext base answers otherwise than the main one, SDMX-CSV's media type,
-a codelist's one version and the codelists that the Comext base's data structures name.
-This section holds what the package does with it and cites a note by its heading.
+a codelist's one version, the codelists that the Comext base's data structures name, the
+SOAP fault of a structure query and what a Comext dataflow lacks. This section holds what the package does with it and cites a note by its heading.
 
 `get_data` checks before its request the codes of each filter whose dimension exactly one
 packaged codelist of the dataset's base feeds (`tasks.CHECKED_FILTERS`): a code the
@@ -125,7 +125,27 @@ estimate and its limit, which `QueryTooLarge` carries.
 Eurostat's positions for trade no regular code holds, and its one code of five characters is
 `TOTAL`.
 
-Two kinds of fixture beyond the recorded `<wrapper>/<case>.json`:
+The client's cache keeps a body of up to 16 MiB (`_client.CACHE_MAX_BYTES`), twice core's
+8 MiB (conventions §6): CXT_NC is about 6 MB with English labels and in French or German may
+pass 8 MiB, and `list_codes` is paged over MCP, each page after the first answered from the
+cache without a request (conventions §8; sdk-core ADR-0061, decision 9). A body over the
+bound is fetched again for each page.
+
+`get_dataset_structure` and `list_dataset_codes` read a dataset's structure in SDMX-ML, the
+one form that holds it (ADR-0001), through `api.sdmx.dataflow_query` and
+`api.sdmx.content_constraint_query`, which take the base as `base_url` as
+`code_list_query` does. On the main base the dataflow with `references=descendants` and
+`detail=referencepartial` answers all of it in one request, its codelists cut to the codes
+the dataset uses. A `DS-` dataset's dataflow with its codelists could be tens of MB, so the
+Comext base is asked for the dataflow with `references=children` and for the content
+constraint, the codes it holds, and their labels come from `list_codes`, which reads its
+packaged copies in English without a request ("A dataflow of the Comext base names no
+concept and counts no values"). Core caches no answer in SDMX-ML, so neither tool is paged
+and each description states the most requests one call sends. `classify` reads a SOAP fault
+at HTTP 404 as `NotFoundError` on any path, a codelist's too ("A structure query answers an
+unknown dataflow with a SOAP fault").
+
+Three kinds of fixture beyond the recorded `<wrapper>/<case>.json`:
 
 `tests/fixtures/data_query/*_compressed.json` holds a gzip file as its body, which no grep
 reads: it is stored base64 (`body_base64`, recorded with `Scrub(allow_binary=True)`) and
@@ -138,3 +158,11 @@ its `--samples` run from the answers it packaged; `sdmx-csv/` the response bodie
 recorded `tests/fixtures/data_query/` exchanges, byte for byte.
 `tests/fixtures/files/README.md` gives each one's release, URL, sha256 and fetch time
 (sdk-core ADR-0020 decision 6).
+
+`tests/fixtures/content_constraint_query/DS-045409.json` is a sample, never written by hand:
+DS-045409's content constraint answers about 1 MB, over the cap, so
+`scripts/cut_constraint_sample.py` cuts the answer recorded whole by whole elements as it
+has them, every key value but `product`'s, which keeps the codes of CN chapter 12, and marks
+it `sample: true` with the whole answer's `original_bytes` and `sha256` (conventions §10).
+The fixture keeps the recorded request, headers and `recorded_at`, its provenance; a test
+of it asserts shapes, never its sizes.
