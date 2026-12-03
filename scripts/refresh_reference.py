@@ -324,7 +324,7 @@ def read_toc(path: Path) -> Toc:
 
 
 def toc_list(toc: Toc, fetched: datetime) -> PackagedList:
-    """The packaged TOC: every leaf under upstream's field names, in tree order.
+    """The packaged TOC: every leaf in tree order, each its ``Dataset`` whole.
 
     A leaf's record is its ``Dataset`` whole, as ``dump_upstream`` writes it: every field,
     under the name the TOC prints where the field has one (``lastUpdate``, ``dataStart``)

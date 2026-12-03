@@ -55,13 +55,17 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
 The script, not the package, parses the TOC's XML, and it reads the codelists and the list
 of dataflows as JSON-stat (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6);
 at run time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001). A record's fields are upstream's
-(`lastUpdate`, `dataStart`), and `path`, `code` and `label` name what the package reads
-out of the tree's nesting and a codelist's `category`. No enum is generated from these lists, too
+where upstream names them (`lastUpdate`, `dataStart`), and `path`, `metadata_html`, `code`
+and `label` name what the package reads out of the tree's nesting, a leaf's `metadata`
+link in the `html` format and a codelist's `category`. No enum is generated from these lists, too
 large for one, so the package holds no `enums.py`.
 
 Each packaged-list file holds `{"param", "endpoint", "fetched", "records"}` and an
-optional `"note"`, upstream's records under upstream's field names, written by
-`/refresh-reference-data`'s script, `scripts/refresh_reference.py`, with
+optional `"note"`. The records of `comext_dataflows.json` keep upstream's field names
+whole, each dataflow as Eurostat sent it; a leaf of `toc.json` carries the package's
+`path` and `metadata_html` beside the names the TOC prints; and a codelist's file holds
+the package's `code` and `label` alone, read out of the answer's `category`. The files are
+written by `/refresh-reference-data`'s script, `scripts/refresh_reference.py`, with
 `PackagedList.write`, never by hand, and read with `PackagedList.load`; the script
 rewrites the table below, a run with `--only` the rows of the lists it names and no
 other. One row per packaged list: Origin is the endpoint it was fetched from, the path

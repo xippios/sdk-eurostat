@@ -382,14 +382,15 @@ async def test_list_codes_na_item_in_french() -> None:
     """A codelist the package does not carry, with French labels, as Eurostat serves it now.
 
     One request, on the main base. No label is asserted, since Eurostat may reword one: the
-    answer is Eurostat's own where the path is the endpoint, and it has codes with labels.
+    answer is Eurostat's own, with ``codeListQuery`` as the endpoint, and it has codes with
+    labels.
     """
     assert "NA_ITEM" not in params.CODELISTS
     result = await tasks.list_codes_async("na_item", lang=Lang.FR)
     assert result.data
     assert all(code.code for code in result.data)
     assert any(code.label for code in result.data)
-    assert result.meta.endpoint == "sdmx/2.1/codelist/ESTAT/NA_ITEM"
+    assert result.meta.endpoint == "codeListQuery"
     assert result.meta.vintage
     assert result.meta.request["lang"] == "FR"
 
