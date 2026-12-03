@@ -408,6 +408,19 @@ def test_toc_list_is_a_packaged_list_of_the_leaves(tmp_path: Path) -> None:
     assert info.count == len(toc.leaves)
 
 
+def test_toc_list_writes_the_packaged_toc_again_unchanged(tmp_path: Path) -> None:
+    """``toc_list`` writes each leaf with every ``Dataset`` field and nothing more: the
+    package's ``toc.json``, read into its leaves and written again with its own ``fetched``,
+    is the same file byte for byte, without a request
+    (https://github.com/xippios/sdk-eurostat/issues/134)."""
+    committed = (REFERENCE / "toc.json").read_bytes()
+    packaged = PackagedList.model_validate_json(committed)
+    leaves = packaged.parse(Dataset, source="eurostat")
+    toc = script.Toc(creation_date=params.list_info()[params.TOC].creation_date, leaves=leaves)
+    script.toc_list(toc, packaged.fetched).write(tmp_path / "toc.json")
+    assert (tmp_path / "toc.json").read_bytes() == committed
+
+
 def test_codelist_list_keeps_upstream_order_and_labels() -> None:
     payload, codelist = statinfo()
     packaged = script.codelist_list(codelist, FETCHED)
