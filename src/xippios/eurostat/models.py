@@ -666,7 +666,7 @@ class DataflowExtension(UpstreamModel):
 class ComextDataflow(UpstreamModel):
     """One DS- dataset of the Comext base, as its dataflow in the base's list names it.
 
-    The table of contents holds no DS- dataset, so ``list_datasets`` answers each from its
+    The table of contents holds no DS- dataset, so ``list_dataflows`` answers each from its
     dataflow (``Dataflow.record``): its ``id`` and ``label``, and the annotations it is found
     and dated by under their types' names snake_cased, each value as the dataflow prints it
     (conventions §3; sdk-core ADR-0060, decisions 1 and 8). The list gives no folder, period
@@ -723,7 +723,7 @@ class Dataflow(UpstreamModel):
         return next((item for item in self.extension.annotation if item.type == type_), None)
 
     def record(self) -> ComextDataflow:
-        """The dataflow as ``list_datasets`` answers it, a ``ComextDataflow``.
+        """The dataflow as ``list_dataflows`` answers it, a ``ComextDataflow``.
 
         ``id`` and ``label`` are its own, ``dissemination_object_type`` the title of
         ``DISSEMINATION_OBJECT_TYPE`` as printed, ``update_data`` and ``update_structure``

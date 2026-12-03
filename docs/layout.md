@@ -58,8 +58,8 @@ src/xippios/eurostat/
   params.py        CODELISTS, each codelist's base and dimension, which get_data's check of a
                    filter's code reads (tasks.CHECKED_FILTERS), and the readers of the
                    packaged lists: packaged(), a list's file, datasets(), the table of
-                   contents and the Comext base's datasets, codes(), a codelist,
-                   list_info(), the index lists.json
+                   contents' leaves, dataflows(), the Comext base's datasets, codes(), a
+                   codelist, list_info(), the index lists.json
   reference/       the table of contents, twelve codelists of the main base and six of the
                    Comext base (CXT_PRODCOM2_SOLD, CXT_PRODCOM2_TOTAL, CXT_INDICATORS, CXT_NC,
                    CXT_FREE_ISO, CXT_EU_FLUX), the Comext base's list of its dataflows

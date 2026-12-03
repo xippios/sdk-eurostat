@@ -56,10 +56,9 @@ code alone. ``get_dataset_structure`` and ``list_dataset_codes`` call them.
 ``dataflow_query_json`` is the second function on ``dataflowQuery``: it sends
 ``format=JSON``, "JSON for JSON-stat", and reads the list of dataflows it answers
 (``models.DataflowCollection``). ``scripts/refresh_reference.py`` calls it for the Comext
-base's ``all``, the list of the DS- datasets, which ``list_datasets`` serves beside the
-table of contents. Without ``base_url`` it asks the Comext base for a DS- id and the main
-base for any other (``_client.url_for``); ``all`` is no DS- code, so the refresh names the
-Comext base.
+base's ``all``, the list of the DS- datasets, which ``list_dataflows`` serves. Without
+``base_url`` it asks the Comext base for a DS- id and the main base for any other
+(``_client.url_for``); ``all`` is no DS- code, so the refresh names the Comext base.
 
 ``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}``,
 ``data/{flowRef}/{key}`` and ``data/{flowRef}/{key}/{providerRef}``, method ``GET`` with the

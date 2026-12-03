@@ -10,6 +10,7 @@ from xippios.eurostat.tasks import (
     get_data,
     get_dataset_structure,
     list_codes,
+    list_dataflows,
     list_dataset_codes,
     list_datasets,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "get_data",
     "get_dataset_structure",
     "list_codes",
+    "list_dataflows",
     "list_dataset_codes",
     "list_datasets",
 ]

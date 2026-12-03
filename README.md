@@ -104,7 +104,7 @@ result above 64 KB is replaced by a preview and a note.
 ### Datasets and codes
 
 ```python
-from xippios.eurostat import list_codes, list_datasets
+from xippios.eurostat import list_codes, list_dataflows, list_datasets
 
 milk = list_datasets(search="milk")  # 24 leaves: "milk" in a code, a title or a folder
 cola = list_datasets(search="apro_mk_cola").data[0]
@@ -115,7 +115,7 @@ cola.last_update, cola.data_start, cola.data_end  # (date(2026, 11, 5), "1968", 
 cola.metadata_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
 milk.meta.vintage, milk.meta.published_at  # "20261203T1000", 2026-12-03 10:00 without a zone
 list_datasets(search="Milk and milk products")  # the 20 leaves below the folder
-trade = list_datasets(search="DS-045409").data[0]  # a dataflow of the Comext base
+trade = list_dataflows(search="DS-045409").data[0]  # a dataflow of the Comext base
 trade.id, trade.label  # ("DS-045409", "EU trade since 1988 by HS2-4-6 and CN8")
 trade.dissemination_object_type, trade.update_data  # "DATASET", 2026-11-13 11:00+01:00
 trade.esms_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/ext_go_detail_sims.htm"
@@ -128,8 +128,8 @@ list_codes("geo", lang="FR")  # French labels, asked of Eurostat
 list_codes("milkitem", version="3.0")  # one version of a codelist, asked of Eurostat
 ```
 
-`list_datasets`, and `list_codes` for eighteen codelists in English, answer from lists
-packaged with this version, without a request: `meta.retrieved_at` is when the package
+`list_datasets`, `list_dataflows`, and `list_codes` for eighteen codelists in English,
+answer from lists packaged with this version, without a request: `meta.retrieved_at` is when the package
 fetched the list, `meta.endpoint` the operation it came from.
 `list_datasets(*, search=None)` reads Eurostat's table of contents
 (`catalogue/toc/xml`): every dataset and pre-defined table of the navigation tree, over
@@ -137,20 +137,21 @@ fetched the list, `meta.endpoint` the operation it came from.
 folders above it (`path`, joined with `" > "`), its last update and structure change, each a
 `date` that Eurostat prints day first (`"05.11.2026"`), its first and last period and its
 number of values as Eurostat prints them, and the link to the page that explains it
-(`metadata_html`), each `None` where it prints none. After the leaves come the datasets of
-the Comext base, whose codes start with `DS-`, from its list of dataflows
-(`sdmx/2.1/dataflow/ESTAT/all` there), which the table of contents does not hold: Comext's
-trade and Prodcom's production datasets, each a `ComextDataflow` under its dataflow's own
-names, its `id` and `label`, its `dissemination_object_type` as printed, the times of its
-last data update and structure change with the zone that Eurostat prints (`update_data`,
-`update_structure`) and the link to its explanation (`esms_html`). Neither list takes a
-filter, so the package filters after the fetch: `search` keeps a leaf whose code, title or
-`path` contains the text, ignoring case, so a folder's title keeps the leaves below it,
-`"Milk and milk products"` 20, in the folders under it too, and a dataflow whose `id` or
-`label` does.
+(`metadata_html`), each `None` where it prints none. The table takes no filter, so the
+package filters after the fetch: `search` keeps a leaf whose code, title or `path` contains
+the text, ignoring case, so a folder's title keeps the leaves below it, `"Milk and milk
+products"` 20, in the folders under it too.
 `meta.vintage` is the table of contents' `creationDate` as printed and `meta.published_at`
-the same time, which Eurostat prints without a zone, so `meta.published_at_naive` is set;
-`meta.retrieved_at` is the older fetch of the two lists, and a note names the second.
+the same time, which Eurostat prints without a zone, so `meta.published_at_naive` is set.
+`list_dataflows(*, search=None)` reads the datasets of the Comext base, whose codes start
+with `DS-`, from its list of dataflows (`sdmx/2.1/dataflow/ESTAT/all` there), which the
+table of contents does not hold: Comext's trade and Prodcom's production datasets, each a
+`ComextDataflow` under its dataflow's own names, its `id` and `label`, its
+`dissemination_object_type` as printed, the times of its last data update and structure
+change with the zone that Eurostat prints (`update_data`, `update_structure`) and the link
+to its explanation (`esms_html`). The list takes no filter either: `search` keeps a
+dataflow whose `id` or `label` contains the text, ignoring case. `meta.vintage` is the
+list's `updated` as printed and `meta.published_at` the same time with its zone.
 `list_codes(codelist, *, search=None, lang=Lang.EN, version=None)` lists any of Eurostat's
 SDMX codelists by its id, case-insensitive, which is mostly the dimension's own name.
 Eighteen come from the package with English labels: FREQ, GEO, UNIT, CROPS, STRUCPRO,
@@ -180,11 +181,11 @@ for one that names none, such as CXT_EU_FLUX; `meta.endpoint` is the operation's
 one of the Comext base. `version` left out answers the package's copy of a packaged
 codelist in English, fetched at `meta.retrieved_at`, where Eurostat's own default is the
 latest, which `"latest"` asks for. `search` keeps the codes whose code or label contains the
-text, ignoring case. Over MCP `eurostat_list_datasets`
-keeps the family's cap and `eurostat_list_codes` takes up to 1,000 codes within the
+text, ignoring case. Over MCP `eurostat_list_datasets` and `eurostat_list_dataflows`
+keep the family's cap and `eurostat_list_codes` takes up to 1,000 codes within the
 family's 64 KB, so every packaged codelist but GEO, the two PRODCOM product lists and
-CXT_NC comes whole. Both tools take `offset`, the rows already shown, and the note of a
-cut answer names `search` and the `offset` to continue with; the next page sends no
+CXT_NC comes whole. The three tools take `offset`, the rows already shown, and the note of
+a cut answer names `search` and the `offset` to continue with; the next page sends no
 request, since a codelist asked of Eurostat comes from the cache, and a codelist that only
 the second base has is asked there first, from the cache too.
 
@@ -345,13 +346,14 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
 | `getData` (`statistics/1.0/data/{datasetCode}`) | `get_data(dataset_code, filters)`, a JSON-stat cube | `eurostat_get_data` | alpha |
-| `getTocXml` (`catalogue/toc/xml`) and, on the Comext base, `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/all`), packaged | `list_datasets(search)`, the datasets and tables of the table of contents and the DS- datasets of the Comext base as their dataflows | `eurostat_list_datasets` | alpha |
+| `getTocXml` (`catalogue/toc/xml`), packaged | `list_datasets(search)`, the datasets and tables of the table of contents | `eurostat_list_datasets` | alpha |
+| `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/all`) on the Comext base, packaged | `list_dataflows(search)`, the DS- datasets of the Comext base as their dataflows | `eurostat_list_dataflows` | alpha |
 | `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), eighteen codelists packaged in English | `list_codes(codelist, search, lang, version)`, the codes of any codelist of either base | `eurostat_list_codes` | alpha |
 | `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), each form of the query | `download_dataset(flow_ref, key, dest)`, a file on disk in the form asked, Eurostat's own default without a setting, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
 | `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/{resourceID}/1.0`), SDMX-ML, and `contentConstraintQuery` for a `DS-` dataset | `get_dataset_structure(dataset_code, lang)`, a dataset's title, last updates, size, periods and dimensions | `eurostat_get_dataset_structure` | alpha |
 | the same | `list_dataset_codes(dataset_code, dimension, search, lang)`, the codes a dataset holds, each with its dimension and label | `eurostat_list_dataset_codes` | alpha |
 
-Five of these six tasks choose the base URL by a code: `get_data`, `download_dataset`,
+Five of these seven tasks choose the base URL by a code: `get_data`, `download_dataset`,
 `get_dataset_structure` and `list_dataset_codes` request a dataset whose code starts with
 `DS-`, Eurostat's Comext and Prodcom datasets, on
 `https://ec.europa.eu/eurostat/api/comext/dissemination`, and every other on the main base
@@ -361,8 +363,9 @@ DS-059341. `list_codes` requests a codelist whose id starts with `CXT_` on the C
 base first and every other on the main base first, and on the other one where the first
 has no such codelist; of the eighteen packaged, twelve are the main base's and six the
 Comext base's, CXT_PRODCOM2_SOLD and CXT_NC among them, the products of the Prodcom and
-trade datasets. `list_datasets` lists the main base's table of contents, and the Comext and
-Prodcom datasets from the Comext base's list of its dataflows, since the Comext base answers
+trade datasets. `list_datasets` lists the main base's table of contents, and
+`list_dataflows` the Comext and Prodcom datasets from the Comext base's list of its
+dataflows, since the Comext base answers
 `catalogue/toc/xml` with HTTP 404, though its WADL lists it (`docs/upstream/OBSERVED.md`,
 "The Comext base answers the table of contents with HTTP 404").
 
@@ -377,7 +380,7 @@ Six are served today, as the status table above names them: the Statistics API's
 table of contents, refreshed before each release with its copies of eighteen codelists and
 of the Comext base's list of its datasets. The dataflow query serves one dataset's
 structure, and its list of every dataflow of the Comext base, the one list of that base's
-datasets, is the copy that `list_datasets` reads.
+datasets, is the copy that `list_dataflows` reads.
 The other eleven wait for their public issues:
 
 - the Statistics API's lookups of the geo codes by level and of a country's label,
@@ -419,10 +422,10 @@ contents' query takes no parameter, and `list_datasets` leaves out what each lea
 beside its ten fields: its short description, its titles in French and German, the link to
 its reference metadata as SDMX, and the folders above it as records of their own
 (https://github.com/xippios/sdk-eurostat/issues/107). The Comext base's list of its datasets
-that `list_datasets` reads is one answer of the dataflow query, with `agencyID` `ESTAT`,
+that `list_dataflows` reads is one answer of the dataflow query, with `agencyID` `ESTAT`,
 `resourceID` `all`, every dataflow, and `format` `JSON`, the form the package reads, its
 default, SDMX-ML, and `TSV` left out, as above. Of the query's other parameters,
-`list_datasets` leaves out `version`, whose segment the query leaves out for the latest;
+`list_dataflows` leaves out `version`, whose segment the query leaves out for the latest;
 `lang`, whose default is English, as the table of contents' titles; `detail`, whose
 `allstubs` leaves out the annotations, which hold the times and the link, and whose other
 values give the list nothing beyond the default `full`, as the guide's table has them;

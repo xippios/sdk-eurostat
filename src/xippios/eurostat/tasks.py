@@ -40,19 +40,19 @@ the filter that is no dimension of the dataset (``docs/upstream/OBSERVED.md``, "
 base judges a query's size before its dimensions"), and each one's description says so
 (sdk-core ADR-0061, decision 8).
 
-``list_datasets``, and ``list_codes`` for a packaged codelist in English and without a
-version, answer from the packaged lists (``params``) without a request, by sdk-core
-ADR-0041 decision 1: ``meta.retrieved_at``
-is the list's ``fetched``, for ``list_datasets`` the older of its two lists', the table of
-contents and the Comext base's list of its dataflows, which a note names (conventions §4),
-``meta.endpoint`` the operation it was fetched from
-(``catalogue/toc/xml``, ``sdmx/2.1/codelist/ESTAT/<ID>``, or for a codelist of the
-Comext base its full URL), ``meta.total`` ``None``. Their release metadata (decision D4
-of https://github.com/xippios/sdk-eurostat/pull/6) comes from ``reference/lists.json``:
-for the table of contents
-``meta.vintage`` is its ``creationDate`` as printed (``"20261203T1000"``) and
-``meta.published_at`` the same time without a zone, ``published_at_naive`` set (sdk-core ADR-0041
-decision 2); for a codelist ``meta.vintage`` is its version (``"29.0"``) and
+``list_datasets``, ``list_dataflows``, and ``list_codes`` for a packaged codelist in
+English and without a version, answer from the packaged lists (``params``) without a
+request, by sdk-core ADR-0041 decision 1: ``meta.retrieved_at`` is the list's ``fetched``,
+``meta.endpoint`` the operation it was fetched from (``catalogue/toc/xml``,
+``sdmx/2.1/codelist/ESTAT/<ID>``, or for a list of the Comext base its full URL),
+``meta.total`` ``None``. Their release metadata (decision D4 of
+https://github.com/xippios/sdk-eurostat/pull/6) comes from ``reference/lists.json``: for
+the table of contents ``meta.vintage`` is its ``creationDate`` as printed
+(``"20261203T1000"``) and ``meta.published_at`` the same time without a zone,
+``published_at_naive`` set (sdk-core ADR-0041 decision 2); for the Comext base's list of
+its dataflows ``meta.vintage`` is its ``updated`` as printed
+(``"2026-12-03T12:21:11+0100"``) and ``meta.published_at`` the same time with its zone;
+for a codelist ``meta.vintage`` is its version (``"29.0"``) and
 ``meta.published_at`` its ``LAST_UPDATED`` annotation with the zone Eurostat prints, or
 ``None`` for a codelist without one (CXT_EU_FLUX).
 
@@ -101,7 +101,7 @@ parser of the package reads, gives neither, and a note says so (``UNREAD_FORMS``
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
@@ -112,7 +112,6 @@ from xippios.core import (
     InvalidRequestError,
     NotFoundError,
     PackagedCodes,
-    PackagedList,
     QueryTooLarge,
     Result,
     ResultCap,
@@ -166,6 +165,7 @@ __all__ = [
     "get_data",
     "get_dataset_structure",
     "list_codes",
+    "list_dataflows",
     "list_dataset_codes",
     "list_datasets",
 ]
@@ -174,8 +174,8 @@ MCP_INSTRUCTIONS = (
     "Eurostat dissemination API via xippios. "
     "Tools are read-only. "
     "eurostat_list_datasets finds a dataset's code in the table of contents, by a word of "
-    "its code, title or folders, and the Comext base's trade and production datasets, whose "
-    "codes start with DS-; "
+    "its code, title or folders, and eurostat_list_dataflows the Comext base's trade and "
+    "production datasets, whose codes start with DS-; "
     "eurostat_get_dataset_structure gives a dataset's dimensions, in key order, with their "
     "codelists, and eurostat_list_dataset_codes the codes it holds, the values its filters "
     "take; eurostat_list_codes lists the codes of any of Eurostat's codelists whole."
@@ -207,9 +207,13 @@ MCP_CAPS: Mapping[str, ResultCap] = {
     "list_datasets": ResultCap(
         paged=True,
         note=(
-            "pass search, a part of the code, the title or the folders (apro_mk, DS-, milk, "
-            "Milk and milk products), to see the rest"
+            "pass search, a part of the code, the title or the folders (apro_mk, milk, Milk "
+            "and milk products), to see the rest"
         ),
+    ),
+    "list_dataflows": ResultCap(
+        paged=True,
+        note="pass search, a part of the id or of the label (DS-, trade), to see the rest",
     ),
     "list_codes": ResultCap(
         max_rows=1000,
@@ -228,8 +232,9 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 
 ``get_data`` returns a cube, not a list, and ``get_dataset_structure`` one record, and both
 keep the default cap. The list tasks' caps add the note that names ``search``, and for
-``list_datasets`` the folders it reads too. ``list_datasets`` keeps the family's 200 rows or
-64 KB: no agent needs the whole table of contents at once (over 10,000 leaves, 492 bytes a
+``list_datasets`` the folders it reads too. ``list_dataflows`` keeps the family's 200 rows
+or 64 KB, which its eleven dataflows stay far below. ``list_datasets`` keeps them too: no
+agent needs the whole table of contents at once (over 10,000 leaves, 492 bytes a
 row on average as compact JSON with the link to a leaf's explanation, and 531 on the first
 page, so the bytes cut that page at 121 rows, as measured on the packaged lists, which a
 refresh moves), and a search of a word or a folder narrows it to what it looks for.
@@ -239,9 +244,10 @@ to the byte bound, every packaged one but GEO's thousands, the two PRODCOM produ
 whose labels are long, and CXT_NC's tens of thousands, which are cut with the note; UNIT's 773
 codes, the most of those that come whole, are about 57 KB as compact JSON.
 
-The caps of ``list_datasets`` and ``list_codes`` are paged, ``ResultCap(paged=True)``, so
-their tools take ``offset`` and a cut answer's note names the offset to continue with: the
-next page runs the task again and sends nothing, since both tasks read packaged tables
+The caps of ``list_datasets``, ``list_dataflows`` and ``list_codes`` are paged,
+``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names the
+offset to continue with: the next page runs the task again and sends nothing, since the
+three tasks read packaged tables
 (sdk-core ADR-0047, as amended), and a codelist that ``list_codes`` asked Eurostat for comes
 from the client's cache, which holds bodies up to ``_client.CACHE_MAX_BYTES`` for five
 minutes (sdk-core ADR-0061, decision 9). A codelist that only the second base of the two
@@ -617,71 +623,75 @@ CREATION_DATE = "%Y%m%dT%H%M"
 """How the TOC prints its ``creationDate``: ``"20261027T1000"``, no zone."""
 
 
-def _dataflows_note(flows: PackagedList, info: params.ListInfo) -> str:
-    """The note of ``list_datasets`` that names its second list, the Comext base's dataflows."""
-    return (
-        "The DS- datasets of the Comext base come from the package's copy of its list of "
-        f"dataflows ({flows.endpoint}), updated {info.updated} and fetched "
-        f"{flows.fetched.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}; the table of contents does not "
-        "hold them, so each comes as its dataflow, under the list's own names."
-    )
-
-
-def _searched(row: Dataset | ComextDataflow) -> tuple[str, ...]:
-    """The texts of a row that ``search`` reads.
-
-    A leaf's code, title and folders, a dataflow's id and label.
-    """
-    if isinstance(row, Dataset):
-        return row.code, row.title, row.path
-    return row.id, row.label
-
-
-async def list_datasets_async(
-    *, search: str | None = None
-) -> Result[list[Dataset | ComextDataflow]]:
+async def list_datasets_async(*, search: str | None = None) -> Result[list[Dataset]]:
     """Find Eurostat datasets and tables by code, title or folder.
 
-    Answers from the package's copies of Eurostat's table of contents and of the Comext
-    base's list of its datasets, without a request: every dataset and pre-defined table of
-    the navigation tree, over 10,000 leaves, then the Comext base's trade and production
-    datasets, whose codes start with ``DS-``. A leaf has its ``code``, what ``get_data``
-    takes, ``type``, English ``title``, folders (``path``), last data update and structure
-    change, periods, number of values and explanation (``metadata_html``). A DS- dataset
-    comes as its dataflow: ``id``, ``label``, ``dissemination_object_type``, the times
-    ``update_data`` and ``update_structure`` and ``esms_html``. Neither copy takes a
-    filter, so the package filters after the fetch, by ``search``. ``meta.vintage`` is the
-    table of contents' ``creationDate`` and ``meta.retrieved_at`` the older fetch of the
-    two copies, which a note names: a dataset added since is missing until a refresh.
+    Answers from the package's copy of Eurostat's table of contents, without a request:
+    every dataset and pre-defined table of the navigation tree, over 10,000 leaves. A leaf
+    has its ``code``, what ``get_data`` takes, ``type``, English ``title``, folders
+    (``path``), last data update and structure change, periods, number of values and
+    explanation (``metadata_html``). The copy takes no filter, so the package filters after
+    the fetch, by ``search``. The Comext base's DS- datasets, which the table of contents
+    does not hold, are ``list_dataflows``'s. ``meta.vintage`` is the table of contents'
+    ``creationDate`` and ``meta.retrieved_at`` the copy's fetch: a dataset added since is
+    missing until a refresh.
 
     Args:
         search: Text to look for, ignoring case, in a leaf's code, English title or
             ``path``, the folders above it, e.g. ``"apro_mk"``, ``"milk"`` or ``"Milk and
-            milk products"`` for the leaves below that folder, and in a DS- dataset's
-            ``id`` or ``label``, e.g. ``"DS-"``; give one, since the whole list is far more
-            than one answer shows. ``None`` keeps every row.
+            milk products"`` for the leaves below that folder; give one, since the whole
+            table is far more than one answer shows. ``None`` keeps every leaf.
     """
     toc = params.packaged(params.TOC)
-    flows = params.packaged(params.COMEXT_DATAFLOWS)
-    infos = params.list_info()
-    created = infos[params.TOC].creation_date
-    found = [row for row in params.datasets() if matches(search, *_searched(row))]
+    created = params.list_info()[params.TOC].creation_date
+    found = [
+        leaf for leaf in params.datasets() if matches(search, leaf.code, leaf.title, leaf.path)
+    ]
     meta = toc.meta(
         SOURCE,
         request={"search": search},
         vintage=created,
         published_at=_release_time(created, CREATION_DATE),
         published_at_naive=created is not None,
-    ).model_copy(
-        update={
-            "retrieved_at": min(toc.fetched, flows.fetched),
-            "notes": [_dataflows_note(flows, infos[params.COMEXT_DATAFLOWS])],
-        }
     )
     return Result(data=found, meta=meta)
 
 
 list_datasets = sync(list_datasets_async)
+
+
+async def list_dataflows_async(*, search: str | None = None) -> Result[list[ComextDataflow]]:
+    """Find the Comext base's datasets, Comext trade and Prodcom production, by id or label.
+
+    Answers from the package's copy of the Comext base's list of its dataflows, without a
+    request: its datasets, whose codes start with ``DS-``, which the table of contents that
+    ``list_datasets`` reads does not hold. Each has its ``id``, what ``get_data`` takes,
+    ``label``, ``dissemination_object_type``, the times of its last data update and
+    structure change with Eurostat's zone (``update_data``, ``update_structure``) and its
+    explanation (``esms_html``). The copy takes no filter, so the package filters after the
+    fetch, by ``search``. ``meta.vintage`` is the list's ``updated`` and
+    ``meta.retrieved_at`` the copy's fetch: a dataset added since is missing until a
+    refresh.
+
+    Args:
+        search: Text to look for, ignoring case, in a dataflow's ``id`` or ``label``, e.g.
+            ``"DS-"`` or ``"trade"``. ``None`` keeps every dataflow.
+    """
+    flows = params.packaged(params.COMEXT_DATAFLOWS)
+    updated = params.list_info()[params.COMEXT_DATAFLOWS].updated
+    published = _release_time(updated)
+    found = [flow for flow in params.dataflows() if matches(search, flow.id, flow.label)]
+    meta = flows.meta(
+        SOURCE,
+        request={"search": search},
+        vintage=updated,
+        published_at=published,
+        published_at_naive=published is not None and published.tzinfo is None,
+    )
+    return Result(data=found, meta=meta)
+
+
+list_dataflows = sync(list_dataflows_async)
 
 
 CODES_OF_A_DATASET = (
@@ -942,7 +952,8 @@ that ``list_codes`` reads (ADR-0001, decision 3)."""
 
 FIND_A_DATASET = (
     "list_datasets (over MCP, the tool eurostat_list_datasets) finds a dataset's code by a word "
-    "of its title, and a DS- dataset of Comext or Prodcom is named by its code alone."
+    "of its title, and list_dataflows (eurostat_list_dataflows) a DS- dataset's of Comext or "
+    "Prodcom."
 )
 """What closes the refusal of a dataset that Eurostat does not hold."""
 
@@ -1002,7 +1013,10 @@ def _call(task: str, request: Mapping[str, Any]) -> str:
 
 def _no_dataset(flow: str, call: str) -> NotFoundError:
     """The refusal of a dataset that Eurostat does not hold, raised after its request."""
-    codes = (_searched(row)[0] for row in params.datasets())
+    codes = (
+        *(leaf.code for leaf in params.datasets()),
+        *(flow.id for flow in params.dataflows()),
+    )
     leaves = {code.upper(): code for code in codes}
     close = ", ".join(dict.fromkeys(code for _, code in closest(flow, leaves)))
     hint = f"Did you mean {close}? " if close else ""
@@ -1143,9 +1157,9 @@ async def get_dataset_structure_async(
     ``NotFoundError``.
 
     Args:
-        dataset_code: The dataset's code, case-insensitive, as ``list_datasets`` gives it,
-            e.g. ``"apro_mk_cola"`` (cows' milk collection and dairy products, annual), or
-            ``"DS-045409"`` (EU trade by CN8 code).
+        dataset_code: The dataset's code, case-insensitive, as ``list_datasets`` or
+            ``list_dataflows`` gives it, e.g. ``"apro_mk_cola"`` (cows' milk collection and
+            dairy products, annual), or ``"DS-045409"`` (EU trade by CN8 code).
         lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``; a label
             that Eurostat has not translated comes in English.
     """
@@ -1537,7 +1551,8 @@ async def download_dataset_async(
         format: The file's form, Eurostat's ``format``: ``"SDMX_2.1_STRUCTURED"``, SDMX-ML
             2.1 Structure Specific Data, ``"SDMX-CSV"``, which ``parse_sdmx_csv`` reads,
             ``"JSON"``, JSON-stat, which ``parse_json_stat`` reads, or ``"TSV"``. ``None``,
-            the default, sends none, for Eurostat's SDMX-ML 2.1 Generic.
+            the default, sends none, for Eurostat's SDMX-ML 2.1 Generic, "which is supported
+            by default" (``sdmx2-1/data-query.md``).
         compressed: ``True`` asks for the file gzip-compressed (``compressed=true``), in
             any form, as the user guide documents the parameter for the data query without
             naming a form; ``False``, the default, sends nothing, for Eurostat's plain file.
