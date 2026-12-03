@@ -1,7 +1,7 @@
 {
   "param": "strucpro",
   "endpoint": "sdmx/2.1/codelist/ESTAT/STRUCPRO",
-  "fetched": "2026-11-27T07:26:53Z",
+  "fetched": "2026-12-03T11:28:35Z",
   "records": [
     {
       "code": "AR_THS_HA",

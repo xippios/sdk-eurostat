@@ -21,14 +21,16 @@ src/xippios/eurostat/
   errors.py        the Statistics API's fault model and its parsing, the SOAP fault's
                    too, for classify
   models.py        Cube, the JSON-stat 2.0 dataset, Codelist, Code, Dataset and SdmxCsvRow,
-                   the Sdmx* models of a structure message, DatasetStructure,
+                   DataflowCollection, a list of dataflows in JSON, whose Dataflow reads as
+                   a Dataset, the Sdmx* models of a structure message, DatasetStructure,
                    DatasetDimension and DatasetCode, and the value sets written by hand,
                    Lang, GeoLevel and LeafType
   api/
     statistics.py  getData, statistics/1.0/data/{datasetCode}: the cube with its updated
                    as printed, a PrintedCube
     sdmx.py        codeListQuery, one codelist in one version and language, dataflowQuery
-                   and contentConstraintQuery, a dataset's structure in SDMX-ML, and
+                   and contentConstraintQuery, a dataset's structure in SDMX-ML,
+                   dataflowQuery in JSON, dataflow_query_json, a list of dataflows, and
                    dataQuery, a data query streamed as SDMX-CSV to a file
     catalogue.py   getTocXml, the table of contents streamed to a file, which the reference
                    script alone reads
@@ -41,14 +43,16 @@ src/xippios/eurostat/
   params.py        CODELISTS, each codelist's base and dimension, which get_data's check of a
                    filter's code reads (tasks.CHECKED_FILTERS), and the readers of the
                    packaged lists: packaged(), a list's file, datasets(), the table of
-                   contents, codes(), a codelist, list_info(), the index lists.json
+                   contents and the Comext base's datasets, codes(), a codelist,
+                   list_info(), the index lists.json
   reference/       the table of contents, twelve codelists of the main base and six of the
                    Comext base (CXT_PRODCOM2_SOLD, CXT_PRODCOM2_TOTAL, CXT_INDICATORS, CXT_NC,
-                   CXT_FREE_ISO, CXT_EU_FLUX), and the index lists.json
+                   CXT_FREE_ISO, CXT_EU_FLUX), the Comext base's list of its dataflows
+                   (comext_dataflows) and the index lists.json
 scripts/
-  refresh_reference.py   declares LISTS, the nineteen lists, with the reader of the table of
-                         contents and the cut of the samples; --samples writes the samples
-                         under tests/fixtures/files/
+  refresh_reference.py   declares LISTS, the twenty lists, with the reader of the table of
+                         contents, the cut of the samples and the cap of twenty requests
+                         a run; --samples writes the samples under tests/fixtures/files/
   refresh_upstream.py    declares SNAPSHOT, its client of the website, the converter of the
                          user-guide pages and the rule that keeps a WADL file as recorded
   cut_constraint_sample.py  cuts DS-045409's content constraint, recorded whole, to the

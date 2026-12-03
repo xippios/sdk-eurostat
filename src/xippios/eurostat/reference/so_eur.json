@@ -1,7 +1,7 @@
 {
   "param": "so_eur",
   "endpoint": "sdmx/2.1/codelist/ESTAT/SO_EUR",
-  "fetched": "2026-11-27T07:27:08Z",
+  "fetched": "2026-12-03T11:28:47Z",
   "records": [
     {
       "code": "TOTAL",

@@ -1,7 +1,7 @@
 {
   "param": "milkitem",
   "endpoint": "sdmx/2.1/codelist/ESTAT/MILKITEM",
-  "fetched": "2026-11-27T07:26:55Z",
+  "fetched": "2026-12-03T11:28:38Z",
   "records": [
     {
       "code": "PTEN",

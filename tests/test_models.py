@@ -7,13 +7,14 @@ units and flags as text among its measures). Where a test needs a shape the serv
 not send (JSON-stat's dense ``value`` array, an incoherent cube), it derives it in memory
 from a recorded body and says so; no fixture is written. ``Lang``, ``GeoLevel`` and
 ``LeafType`` are read against the user guide's pages under ``docs/upstream/`` at test time
-(sdk-core ADR-0061, decision 12).
+(sdk-core ADR-0061, decision 12). A ``Dataset`` of the Comext base is read from the recorded
+list of its dataflows, ``tests/fixtures/dataflow_query/comext_all.json``.
 """
 
 import inspect
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,15 @@ from xippios.core import ValidationError, parse
 from xippios.core.testing import load_fixture
 
 from xippios.eurostat import tasks
-from xippios.eurostat.models import Cube, GeoLevel, Lang, LeafType, Observation
+from xippios.eurostat.models import (
+    Cube,
+    DataflowCollection,
+    Dataset,
+    GeoLevel,
+    Lang,
+    LeafType,
+    Observation,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "get_data"
 GUIDE = Path(__file__).parents[1] / "docs" / "upstream" / "user-guide" / "api-detailed-guidelines"
@@ -245,3 +254,115 @@ def test_leaf_type_holds_the_types_of_a_leaf_in_the_user_guide() -> None:
     types = named[1].split(", ")
     assert "folder" in types
     assert [member.value for member in LeafType] == [kind for kind in types if kind != "folder"]
+
+
+def comext_dataflows() -> tuple[dict[str, Any], DataflowCollection]:
+    body: dict[str, Any] = json.loads(
+        load_fixture(FIXTURES.parent / "dataflow_query" / "comext_all.json").response.body
+    )
+    return body, parse(DataflowCollection, body, source="eurostat", endpoint="dataflowQuery")
+
+
+def test_a_dataflow_reads_as_a_dataset_without_a_folder() -> None:
+    """A dataflow of the Comext base as a leaf would be: its id and label, its type from
+    ``DISSEMINATION_OBJECT_TYPE``, no folder, ``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, the
+    times of the last data update and structure change, with the zone that Eurostat prints,
+    the guide's ``lastUpdate`` and ``lastModified`` of a leaf, and ``ESMS_HTML``'s link,
+    the leaf's ``metadata`` in the ``html`` format."""
+    body, collection = comext_dataflows()
+    assert collection.class_ == "collection"
+    assert collection.updated == body["updated"]
+    flows = collection.link.item
+    assert len(flows) == len(body["link"]["item"])
+    trade = next(flow for flow in flows if flow.extension.id == "DS-045409")
+    dataset = trade.dataset()
+
+    def printed(kind: str, member: str) -> str:
+        found = trade.annotation(kind)
+        assert found is not None
+        value = getattr(found, member)
+        assert isinstance(value, str)
+        return value
+
+    assert dataset.code == "DS-045409"
+    assert dataset.type == LeafType.DATASET
+    assert dataset.title == trade.label == "EU trade since 1988 by HS2-4-6 and CN8"
+    assert dataset.path == ""
+    updated = datetime.fromisoformat(printed("UPDATE_DATA", "date"))
+    modified = datetime.fromisoformat(printed("UPDATE_STRUCTURE", "date"))
+    assert dataset.update_data == updated
+    assert dataset.update_data is not None
+    assert dataset.update_data.utcoffset() == updated.utcoffset() is not None
+    assert dataset.update_structure == modified
+    assert (dataset.last_update, dataset.last_modified) == (updated.date(), modified.date())
+    assert type(dataset.last_update) is date
+    assert dataset.metadata_html == printed("ESMS_HTML", "href")
+    assert trade.annotation("NO_SUCH_ANNOTATION") is None
+
+
+def test_a_dataflow_dumps_as_eurostat_sent_it() -> None:
+    """Each dataflow of the answer, dumped under upstream's names, is the item that
+    Eurostat sent, once the members it did not send are dropped."""
+    body, collection = comext_dataflows()
+    dumped = [flow.dump_upstream() for flow in collection.link.item]
+    assert [item["extension"]["id"] for item in dumped] == [
+        item["extension"]["id"] for item in body["link"]["item"]
+    ]
+    first = body["link"]["item"][0]
+    assert dumped[0]["label"] == first["label"]
+    assert dumped[0]["extension"]["datastructure"] == first["extension"]["datastructure"]
+
+
+@pytest.mark.parametrize(
+    ("printed", "read"),
+    [
+        ("02.10.2026", date(2026, 10, 2)),
+        ("2026-10-02", date(2026, 10, 2)),
+        ("2026-11-13T11:00:00+0100", date(2026, 11, 13)),
+        ("2026-11-13T00:30:00+01:00", date(2026, 11, 13)),
+    ],
+)
+def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) -> None:
+    """A leaf's day, printed day first or in ISO, is a ``date``, and so is a DS- dataset's
+    time, the day it prints in its zone, not converted; each reads back from its dump. The
+    record in memory is an input of the test, not an answer from Eurostat."""
+    dataset = Dataset.model_validate(
+        {
+            "code": "x",
+            "type": "dataset",
+            "title": "x",
+            "path": "",
+            "lastUpdate": printed,
+            "lastModified": printed,
+        }
+    )
+    assert dataset.last_update == read
+    assert type(dataset.last_update) is date
+    assert (dataset.update_data, dataset.update_structure) == (None, None)
+    again = Dataset.model_validate(dataset.dump_upstream())
+    assert again == dataset
+    assert type(again.last_modified) is date
+
+
+def test_a_dataset_keeps_a_dataflow_s_times_with_their_zone() -> None:
+    """``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, printed with a zone without a colon, are
+    times with that zone, midnight included, and read back from the dump. The record in
+    memory is an input of the test, not an answer from Eurostat."""
+    dataset = Dataset.model_validate(
+        {
+            "code": "DS-x",
+            "type": "dataset",
+            "title": "x",
+            "path": "",
+            "lastUpdate": "2026-11-13",
+            "lastModified": "2026-11-13",
+            "UPDATE_DATA": "2026-11-13T11:00:00+0100",
+            "UPDATE_STRUCTURE": "2026-11-13T00:00:00+0100",
+        }
+    )
+    assert dataset.update_data == datetime.fromisoformat("2026-11-13T11:00:00+01:00")
+    assert dataset.update_structure == datetime.fromisoformat("2026-11-13T00:00:00+01:00")
+    assert dataset.update_data is not None
+    assert dataset.update_data.utcoffset() is not None
+    again = Dataset.model_validate(dataset.dump_upstream())
+    assert again == dataset
