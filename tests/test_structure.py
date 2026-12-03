@@ -331,6 +331,25 @@ def test_a_recorded_answer_with_a_document_type_is_refused() -> None:
         parse_sdmx_structure(declared, endpoint="dataflowQuery")
 
 
+UNREADABLE = "eurostat dataflowQuery: the answer declares an encoding that the package cannot read"
+
+
+@pytest.mark.parametrize("encoding", ["nonsense", "shift_jis", "utf-7"])
+def test_an_encoding_python_does_not_read_is_refused(encoding: str) -> None:
+    """apro_mk_cola's recorded body with its declaration's encoding changed in memory, handed
+    to the parser straight: Python knows no codec named ``nonsense``, and expat reads no
+    multi-byte encoding. The changed body is an input of the test, not an answer from
+    Eurostat."""
+    body = recorded_body(DATAFLOW, "apro_mk_cola")
+    declared = body.replace(b'encoding="UTF-8"', f'encoding="{encoding}"'.encode(), 1)
+    assert declared != body
+    with pytest.raises(ValidationError) as refused:
+        parse_sdmx_structure(declared, endpoint="dataflowQuery")
+    assert str(refused.value) == UNREADABLE, "the answer's own text is not repeated"
+    assert refused.value.__cause__ is None
+    assert refused.value.__suppress_context__
+
+
 @pytest.mark.parametrize(
     ("content", "reason"),
     [
@@ -714,6 +733,29 @@ def update_data_changed(text: str) -> httpx.Response:
     return response_from_fixture(
         fixture.model_copy(update={"response": fixture.response.model_copy(update={"body": body})})
     )
+
+
+def declaration_changed(encoding: str) -> httpx.Response:
+    """NOT RECORDED: apro_mk_cola's recorded answer with its XML declaration's encoding
+    changed in memory to ``encoding``, a form Eurostat was not seen to send, served at its own
+    URL (conventions §10, kind 4)."""
+    fixture = load_fixture(FIXTURES / DATAFLOW / "apro_mk_cola.json")
+    declared = '<?xml version="1.0" encoding="UTF-8"?>'
+    assert fixture.response.body.startswith(declared)
+    body = fixture.response.body.replace(declared, declared.replace("UTF-8", encoding), 1)
+    return response_from_fixture(
+        fixture.model_copy(update={"response": fixture.response.model_copy(update={"body": body})})
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tool", ["eurostat_get_dataset_structure", "eurostat_list_dataset_codes"])
+async def test_a_tool_answers_an_unreadable_encoding_as_text(
+    respx_mock: respx.MockRouter, tool: str
+) -> None:
+    respx_mock.get(url__startswith=MILK_DATAFLOW).mock(return_value=declaration_changed("nonsense"))
+    text = await mcp_call_text(server, tool, {"dataset_code": "apro_mk_cola"})
+    assert text == f"error: ValidationError: {UNREADABLE}"
 
 
 UNREAD_UPDATE = "eurostat dataflowQuery: UPDATE_DATA is no ISO 8601 time"
