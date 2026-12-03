@@ -1,6 +1,6 @@
 """Refresh the packaged reference data from upstream (``/refresh-reference-data``).
 
-The script declares Eurostat's nineteen packaged lists in one ``Lists`` and hands it to
+The script declares Eurostat's twenty packaged lists in one ``Lists`` and hands it to
 core's ``run`` (sdk-core ADR-0062), which fetches every list through the declared fetch,
 then writes each to ``reference/<name>.json`` with ``PackagedList.write`` and the
 provenance rows of ``reference/README.md``, and no ``enums.py``, since no list declares an
@@ -10,9 +10,13 @@ through the package's client, ``RetryPolicy(max_attempts=1)`` for the run, so a 
 429 spends no second request of upstream's fair use; it fetches every list before it
 writes the first file, so a run that fails writes nothing and is run again, and it prints
 the requests it sent, a failed run's too, and the quota left, which Eurostat reports in no
-header. ``--only <list> [<list> ...]`` fetches the lists named by their files
-(``statinfo``, ``cxt_prodcom2_sold``, ``toc``) alone and keeps every other list's file and
-row; ``--render-only`` writes the rows from the packaged files without a request.
+header. Each list is one request, so a run sends twenty at most, and the script holds that
+number itself: ``MOST_REQUESTS``, the maintainer's consent of 2026-12-03, through the
+client's ``before_request`` hook (``capped``), which refuses a request past it before it is
+sent, so that the run stops and writes nothing. ``--only <list> [<list> ...]`` fetches the
+lists named by their files (``statinfo``, ``cxt_prodcom2_sold``, ``toc``) alone and keeps
+every other list's file and row; ``--render-only`` writes the rows from the packaged files
+without a request.
 
 The lists (conventions §3, sdk-core ADR-0041):
 
@@ -23,10 +27,11 @@ The lists (conventions §3, sdk-core ADR-0041):
   every ``leaf``, datasets and tables alike, with its code, type, English title, the
   English titles of the folders above it joined with ``" > "`` (``path``), ``lastUpdate``
   and ``lastModified``, printed day first and read into dates, which ``toc.json`` holds as
-  ISO dates (``Dataset``, ``dump_upstream``), and ``dataStart``, ``dataEnd`` and ``values``
-  as printed. The table of contents is parsed here alone (decision D1 of
-  https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision 3); at run
-  time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001).
+  ISO dates (``Dataset``, ``dump_upstream``), ``dataStart``, ``dataEnd`` and ``values``
+  as printed, and its ``metadata`` in the ``html`` format, the link to the page that
+  explains it, as ``metadata_html``. The table of contents is parsed here alone (decision
+  D1 of https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision 3); at
+  run time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001).
 - ``<codelist>.json``: one codelist each, the latest version in JSON-stat through
   ``api.sdmx.code_list_query`` with English labels (decisions D1 and D2 of
   https://github.com/xippios/sdk-eurostat/pull/6), its codes and labels in upstream's
@@ -38,6 +43,13 @@ The lists (conventions §3, sdk-core ADR-0041):
   ``params.CODELISTS`` names (``geo``, ``product``), and its ``endpoint`` the path it was
   fetched from on the main base (``sdmx/2.1/codelist/ESTAT/GEO``) and the full URL on the
   Comext base (``codelist_endpoint``).
+- ``comext_dataflows.json``: the Comext base's list of its dataflows, its DS- datasets of
+  trade and production, which its table of contents does not list, in JSON through
+  ``api.sdmx.dataflow_query_json`` for ``resourceID`` ``all`` with no language, English
+  by upstream's default: each dataflow as Eurostat sent it, under its names
+  (``models.Dataflow``, ``dump_upstream`` with the members it did not send dropped);
+  ``param`` ``datasetCode``, as the TOC's, and ``endpoint`` the full URL on the Comext
+  base (``DATAFLOWS_ENDPOINT``).
 
 Each fetch builds its finished ``PackagedList``, its ``fetched`` the time its answer
 arrived, and keeps what upstream gives the list as its release for the index. The
@@ -48,9 +60,10 @@ them:
   own (``params.ListIndex``): ``fetched``, the latest ``fetched`` among the packaged
   lists, and ``lists``, one record per packaged list with what upstream gives each as
   its release (the TOC's ``creationDate``, a codelist's ``version`` and
-  ``LAST_UPDATED``), since a packaged file holds its four keys and a ``note`` and
-  nothing else (sdk-core ADR-0041, decision 5; https://github.com/xippios/sdk-core/issues/81).
-  It names no upstream operation: it is derived from the nineteen answers. After a run
+  ``LAST_UPDATED``, the list of dataflows' ``updated``), since a packaged file holds its
+  four keys and a ``note`` and nothing else (sdk-core ADR-0041, decision 5;
+  https://github.com/xippios/sdk-core/issues/81).
+  It names no upstream operation: it is derived from the twenty answers. After a run
   with ``--only`` the records of the lists it fetched are replaced and every other is
   kept as committed, and the index's ``fetched`` becomes the latest ``fetched`` among all
   the packaged lists, the previous index's or this run's, whichever is later.
@@ -69,8 +82,9 @@ Run from the repository root, without a key (the API takes none)::
 
     uv run python scripts/refresh_reference.py
 
-Nineteen keyless requests, the TOC and eighteen codelists, each sent once and paced by the
-package's client.
+Twenty keyless requests, the TOC, eighteen codelists and the Comext base's list of
+dataflows, each sent once and paced by the package's client, to ``ec.europa.eu`` on its two
+bases, ``/eurostat/api/dissemination`` and ``/eurostat/api/comext/dissemination``.
 """
 
 import functools
@@ -81,7 +95,7 @@ import re
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -89,12 +103,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 import httpx
-from xippios.core import AsyncClient, Downloaded, PackagedList
+from xippios.core import AsyncClient, Downloaded, InvalidRequestError, PackagedList
 from xippios.core.refresh import Listed, Lists, run
 
 from xippios.eurostat import api, params
-from xippios.eurostat._client import BASE_URL, client
-from xippios.eurostat.models import Codelist, Dataset
+from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE, client
+from xippios.eurostat.models import Codelist, DataflowCollection, Dataset
 from xippios.eurostat.params import ListInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +131,19 @@ TOC_PARAM = "datasetCode"
 
 LANG = "en"
 """The codelists' language: English labels, as the TOC's English titles."""
+
+ALL = "all"
+"""The ``resourceID`` of every dataflow: "The keyword 'all' can be used as a wildcard with the
+agencyID or resourceID parameter to retrieve a "catalog" of content"
+(``structure-queries.md``)."""
+
+DATAFLOWS_ENDPOINT = f"{COMEXT_BASE_URL}/{api.sdmx.dataflow_path(params.AGENCY, ALL)}"
+"""The packaged list of dataflows' ``endpoint``: its full URL on the Comext base, as for the
+Comext base's codelists (conventions §4)."""
+
+MOST_REQUESTS = 20
+"""The most requests a run sends: one per declared list, as the maintainer consented on
+2026-12-03 to the refresh of all twenty, each sent once (``capped``)."""
 
 TOC_SAMPLES: dict[str, tuple[str, ...]] = {
     "apro_mk": ("apro_mk_cola", "apro_mk_farm"),
@@ -254,6 +281,14 @@ class TocParser:
 
     def _dataset(self, element: ET.Element, node: _Node) -> Dataset:
         path = PATH_SEPARATOR.join(above.title for above in self._stack if above.title)
+        html = next(
+            (
+                child.text
+                for child in element.iterfind(_tag("metadata"))
+                if child.get("format") == "html" and child.text
+            ),
+            None,
+        )
         return Dataset.model_validate(
             {
                 "code": _text(element, "code"),
@@ -265,6 +300,7 @@ class TocParser:
                 "dataStart": _text(element, "dataStart"),
                 "dataEnd": _text(element, "dataEnd"),
                 "values": _text(element, "values"),
+                "metadata_html": html,
             }
         )
 
@@ -346,6 +382,40 @@ def codelist_info(codelist: Codelist) -> ListInfo:
         version=codelist.extension.version,
         last_updated=codelist.annotation("LAST_UPDATED"),
         count=len(codelist.codes()),
+    )
+
+
+def _sent(value: object) -> object:
+    """``value``, a record as ``dump_upstream`` gives it, without the members set to ``None``.
+
+    A model of upstream's answer declares the members that upstream sends on some of its
+    items alone, an annotation's ``date`` or ``href``, which ``dump_upstream`` writes as
+    ``null`` on every other: the packaged record keeps what upstream sent.
+    """
+    if isinstance(value, dict):
+        return {key: _sent(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_sent(item) for item in value]
+    return value
+
+
+def dataflow_list(collection: DataflowCollection, fetched: datetime) -> PackagedList:
+    """The packaged list of the Comext base's dataflows: each as Eurostat sent it, in order."""
+    return PackagedList(
+        param=TOC_PARAM,
+        endpoint=DATAFLOWS_ENDPOINT,
+        fetched=fetched,
+        records=[_sent(flow.dump_upstream()) for flow in collection.link.item],
+    )
+
+
+def dataflow_info(collection: DataflowCollection) -> ListInfo:
+    """The list of dataflows' record in ``lists.json``: its ``updated`` and its count."""
+    return ListInfo(
+        name=params.COMEXT_DATAFLOWS,
+        kind="dataflow",
+        updated=collection.updated,
+        count=len(collection.link.item),
     )
 
 
@@ -564,6 +634,17 @@ async def fetch_codelist(resource_id: str) -> PackagedList:
     return codelist_list(codelist, answer.retrieved_at)
 
 
+async def fetch_dataflows() -> PackagedList:
+    """The Comext base's list of its dataflows through ``api.sdmx.dataflow_query_json``.
+
+    One request, for ``resourceID`` ``all`` on the Comext base, with no language: English,
+    upstream's default.
+    """
+    answer = await api.sdmx.dataflow_query_json(params.AGENCY, ALL, base_url=COMEXT_BASE_URL)
+    RUN.infos[params.COMEXT_DATAFLOWS] = dataflow_info(answer.payload)
+    return dataflow_list(answer.payload, answer.retrieved_at)
+
+
 def _codelist(resource_id: str) -> Listed:
     """The declaration of one packaged codelist, its file the id lower-cased."""
 
@@ -583,14 +664,63 @@ LISTS = Lists(
     lists=(
         Listed(params.TOC, fetch=fetch_toc, endpoint=api.catalogue.PATH, param=TOC_PARAM),
         *(_codelist(resource_id) for resource_id in params.CODELISTS),
+        Listed(
+            params.COMEXT_DATAFLOWS,
+            fetch=fetch_dataflows,
+            endpoint=DATAFLOWS_ENDPOINT,
+            param=TOC_PARAM,
+        ),
     ),
     packaged=params.PACKAGED_LISTS,
     client=client,
     quota_header=None,
 )
-"""The nineteen packaged lists, the TOC and the codelists in ``params.CODELISTS``' order, each
-a table and no enum. Eurostat reports its quota in no header: the user guide states a
-fair-use rule without a number (``asynchronous-api.md``) and no such header."""
+"""The twenty packaged lists, the TOC, the codelists in ``params.CODELISTS``' order and the
+Comext base's list of dataflows, each a table and no enum. Eurostat reports its quota in no
+header: the user guide states a fair-use rule without a number (``asynchronous-api.md``) and
+no such header."""
+
+
+class RequestCap:
+    """The client's ``before_request`` hook for a run: ``MOST_REQUESTS`` requests at most.
+
+    Core calls the hook once per call, after the cache and before the request is sent, and
+    the frame sends each call once, so the calls it counts are the requests sent; it calls
+    the hook the client had first. A call past the cap raises ``InvalidRequestError``,
+    which core raises before anything is sent and the frame lets end the run before it
+    writes.
+    """
+
+    def __init__(
+        self, before: Callable[[httpx.Request], Awaitable[None] | None] | None, most: int
+    ) -> None:
+        self._before = before
+        self._most = most
+        self.sent = 0
+
+    def __call__(self, request: httpx.Request) -> Awaitable[None] | None:
+        """Count the request, or refuse it past the cap; then the hook the client had."""
+        if self.sent >= self._most:
+            raise InvalidRequestError(
+                f"A run sends at most {self._most} requests, one per list: the next, to "
+                f"{request.url.copy_with(query=None)}, was refused before it was sent. "
+                "Nothing was written.",
+                source=SOURCE,
+            )
+        self.sent += 1
+        return None if self._before is None else self._before(request)
+
+
+@contextmanager
+def capped(target: AsyncClient, most: int) -> Iterator[RequestCap]:
+    """``target`` for a run: ``RequestCap`` holds it to ``most`` requests, then it is restored."""
+    configured = target.config
+    cap = RequestCap(configured.before_request, most)
+    target.config = replace(configured, before_request=cap)
+    try:
+        yield cap
+    finally:
+        target.config = configured
 
 
 SAMPLES_README = """# Parser-test samples
@@ -724,6 +854,8 @@ def write_beside(package: str, written: Mapping[str, PackagedList]) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run core's frame on ``LISTS``, writing the index and any samples in its ``after``.
 
+    The client is held to ``MOST_REQUESTS`` requests for the run (``capped``).
+
     ``--samples``, the script's own option, is read first and handed on to no parser: it
     takes no other option, so the run fetches every list, and the client keeps the sampled
     codelist's answer for the sample while the run lasts.
@@ -744,7 +876,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     RUN.start(samples=samples)
     after = functools.partial(write_beside, declaration.package)
     try:
-        with sampling(declaration.client) if samples else nullcontext():
+        with (
+            capped(declaration.client, MOST_REQUESTS),
+            sampling(declaration.client) if samples else nullcontext(),
+        ):
             return run(replace(declaration, after=after), given)
     finally:
         RUN.start(samples=False)

@@ -236,6 +236,24 @@ Probe: 2026-12-03, `dataflowQuery` with `references=children` on the Comext base
 `tests/fixtures/dataflow_query/DS-059358.json` and
 `tests/fixtures/dataflow_query/DS-045409.json`.
 
+### The Comext base's list of its dataflows in JSON is a collection
+
+The user guide documents `format` "JSON for JSON-stat" for dataflows without its shape
+(`sdmx2-1/structure-queries.md`), and lists the annotations of a dataflow in SDMX-ML
+(`user-guide/api-getting-started/sdmx2.1.md`). The Comext base answered its list of every
+dataflow, `resourceID` `all`, in JSON as a JSON-stat `collection` with an `updated` and one
+item per dataset under `link.item`: its `label`, and its id, version, data structure and
+annotations under `extension`. Each of the eleven items carried its type
+(`DISSEMINATION_OBJECT_TYPE`, `DATASET`), `UPDATE_DATA`, `UPDATE_STRUCTURE`, the three
+`DISSEMINATION_TIMESTAMP_*` and `ESMS_HTML`, a time under `date` and a link under `href`;
+the Prodcom datasets also carried `DISSEMINATION_EXPLANATORY_LINK`. None carried
+`OBS_COUNT` or an `OBS_PERIOD_*`, as "A dataflow of the Comext base carries none of the
+`OBS_` annotations" has it of the answers in SDMX-ML, so `list_datasets` gives a DS-
+dataset no period and no number of values.
+
+Probe: 2026-12-03, `dataflowQuery` on the Comext base,
+`tests/fixtures/dataflow_query/comext_all.json`.
+
 ## Catalogue API
 
 ### A leaf may print its number of values empty
@@ -266,7 +284,8 @@ The Comext base's Catalogue WADL lists `getTocXml` at `catalogue/toc/xml`
 gives the Comext base as the base of the `DS-` datasets
 (`docs/upstream/user-guide/api-detailed-guidelines/prefixed-datasets.md`). The Comext base
 answered the table of contents with HTTP 404, so no table of contents lists its datasets,
-and `list_datasets` lists the main base's alone.
+and `list_datasets` reads them from the Comext base's list of its dataflows
+(`dataflowQuery`).
 
 Probe: 2026-10-28, `getTocXml`,
 `GET https://ec.europa.eu/eurostat/api/comext/dissemination/catalogue/toc/xml`, which kept

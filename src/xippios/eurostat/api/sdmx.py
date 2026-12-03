@@ -53,6 +53,13 @@ asked again at each call. Like ``code_list_query`` they take the base as ``base_
 ``DS-`` dataset's structure is the Comext base's, and the dataflows of the Comext base,
 ``resourceID`` ``all``, are the Comext base's too, which ``url_for`` routes by a ``DS-``
 code alone. ``get_dataset_structure`` and ``list_dataset_codes`` call them.
+``dataflow_query_json`` is the second function on ``dataflowQuery``: it sends
+``format=JSON``, "JSON for JSON-stat", and reads the list of dataflows it answers
+(``models.DataflowCollection``). ``scripts/refresh_reference.py`` calls it for the Comext
+base's ``all``, the list of the DS- datasets, which ``list_datasets`` serves beside the
+table of contents. Without ``base_url`` it asks the Comext base for a DS- id and the main
+base for any other (``_client.url_for``); ``all`` is no DS- code, so the refresh names the
+Comext base.
 
 ``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}`` and
 ``data/{flowRef}/{key}``, method ``GET`` with the id ``dataQuery`` on both, whose query
@@ -95,7 +102,7 @@ from xippios.core import Downloaded
 from xippios.core.client import Answer
 
 from xippios.eurostat._client import BASE_URL, client, url_for
-from xippios.eurostat.models import Codelist, SdmxStructure
+from xippios.eurostat.models import Codelist, DataflowCollection, SdmxStructure
 from xippios.eurostat.parse.sdmx_structure import parse_sdmx_structure
 
 __all__ = [
@@ -112,6 +119,7 @@ __all__ = [
     "data_query",
     "dataflow_path",
     "dataflow_query",
+    "dataflow_query_json",
 ]
 
 CODELIST_ENDPOINT = "codeListQuery"
@@ -259,6 +267,50 @@ async def dataflow_query(
         params["detail"] = detail
     path = dataflow_path(agency_id, resource_id, version)
     return await _structure(f"{base_url}/{path}", params, DATAFLOW_ENDPOINT)
+
+
+async def dataflow_query_json(
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    lang: str | None = None,
+    base_url: str | None = None,
+) -> Answer[DataflowCollection]:
+    """Call ``dataflowQuery`` with ``format=JSON``: a list of dataflows in JSON-stat.
+
+    Args:
+        agency_id: ``agencyID``, the maintaining agency, e.g. ``"ESTAT"``.
+        resource_id: ``resourceID``, a dataflow's id, e.g. ``"DS-045409"``, or the guide's
+            keyword ``"all"`` for every dataflow of the agency on the base.
+        version: ``version``, e.g. ``"1.0"``; ``None`` leaves the segment out.
+        lang: ``lang``, the labels' language, e.g. ``"en"``; ``None`` leaves it out
+            (upstream: ``en``).
+        base_url: The base to ask, ``_client.BASE_URL`` or ``_client.COMEXT_BASE_URL``;
+            ``None`` asks the Comext base for a DS- id and the main base for any other
+            (``_client.url_for``).
+
+    Returns:
+        Core's ``Answer``: the parsed ``DataflowCollection`` as ``payload``, and
+        ``retrieved_at``, timezone-aware UTC, on a cache hit the time the entry was
+        stored, else the time the answer arrived.
+
+    Raises:
+        NotFoundError: Eurostat answers HTTP 404, as it does for a dataflow that the base
+            does not serve; the form of that refusal in JSON is not recorded.
+        XippiosError: The taxonomy error for another refusal.
+        ValidationError: The answer is not a list of dataflows.
+    """
+    params: dict[str, str] = {"format": "JSON"}
+    if lang is not None:
+        params["lang"] = lang
+    path = dataflow_path(agency_id, resource_id, version)
+    return await client.get_answer(
+        url_for(resource_id, f"/{path}") if base_url is None else f"{base_url}/{path}",
+        params=params,
+        parse=DataflowCollection,
+        endpoint=DATAFLOW_ENDPOINT,
+    )
 
 
 def content_constraint_path(agency_id: str, resource_id: str, version: str | None = None) -> str:

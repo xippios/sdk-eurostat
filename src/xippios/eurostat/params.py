@@ -2,11 +2,11 @@
 
 ``/refresh-reference-data`` writes them; ``PackagedList.load(PACKAGE, name)`` reads one.
 
-The table of contents and eighteen codelists with English labels ship inside the package
-under ``reference/`` so that ``list_datasets``, and ``list_codes`` for these codelists, need
-no request, with an index of their release identifiers beside them; ``scripts/refresh_reference.py``
-writes the twenty JSON files, never by hand (sdk-core ADR-0041). The nineteen lists are
-packaged-list files that
+The table of contents, eighteen codelists with English labels and the Comext base's list of
+its dataflows ship inside the package under ``reference/`` so that ``list_datasets``, and
+``list_codes`` for these codelists, need no request, with an index of their release
+identifiers beside them; ``scripts/refresh_reference.py`` writes the twenty-one JSON files,
+never by hand (sdk-core ADR-0041). The twenty lists are packaged-list files that
 ``PackagedList.load`` reads (``{"param", "endpoint", "fetched", "records"}`` and an
 optional ``note``); the index is plain JSON:
 
@@ -22,13 +22,21 @@ optional ``note``); the index is plain JSON:
   ``codelist/ESTAT/CXT_PRODCOM2_SOLD``), since the path alone would name the main base's
   operation (conventions §4, sdk-core ADR-0041 decision 1, as
   https://github.com/xippios/sdk-eurostat/pull/13 decided).
+- ``comext_dataflows.json``: every dataflow of the Comext base, its DS- datasets of trade
+  and production, which its table of contents does not list, as ``models.Dataflow``
+  records, as Eurostat sent them in JSON (``dataflowQuery`` for ``all`` with
+  ``format=JSON``); ``param`` ``datasetCode``, what a dataflow's id feeds, and
+  ``endpoint`` the full URL on the Comext base
+  (``https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all``),
+  as for its codelists. ``datasets()`` reads each as a ``models.Dataset`` after the
+  table of contents' leaves.
 - ``lists.json``: not a packaged list but the package's derived index, plain JSON read
   with ``load_json`` (``ListIndex``): the latest ``fetched`` among the packaged lists
   and one ``ListInfo`` record per packaged list, with the release identifiers upstream
   gives each, which a packaged-list file has no key for (sdk-core ADR-0041, decision 5;
   https://github.com/xippios/sdk-core/issues/81): the TOC's ``creationDate``, a
-  codelist's ``version`` and ``LAST_UPDATED``. It is
-  derived from the nineteen answers the packaged lists come from and names no upstream
+  codelist's ``version`` and ``LAST_UPDATED``, and the list of dataflows' ``updated``. It
+  is derived from the twenty answers the packaged lists come from and names no upstream
   operation. The list tasks read their ``vintage`` and ``published_at`` from it, and
   ``list_codes`` the codelists that the package carries.
 
@@ -45,11 +53,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from xippios.core import PackagedList, UpstreamModel, load_json, parse
 
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE
-from xippios.eurostat.models import Code, Dataset
+from xippios.eurostat.models import Code, Dataflow, Dataset
 
 __all__ = [
     "AGENCY",
     "CODELISTS",
+    "COMEXT_DATAFLOWS",
     "INDEX",
     "PACKAGE",
     "PACKAGED_LISTS",
@@ -159,12 +168,20 @@ lower-cased."""
 TOC = "toc"
 """The packaged table of contents, ``reference/toc.json``."""
 
+COMEXT_DATAFLOWS = "comext_dataflows"
+"""The packaged list of the Comext base's dataflows, ``reference/comext_dataflows.json``: its
+DS- datasets, which its table of contents does not list."""
+
 INDEX = "lists"
 """The index of the packaged lists, ``reference/lists.json``; not a packaged list."""
 
-PACKAGED_LISTS: tuple[str, ...] = (TOC, *(codelist.lower() for codelist in CODELISTS))
-"""The packaged-list files under ``reference/``, without ``.json``; ``lists.json``, the
-index, is not one."""
+PACKAGED_LISTS: tuple[str, ...] = (
+    TOC,
+    *(codelist.lower() for codelist in CODELISTS),
+    COMEXT_DATAFLOWS,
+)
+"""The packaged-list files under ``reference/``, without ``.json``, the list of dataflows the
+last added; ``lists.json``, the index, is not one."""
 
 
 class ListInfo(UpstreamModel):
@@ -176,8 +193,8 @@ class ListInfo(UpstreamModel):
 
     Attributes:
         name: The packaged file, without ``.json``, e.g. ``"geo"``,
-            ``"cxt_prodcom2_sold"`` or ``"toc"``.
-        kind: ``"toc"`` or ``"codelist"``.
+            ``"cxt_prodcom2_sold"``, ``"toc"`` or ``"comext_dataflows"``.
+        kind: ``"toc"``, ``"codelist"`` or ``"dataflow"``, the list of dataflows.
         id: The codelist's id, e.g. ``"GEO"`` (``extension.id``); ``None`` for the TOC.
         label: The codelist's name, e.g. ``"Geopolitical entity (reporting)"``;
             ``None`` for the TOC.
@@ -187,6 +204,8 @@ class ListInfo(UpstreamModel):
             ``"2026-03-25T23:00:00+0100"``; ``None`` for the TOC.
         creation_date: The TOC's ``creationDate`` as printed, e.g. ``"20261027T1000"``;
             ``None`` for a codelist.
+        updated: The list of dataflows' ``updated`` as printed, e.g.
+            ``"2026-12-03T00:19:33+0100"``; ``None`` for another list.
         count: The records the packaged file holds, e.g. ``4292``.
     """
 
@@ -197,6 +216,7 @@ class ListInfo(UpstreamModel):
     version: str | None = None
     last_updated: str | None = Field(default=None, validation_alias="LAST_UPDATED")
     creation_date: str | None = Field(default=None, validation_alias="creationDate")
+    updated: str | None = None
     count: int
 
 
@@ -250,11 +270,17 @@ def list_info() -> dict[str, ListInfo]:
 
 @functools.cache
 def _datasets() -> tuple[Dataset, ...]:
-    return tuple(packaged(TOC).parse(Dataset, source=SOURCE))
+    leaves = packaged(TOC).parse(Dataset, source=SOURCE)
+    flows = packaged(COMEXT_DATAFLOWS).parse(Dataflow, source=SOURCE)
+    return (*leaves, *(flow.dataset() for flow in flows))
 
 
 def datasets() -> list[Dataset]:
-    """The packaged table of contents' leaves, in the tree's order; a new list each call."""
+    """The packaged datasets: the table of contents' leaves, then the Comext base's.
+
+    The leaves in the tree's order, then the DS- datasets in its list's order
+    (``models.Dataflow.dataset``); a new list each call.
+    """
     return list(_datasets())
 
 
