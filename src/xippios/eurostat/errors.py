@@ -1,25 +1,29 @@
-"""Eurostat's refusals on the Statistics API: the fault model and its parsing.
+"""Eurostat's refusals: the fault model and its parsing, and ``AsynchronousResponse``.
 
 ``_client.classify`` maps them onto the family's taxonomy (conventions §5, sdk-core ADR-0031); this
-module only reads them. The shapes, from the user guide
+module reads them, and holds the one failure mode of the package's own,
+``AsynchronousResponse``, Eurostat's distinct and documented answer to a query that it will
+treat asynchronously (``asynchronous-api.md``). The shapes, from the user guide
 (``docs/upstream/user-guide/api-detailed-guidelines/api-statistics.md``, "Error messages
 returned in case of invalid queries", "The geoLevel parameter" and "Asynchronous response
-in case of big extractions"; ``asynchronous-api.md`` beside it for the SOAP fault) and
-from the answers recorded under ``tests/fixtures/get_data/`` on both bases, where Eurostat
-answers otherwise than the guide documents (``docs/upstream/OBSERVED.md``, "The refusal of
-`geo` with `geoLevel` comes as an array", "The asynchronous answer comes as an `error`
-array" and "The Comext base reads a filter on a dimension the dataset lacks as none"):
+in case of big extractions"; ``asynchronous-api.md`` beside it and ``api-faq.md``, "Case 2:
+Invalid query", for the SOAP fault) and from the answers recorded under
+``tests/fixtures/get_data/`` on both bases, where Eurostat answers otherwise than the guide
+documents (``docs/upstream/OBSERVED.md``, "The refusal of `geo` with `geoLevel` comes as an
+array", "The asynchronous answer comes as an `error` array" and "The Comext base judges a
+query's size before its dimensions"):
 
 - ``{"error": [{"status": 404, "id": 100, "label": "ERR_NOT_FOUND_4: ..."}]}``, an array
   of faults: recorded for an unknown dataset (HTTP 404, ``unknown_dataset.json``, and
   ``DS-000000_unknown_dataset.json`` on the Comext base), an unknown dimension (HTTP 400, id
-  150, ``unknown_dimension.json``) and ``geo`` together with ``geoLevel`` (HTTP 400, id
-  400, ``geo_with_geo_level.json``).
+  150, ``unknown_dimension.json``, and ``DS-059358_AT_10411200_geo.json`` on the Comext
+  base) and ``geo`` together with ``geoLevel`` (HTTP 400, id 400,
+  ``geo_with_geo_level.json``).
 - ``{"error": [{"status": 413, "id": 413, "label": "EXTRACTION_TOO_BIG: ..."}]}``, the
-  same array at HTTP 413: the Comext base's answer to a filter on a dimension the dataset
-  lacks, "estimated 151971120 rows, max authorised is 5000000"
-  (``DS-059358_unknown_dimension_too_big.json``), where the main base answers fault 150
-  at HTTP 400.
+  same array at HTTP 413: an extraction over Eurostat's limit, "estimated 151971120 rows,
+  max authorised is 5000000", which the Comext base answers before it checks the
+  dimensions, to a filter on a dimension the dataset lacks too
+  (``DS-059358_unknown_dimension_too_big.json``).
 - ``{"error": {"status": "400", "label": "'geo' parameter and 'geoLevel' parameter ..."}}``,
   one fault as an object, its status as text and without an id: how the user guide
   documents the answer to ``geo`` with ``geoLevel``, which the service answers with the
@@ -46,6 +50,10 @@ array" and "The Comext base reads a filter on a dimension the dataset lacks as n
   (``tests/fixtures/dataflow_query/unknown_dataset.json``), fault 100 of the fault table in
   the SOAP form (``docs/upstream/OBSERVED.md``, "A structure query answers an unknown
   dataflow with a SOAP fault").
+- ``<S:Fault>`` with ``<faultcode>150</faultcode>`` and the ``<faultstring>``
+  ``INVALID_QUERY_DIMENSION_VALUE: ... GEO=EU27.``, at HTTP 400: the SDMX 2.1 API's answer
+  to a data query whose code the dataset does not hold, as the FAQ shows it
+  (``api-faq.md``, "Case 2: Invalid query"); not recorded.
 
 A SOAP fault's ``faultcode`` and ``faultstring`` are taken with regular expressions on the
 body text, which ``classify`` reads for any answer it judges, a page of no shape the API
@@ -63,13 +71,14 @@ from typing import Any
 
 import httpx
 from pydantic import ValidationError as PydanticValidationError
-from xippios.core import UpstreamModel
+from xippios.core import InvalidRequestError, UpstreamModel
 
 __all__ = [
     "AGAIN_LATER",
     "ASYNCHRONOUS_LABEL",
     "NARROW_HINT",
     "NO_RESULTS",
+    "AsynchronousResponse",
     "Fault",
     "asynchronous_fault",
     "error_faults",
@@ -105,6 +114,21 @@ last line: "the request must be made again to check its status")."""
 _JSON_FAULT = re.compile(rb'\A\s*\{\s*"(?:error|warning)"')
 """A body that opens with an ``error`` or ``warning`` member; a JSON-stat answer opens
 with ``version``, so a large cube is never decoded twice."""
+
+
+class AsynchronousResponse(InvalidRequestError):
+    """Eurostat will answer the query asynchronously, which this package does not poll.
+
+    Eurostat queues an extraction it estimates between 500,000 and 5,000,000 cells, and any
+    extraction of a caller over its fair-use thresholds (``asynchronous-api.md``, "Fair use
+    of the service"). The Statistics API answers ``ASYNCHRONOUS_RESPONSE``, its upstream
+    name, and the SDMX 2.1 API an XML envelope that queues the query. ``classify`` raises
+    it for both, its message saying to send the same request again later or to narrow it;
+    it is an ``InvalidRequestError``, as every refusal of the query is, so that an earlier
+    ``except InvalidRequestError`` catches it, and a caller who waits and sends again
+    catches it alone.
+    """
+
 
 _FAULTSTRING = re.compile(r"<faultstring>(.*?)</faultstring>", re.DOTALL)
 _FAULTCODE = re.compile(r"<faultcode>\s*(\d+)\s*</faultcode>")

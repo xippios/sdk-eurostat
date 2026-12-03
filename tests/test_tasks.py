@@ -15,8 +15,11 @@ codelist of each base, French and German labels, an older version and the main b
 refusal of a codelist it does not serve. The bulk task ``download_dataset`` replays
 ``tests/fixtures/data_query/<case>.json``, the SDMX 2.1 data query recorded with
 ``compressed=true`` (a gzip file) and without it, on the main base and on the Comext base,
-through core's ``download``; the refusals of an asynchronous answer and of an extraction too
-big replay the answers recorded on the Comext base for ``DS-045409``.
+through core's ``download``; the refusals of two queued queries and of an extraction too
+big replay the answers recorded on the Comext base for ``DS-045409``. A refused ``DS-``
+query whose filter names no dimension replays the refusal and the dataset's dataflow,
+``tests/fixtures/dataflow_query/DS-059358.json``, and a URL too long the two lengths of
+``demo_r_gind3``.
 
 The package serves the four tasks that the boundary of a source package leaves it
 (sdk-core ``docs/conventions.md`` §14, sentence 4; sdk-core ADR-0060, decision 8): the
@@ -75,6 +78,7 @@ from xippios.eurostat import (
     tasks,
 )
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, config
+from xippios.eurostat.errors import AsynchronousResponse
 from xippios.eurostat.http import router
 from xippios.eurostat.mcp import server
 from xippios.eurostat.models import (
@@ -682,23 +686,200 @@ def test_get_data_unknown_ds_dataset(replay_fixture: ReplayFixture) -> None:
     assert recorded_url("DS-000000_unknown_dataset").startswith(f"{COMEXT_STATISTICS}/DS-000000?")
 
 
-def test_get_data_ds_059358_unknown_dimension_is_too_large(replay_fixture: ReplayFixture) -> None:
-    """The Comext base does not refuse a filter on a dimension the dataset lacks as the
-    main base does (fault 150 at HTTP 400), but as too large: HTTP 413 with an ``error``
-    array, whose fault reaches the caller. The estimate, 151,971,120 rows, is that of an
-    unfiltered query, so the unknown filter seems to be ignored. It is core's
-    ``QueryTooLarge`` (conventions §5)."""
-    route = replay_fixture(GET_DATA, "DS-059358_unknown_dimension_too_big")
+TOO_BIG_GEO = "DS-059358_unknown_dimension_too_big"
+DATAFLOW = "dataflow_query"
+TOO_LARGE_REFUSAL = (
+    "GET /eurostat/api/comext/dissemination/statistics/1.0/data/DS-059358 would return "
+    "151,971,120 records; upstream serves at most 5,000,000 per call. Eurostat estimates "
+    "an extraction in cells and refuses one over its limit: narrow the query with fewer "
+    "codes per dimension or a shorter period."
+)
+"""``classify``'s refusal of the recorded ``EXTRACTION_TOO_BIG`` of DS-059358."""
+
+
+def recorded_dataflow_url(case: str) -> str:
+    return load_fixture(FIXTURES / DATAFLOW / f"{case}.json").request.url
+
+
+def test_get_data_names_a_filter_that_is_no_dimension_of_a_ds_dataset(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Recorded on the Comext base: ``geo=AT`` alone on DS-059358, which has no ``geo``,
+    refused as too large, an estimate of the whole dataset judged before the dimensions
+    (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size before its
+    dimensions"), and the dataset's dataflow. The task reads the dataflow, one request more,
+    and refuses the filter by its name with the dimensions it may take, as
+    ``InvalidRequestError`` and no longer ``QueryTooLarge``
+    (https://github.com/xippios/sdk-eurostat/issues/44)."""
+    query = replay_fixture(GET_DATA, TOO_BIG_GEO)
+    dataflow = replay_fixture(DATAFLOW, "DS-059358")
+    with pytest.raises(InvalidRequestError) as refused:
+        tasks.get_data("DS-059358", filters={"geo": "AT"})
+    assert sent_urls(query) == [recorded_url(TOO_BIG_GEO)]
+    assert sent_urls(dataflow) == [recorded_dataflow_url("DS-059358")]
+    assert recorded_dataflow_url("DS-059358") == (
+        f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/DS-059358/1.0?references=children"
+    )
+    assert not isinstance(refused.value, QueryTooLarge)
+    assert str(refused.value) == (
+        "DS-059358 has no dimension 'geo', which get_data(dataset_code='DS-059358', "
+        "filters={'geo': 'AT'}) filters on: its dimensions are freq, reporter, product and "
+        "indicators, and time filters its periods. The query was sent, and Eurostat refused it "
+        "as too large without naming the filter; its dataflow was then asked of Eurostat to "
+        "learn its dimensions."
+    )
+    assert isinstance(refused.value.__cause__, QueryTooLarge), "the refusal it replaces"
+
+
+def test_get_data_names_the_first_filter_that_is_no_dimension_in_the_caller_s_order(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A filter that names a dimension in another case, ``Freq``, is one of them, as the
+    Statistics API reads a filter's name, and a time filter addresses the time dimension;
+    the first that names none is refused. The refusal recorded for ``geo=AT`` alone is
+    served for these filters at its own path, since the dataset's one frequency and one
+    year leave an estimate over the limit, and the dataflow as recorded; the test reads no
+    count of the refusal (conventions §10, kind 3)."""
+    replay_fixture(GET_DATA, TOO_BIG_GEO)
+    dataflow = replay_fixture(DATAFLOW, "DS-059358")
+    with pytest.raises(InvalidRequestError) as refused:
+        tasks.get_data(
+            "DS-059358",
+            filters={"Freq": "A", "time": "2023", "partner": "DE", "geo": "AT"},
+        )
+    assert len(sent_urls(dataflow)) == 1
+    assert str(refused.value).startswith("DS-059358 has no dimension 'partner', which get_data(")
+
+
+def test_get_data_keeps_the_refusal_as_too_large_where_every_filter_is_a_dimension(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``freq=A``, the one frequency DS-059358 holds, narrows nothing, so Eurostat estimates
+    it as the whole dataset: the refusal recorded for ``geo=AT`` alone is served for it at
+    its own path, and the dataflow as recorded (conventions §10, kind 3). Every filter names
+    a dimension, so Eurostat's refusal stands, after the dataflow was read."""
+    query = replay_fixture(GET_DATA, TOO_BIG_GEO)
+    dataflow = replay_fixture(DATAFLOW, "DS-059358")
+    with pytest.raises(QueryTooLarge) as refused:
+        tasks.get_data("DS-059358", filters={"freq": "A"})
+    assert len(sent_urls(query)) == len(sent_urls(dataflow)) == 1
+    assert str(refused.value) == TOO_LARGE_REFUSAL
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [None, {"time": "2023"}, {"TIME_PERIOD": ["2022", "2023"]}],
+    ids=["none", "time", "time_period"],
+)
+def test_get_data_reads_no_dataflow_without_a_filter_on_a_dimension(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter, filters: dict[str, Any] | None
+) -> None:
+    """A query without a filter, or with a time filter alone, holds no filter that could name
+    no dimension: the refusal stands and no dataflow is asked. The refusal recorded for
+    ``geo=AT`` alone, an estimate of the whole dataset, is served for these queries at its
+    own path, each over the limit as one year of the dataset is; the test reads no count of
+    it (conventions §10, kind 3)."""
+    query = replay_fixture(GET_DATA, TOO_BIG_GEO)
+    with pytest.raises(QueryTooLarge):
+        tasks.get_data("DS-059358", filters=filters)
+    assert len(sent_urls(query)) == 1
+    assert len(respx_mock.calls) == 1, "no dataflow asked"
+
+
+def test_get_data_keeps_the_refusal_where_the_dataflow_cannot_be_read(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Where the dataflow's request fails, Eurostat's refusal of the query stands: the
+    recorded SOAP fault of an unknown dataflow, served at DS-059358's dataflow behind the
+    SDMX 2.1 API's one gateway, and the refusal recorded for ``geo=AT`` alone at its own path
+    (conventions §10, kind 3)."""
+    replay_fixture(GET_DATA, TOO_BIG_GEO)
+    dataflow = replay_fixture(DATAFLOW, "unknown_dataset", url=recorded_dataflow_url("DS-059358"))
     with pytest.raises(QueryTooLarge) as refused:
         tasks.get_data("DS-059358", filters={"geo": "AT"})
-    assert sent_urls(route) == [recorded_url("DS-059358_unknown_dimension_too_big")]
-    assert (refused.value.count, refused.value.limit) == (151_971_120, 5_000_000)
-    assert str(refused.value) == (
-        "GET /eurostat/api/comext/dissemination/statistics/1.0/data/DS-059358 would return "
-        "151,971,120 records; upstream serves at most 5,000,000 per call. Eurostat estimates "
-        "an extraction in cells and refuses one over its limit: narrow the query with fewer "
-        "codes per dimension or a shorter period."
+    assert len(sent_urls(dataflow)) == 1
+    assert str(refused.value) == TOO_LARGE_REFUSAL
+
+
+def test_get_data_names_a_filter_that_is_no_dimension_of_a_queued_ds_query(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The asynchronous answer recorded for DS-059341 served at DS-059358's data path, the
+    Statistics API's one answer to a query it queues whatever the dataset, and DS-059358's
+    dataflow as recorded (conventions §10, kind 3): a queued query is read as a query too
+    large is, and its filter that names no dimension refused by its name."""
+    replay_fixture(
+        GET_DATA,
+        "DS-059341_AT_DE_15071090_cn8_on_hs_flow",
+        url=f"{COMEXT_STATISTICS}/DS-059358",
     )
+    replay_fixture(DATAFLOW, "DS-059358")
+    with pytest.raises(InvalidRequestError) as refused:
+        tasks.get_data("DS-059358", filters={"reporter": "AT", "geo": "AT"})
+    assert not isinstance(refused.value, AsynchronousResponse)
+    assert "Eurostat would answer it asynchronously without naming the filter" in str(refused.value)
+    assert str(refused.value).startswith("DS-059358 has no dimension 'geo', which get_data(")
+
+
+def test_get_data_refuses_a_small_query_s_unknown_dimension_as_eurostat_does(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Recorded on the Comext base: ``geo=AT`` on DS-059358 beside a reporter, a product and
+    two years, a slice under the limit, refused with fault 150 naming ``GEO``
+    (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size before its
+    dimensions"). Eurostat names the filter itself, so no dataflow is asked."""
+    case = "DS-059358_AT_10411200_geo"
+    route = replay_fixture(GET_DATA, case)
+    with pytest.raises(InvalidRequestError, match='Dimension "GEO" is not defined') as refused:
+        tasks.get_data(
+            "DS-059358",
+            filters={**FISH_OIL, "geo": "AT"},
+            since_time_period="2022",
+            until_time_period="2023",
+        )
+    assert sent_urls(route) == [recorded_url(case)]
+    assert str(refused.value).startswith("Eurostat refused the query GET ")
+
+
+def recorded_geo(case: str) -> list[str]:
+    """The ``geo`` codes of the recorded request, in their order."""
+    return httpx.URL(recorded_url(case)).params.get_list("geo")
+
+
+LONG_URL = {"freq": "A", "indic_de": "JAN", "time": "2022"}
+"""demo_r_gind3 (population on 1 January by NUTS 3 region), the population of 2022; the
+recordings add the ``geo`` codes of the packaged GEO."""
+
+
+def test_get_data_answers_a_url_of_15130_characters(replay_fixture: ReplayFixture) -> None:
+    """Recorded on the main base: demo_r_gind3 with 1,500 ``geo`` codes, a URL of 15,130
+    characters, answered with its cube (``docs/upstream/OBSERVED.md``, "A URL too long is
+    answered with a page of Eurostat's network")."""
+    case = "demo_r_gind3_1500_geo"
+    route = replay_fixture(GET_DATA, case)
+    codes = recorded_geo(case)
+    assert len(codes) == 1500
+    result = tasks.get_data("demo_r_gind3", filters={**LONG_URL, "geo": codes})
+    assert sent_urls(route) == [recorded_url(case)]
+    assert len(recorded_url(case)) == 15_130
+    assert result.data.id[-2:] == ["geo", "time"]
+    assert len(result.meta.names["geo"]) == 1500
+
+
+def test_get_data_refuses_a_url_of_25170_characters_in_words(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Recorded on the main base: the same query with 2,504 ``geo`` codes, a URL of 25,170
+    characters, refused with a page of Eurostat's network at HTTP 400; the refusal names the
+    length of the URL sent and is ``InvalidRequestError``, where it was an ``UpstreamError``
+    (https://github.com/xippios/sdk-eurostat/issues/48)."""
+    case = "demo_r_gind3_2504_geo"
+    route = replay_fixture(GET_DATA, case)
+    with pytest.raises(InvalidRequestError) as refused:
+        tasks.get_data("demo_r_gind3", filters={**LONG_URL, "geo": recorded_geo(case)})
+    assert sent_urls(route) == [recorded_url(case)]
+    assert "the URL sent was 25,170 characters long" in str(refused.value)
+    assert "ec.europa.eu" not in str(refused.value)
 
 
 @pytest.mark.anyio
@@ -1841,18 +2022,86 @@ def test_download_dataset_refuses_an_asynchronous_answer(
     route = replay_fixture(DATA_QUERY, ASYNCHRONOUS_SDMX)
     dest = tmp_path / "trade.csv.gz"
     dest.write_bytes(b"an earlier download")
-    with pytest.raises(InvalidRequestError) as refused:
+    with pytest.raises(AsynchronousResponse) as refused:
         download_dataset("DS-045409", "M.....", dest=dest)
     assert sent_urls(route) == [recorded_data(ASYNCHRONOUS_SDMX).request.url]
     assert str(refused.value) == (
         "Eurostat answered GET /eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/"
-        "M..... with application/xml, not SDMX-CSV: a data query the SDMX API will treat "
-        "asynchronously is answered with an XML envelope that queues it, and this package "
-        "does not poll asynchronous answers: narrow the query with fewer codes per dimension "
-        "or a shorter period."
+        f"M..... with application/xml, not SDMX-CSV: {QUEUED}"
     )
     assert dest.read_bytes() == b"an earlier download", "dest untouched"
     assert leftovers(tmp_path) == ["trade.csv.gz"], "no temporary file left"
+
+
+QUEUED = (
+    "a data query the SDMX API will treat asynchronously is answered with an XML envelope "
+    "that queues it, and this package does not poll asynchronous answers: the SDMX API "
+    "prepares the file meanwhile and answers the same request with it once it is ready, and "
+    "it queues a query of any size while a caller is over its fair-use thresholds, so send "
+    "the same request again later, or narrow the query with fewer codes per dimension or a "
+    "shorter period."
+)
+"""How the refusal of a queued download goes on after its media type."""
+
+
+def test_download_dataset_refuses_a_queued_query_saying_to_send_it_again_later(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """Recorded on the Comext base: DS-045409's annual flow of every product from Austria to
+    Czechia in hundreds of kilograms, queued with its envelope; the same request sent again
+    later was answered with the file (``docs/upstream/OBSERVED.md``, "A queued data query
+    sent again later is answered with the file"), so the refusal says to send it again
+    later before it says to narrow it (https://github.com/xippios/sdk-eurostat/issues/45).
+    ``AsynchronousResponse`` is an ``InvalidRequestError``, as the refusal was."""
+    case = "DS-045409_queued"
+    route = replay_fixture(DATA_QUERY, case)
+    key = "A.AT.CZ..2.QUANTITY_IN_100KG"
+    with pytest.raises(AsynchronousResponse) as refused:
+        download_dataset("DS-045409", key, dest=tmp_path / "trade.csv.gz")
+    assert sent_urls(route) == [recorded_data(case).request.url]
+    assert recorded_data(case).request.url == (
+        f"{COMEXT_DATA_URL}/DS-045409/{key}?format=SDMX-CSV&compressed=true"
+    )
+    assert isinstance(refused.value, InvalidRequestError)
+    assert str(refused.value) == (
+        f"Eurostat answered GET /eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/{key} "
+        f"with application/xml, not SDMX-CSV: {QUEUED}"
+    )
+    assert leftovers(tmp_path) == []
+
+
+def test_documented_shape_download_dataset_refuses_a_code_the_dataset_lacks(
+    respx_mock: respx.MockRouter, tmp_path: Path
+) -> None:
+    """Documented shape, read verbatim from the snapshot at test time; neither recorded nor
+    hand-written: the FAQ's SOAP fault 150 at HTTP 400 for its example data query, whose
+    ``GEO`` code ``EU27`` the dataset does not hold (``api-faq.md``, "Case 2: Invalid
+    query"), served at that query under ``application/xml`` (conventions §10, kind 1). A
+    download reads an error's body for its text, and the refusal is ``InvalidRequestError``
+    with the fault, where it was an ``UpstreamError``; ``dest`` stays untouched."""
+    faq = (GUIDE.parent / "api-faq.md").read_text(encoding="utf-8")
+    fault = re.search(r"```xml\n(.*?)\n```", faq.split("#### Case 2: Invalid query", 1)[1], re.S)
+    assert fault is not None
+    route = respx_mock.route(
+        method="GET",
+        host="ec.europa.eu",
+        path="/eurostat/api/dissemination/sdmx/2.1/data/ISOC_CI_ID_H/A.H_IPC.PC_HH.TOTAL.EU27",
+    ).mock(
+        return_value=httpx.Response(
+            400, content=fault[1].encode("utf-8"), headers={"content-type": "application/xml"}
+        )
+    )
+    dest = tmp_path / "isoc.csv.gz"
+    with pytest.raises(InvalidRequestError) as refused:
+        download_dataset("ISOC_CI_ID_H", "A.H_IPC.PC_HH.TOTAL.EU27", dest=dest)
+    assert route.called
+    assert str(refused.value) == (
+        "Eurostat refused the query GET /eurostat/api/dissemination/sdmx/2.1/data/ISOC_CI_ID_H/"
+        "A.H_IPC.PC_HH.TOTAL.EU27 with HTTP 400 (fault 150: INVALID_QUERY_DIMENSION_VALUE: "
+        "Query is invalid as per its structure's definition. The following values for "
+        "dimension are not allowed: GEO=EU27.)."
+    )
+    assert leftovers(tmp_path) == []
 
 
 def test_download_dataset_refuses_an_extraction_too_big(

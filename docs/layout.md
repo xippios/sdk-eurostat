@@ -15,11 +15,15 @@ instead, named after the service, and this file says so (conventions §2).
 src/xippios/eurostat/
   _client.py       the one client of both base URLs, url_for, which sends a DS- code to the
                    Comext base, codelist_bases, the order in which the two are asked for a
-                   codelist, and classify, which maps EXTRACTION_TOO_BIG to core's
-                   QueryTooLarge, a 404 with a SOAP fault to NotFoundError and a
-                   codelist's 404 without a fault to its UpstreamError
+                   codelist, READ_TIMEOUT, twice core's, and classify, which maps
+                   EXTRACTION_TOO_BIG to core's QueryTooLarge, an answer Eurostat will
+                   give asynchronously to AsynchronousResponse, a SOAP fault at 400 or 404
+                   to InvalidRequestError or NotFoundError, the page of Eurostat's network
+                   for a URL too long to InvalidRequestError and a codelist's 404 without a
+                   fault to its UpstreamError
   errors.py        the Statistics API's fault model and its parsing, the SOAP fault's
-                   too, for classify
+                   too, for classify, and AsynchronousResponse, the InvalidRequestError of
+                   an answer Eurostat will give asynchronously
   models.py        Cube, the JSON-stat 2.0 dataset, Codelist, Code, Dataset and SdmxCsvRow,
                    DataflowCollection, a list of dataflows in JSON, whose Dataflow reads as
                    a Dataset, the Sdmx* models of a structure message, DatasetStructure,
@@ -65,8 +69,8 @@ tests/
                    <kind>/<case>.*: toc/, codelist/ and sdmx-csv/
   test_client.py   classify against the recorded refusals and the documented ones, and the
                    order of the two bases for a codelist
-  test_models.py   Cube against the recorded answers, and Lang, GeoLevel and LeafType
-                   against the snapshot's pages
+  test_models.py   Cube against the recorded answers and JSON-stat's array forms built
+                   from them, and Lang, GeoLevel and LeafType against the snapshot's pages
   test_observed.py docs/upstream/OBSERVED.md as committed: each note's probe and sample,
                    no dated note of what Eurostat answered outside it, and each citation
                    of a note by its heading

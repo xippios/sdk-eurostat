@@ -90,10 +90,16 @@ text either way. An unknown dataset, and Eurostat's "No results
 found", raise `NotFoundError` too; a query Eurostat refuses raises `InvalidRequestError`
 with Eurostat's message, and one it judges too large core's `QueryTooLarge`, with
 Eurostat's estimate and limit and how to narrow it. A query Eurostat would answer
-asynchronously raises `InvalidRequestError`: this package does not poll asynchronous
-answers, and the Statistics API's own route is to send the same request again later. Ask
-for small slices: the cube comes back whole, and over MCP a result above 64 KB is replaced
-by a preview and a note.
+asynchronously raises `AsynchronousResponse` (`xippios.eurostat.errors`), an
+`InvalidRequestError`: this package does not poll asynchronous answers, and the Statistics
+API's own route is to send the same request again later. Eurostat judges a `DS-` query's
+size before its dimensions, so a filter on a dimension the dataset lacks may be refused as
+too large or queued without its name: `get_data` then asks for the dataset's dataflow, one
+more request, and raises `InvalidRequestError` naming the filter and the dimensions the
+dataset has, and Eurostat's refusal stands where every filter names one. A URL too long for
+Eurostat's network, a filter of thousands of codes, raises `InvalidRequestError` with the
+length of the URL sent. Ask for small slices: the cube comes back whole, and over MCP a
+result above 64 KB is replaced by a preview and a note.
 
 ### Datasets and codes
 
@@ -261,8 +267,11 @@ dataset.
 `endPeriod` and `lastNObservations`. `meta.vintage` is the file's `LAST UPDATE` as printed and
 `meta.published_at` the same time, which Eurostat prints without a zone; both are `None`
 for a file without a row. A query Eurostat would answer asynchronously raises
-`InvalidRequestError`, and one it refuses as too large `QueryTooLarge`, each naming how to
-narrow it. `parse_sdmx_csv(path)`
+`AsynchronousResponse`, an `InvalidRequestError`, which says to send the same request again
+later, when Eurostat answers it with the file it prepared meanwhile, or to narrow it; one it
+refuses as too large raises `QueryTooLarge`, naming how to narrow it, and a code that the
+dataset's structure does not allow in `key` `InvalidRequestError` with Eurostat's fault.
+`parse_sdmx_csv(path)`
 reads the file, gzip-compressed or plain, row by row: each `SdmxCsvRow` has the
 `dataflow`, the `last_update` as a naive `datetime`, the `dimensions` in column order,
 the `time_period`, the `obs_value` as printed, `None` when empty, with `obs_value_number`

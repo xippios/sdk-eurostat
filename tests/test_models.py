@@ -4,8 +4,9 @@ snapshot's pages.
 The cubes are the recorded answers under ``tests/fixtures/get_data/``, of the main base
 and of the Comext base (``DS-059358``, Prodcom, whose ``indicators`` dimension carries
 units and flags as text among its measures). Where a test needs a shape the service did
-not send (JSON-stat's dense ``value`` array, an incoherent cube), it derives it in memory
-from a recorded body and says so; no fixture is written. ``Lang``, ``GeoLevel`` and
+not send (JSON-stat's dense ``value`` array, the array forms of ``category.index`` and
+``status``, an incoherent cube), it derives it in memory from a recorded body and says so;
+no fixture is written. ``Lang``, ``GeoLevel`` and
 ``LeafType`` are read against the user guide's pages under ``docs/upstream/`` at test time
 (sdk-core ADR-0061, decision 12). A ``Dataset`` of the Comext base is read from the recorded
 list of its dataflows, ``tests/fixtures/dataflow_query/comext_all.json``.
@@ -128,7 +129,8 @@ def test_observations_read_every_cell_with_a_value_or_a_status() -> None:
     milk = cube("apro_mk_cola_AT_2022_2023")
     observations = list(milk.observations())
     assert isinstance(milk.value, dict)
-    assert len(observations) == len(milk.value.keys() | (milk.status or {}).keys()) == 20
+    assert isinstance(milk.status, dict)
+    assert len(observations) == len(milk.value.keys() | milk.status.keys()) == 20
 
 
 def test_observation_codes_labels_and_value_of_known_cells() -> None:
@@ -170,7 +172,7 @@ def test_observations_come_in_cube_order(case: str) -> None:
     cells yielded increase."""
     data = cube(case)
     positions = [
-        tuple(data.dimension[name].category.index[code] for name, code in o.codes.items())
+        tuple(data.dimension[name].category.codes().index(code) for name, code in o.codes.items())
         for o in data.observations()
     ]
     assert positions == sorted(positions)
@@ -187,6 +189,101 @@ def test_dense_value_reads_like_the_sparse_one() -> None:
     dense = dict(sparse, value=[sparse["value"].get(str(i)) for i in range(cells)])
     assert list(parse(Cube, dense, source="eurostat", endpoint="getData").observations()) == list(
         cube("apro_mk_cola_AT_2022_2023").observations()
+    )
+
+
+def as_arrays(sent: dict[str, Any]) -> dict[str, Any]:
+    """The cube ``sent`` with each ``category.index`` and its ``status`` in JSON-stat's array
+    forms: the codes in order, and one status or ``None`` per cell (https://json-stat.org/format/,
+    "index" and "status"). The cube built from a recording is an input of the test, not an
+    answer from Eurostat."""
+    cells = 1
+    for count in sent["size"]:
+        cells *= count
+    dimension = {
+        name: dict(
+            item,
+            category=dict(
+                item["category"],
+                index=sorted(item["category"]["index"], key=item["category"]["index"].get),
+            ),
+        )
+        for name, item in sent["dimension"].items()
+    }
+    status = [(sent.get("status") or {}).get(str(cell)) for cell in range(cells)]
+    return dict(sent, dimension=dimension, status=status)
+
+
+@pytest.mark.parametrize("case", ["apro_mk_cola_AT_2022_2023", PRODCOM])
+def test_index_and_status_as_arrays_read_like_the_objects(case: str) -> None:
+    """JSON-stat's other forms of ``category.index``, the codes in order, and of ``status``,
+    one per cell, read as Eurostat's objects do, each kept as sent. Eurostat was not seen to
+    send them: the arrays are built from the recorded cube (https://github.com/xippios/sdk-eurostat/issues/48)."""
+    sent = as_arrays(raw(case))
+    arrays = parse(Cube, sent, source="eurostat", endpoint="getData")
+    assert list(arrays.observations()) == list(cube(case).observations())
+    first = arrays.id[1]
+    assert arrays.dimension[first].category.index == sent["dimension"][first]["category"]["index"]
+    assert arrays.status == sent["status"]
+    kept = arrays.model_dump(mode="json")
+    assert kept["status"] == sent["status"]
+    assert kept["dimension"] == sent["dimension"]
+
+
+def test_the_codes_of_a_dimension_come_in_their_order_in_either_form() -> None:
+    """``Category.codes`` reads the codes by position from either form of ``index``."""
+    milk = cube("apro_mk_cola_AT_2022_2023")
+    arrays = parse(
+        Cube, as_arrays(raw("apro_mk_cola_AT_2022_2023")), source="eurostat", endpoint="getData"
+    )
+    assert milk.dimension["milkitem"].category.codes() == ["PTEN", "PRD", "FAT"]
+    assert arrays.dimension["milkitem"].category.codes() == ["PTEN", "PRD", "FAT"]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            lambda sent: dict(sent, status=sent["status"][:-1]),
+            "status lists 119 cells, size gives 120",
+        ),
+        (
+            lambda sent: dict(
+                sent,
+                dimension=dict(
+                    sent["dimension"],
+                    milkitem={
+                        "label": "Item of milk",
+                        "category": {"index": ["PTEN", "PRD", "PTEN"]},
+                    },
+                ),
+            ),
+            "dimension 'milkitem': category.index lists a code twice",
+        ),
+        (
+            lambda sent: dict(
+                sent,
+                dimension=dict(
+                    sent["dimension"],
+                    milkitem={"label": "Item of milk", "category": {"index": ["PTEN", "PRD"]}},
+                ),
+            ),
+            "dimension 'milkitem': category.index does not hold the positions 0 to 2 that size "
+            "gives",
+        ),
+    ],
+    ids=["status", "twice", "positions"],
+)
+def test_incoherent_arrays_are_refused(change: Any, message: str) -> None:
+    """A cell or a code that the cube could not place is refused in the arrays, as in the
+    objects. The cube built from the recorded one, one member changed, is an input of the
+    test, not an answer from Eurostat."""
+    broken = change(as_arrays(raw("apro_mk_cola_AT_2022_2023")))
+    with pytest.raises(ValidationError) as refused:
+        parse(Cube, broken, source="eurostat", endpoint="getData")
+    assert str(refused.value) == (
+        "eurostat getData: 1 validation error(s); first at <root> (value_error): "
+        f"Value error, {message}"
     )
 
 

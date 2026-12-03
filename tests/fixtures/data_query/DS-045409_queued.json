@@ -1,0 +1,41 @@
+{
+  "recorded_at": "2026-12-03T09:38:35.426475Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/A.AT.CZ..2.QUANTITY_IN_100KG?format=SDMX-CSV&compressed=true"
+  },
+  "response": {
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<env:Envelope xmlns:env=\"http://schemas.xmlsoap.org/soap/envelope/\"><env:Header/><env:Body><ns0:syncResponse xmlns:ns0=\"http://estat.ec.europa.eu/disschain/soap/extraction\"><processingTime>171</processingTime><queued><id>39f78afb-d7ac-4f6e-936e-35082ed33414</id><status>SUBMITTED</status></queued></ns0:syncResponse></env:Body></env:Envelope>",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 09:38:34 GMT"
+      ],
+      [
+        "content-type",
+        "application/xml"
+      ],
+      [
+        "content-disposition",
+        "attachment;filename=39f78afb-d7ac-4f6e-936e-35082ed33414.xml"
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}

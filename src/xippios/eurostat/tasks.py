@@ -21,8 +21,9 @@ dataset's, sdk-core ADR-0034). The cube's ``updated`` is the dataset's last upda
 ``extension`` carries Eurostat's annotations as sent, and in Python
 ``result.data.observations()`` reads the cells out one by one with their codes and labels.
 Eurostat estimates a query it has not cached in cells: from 500,000 it answers
-asynchronously, which the package refuses with ``InvalidRequestError`` and does not poll,
-and over 5,000,000 it refuses the query, which is core's ``QueryTooLarge``
+asynchronously, which the package refuses with ``errors.AsynchronousResponse``, an
+``InvalidRequestError``, and does not poll, and over 5,000,000 it refuses the query, which is
+core's ``QueryTooLarge``
 (``docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md``).
 
 ``get_data`` checks before its request the codes of each filter whose dimension one
@@ -32,8 +33,11 @@ does not use or a period not yet released, raises ``NotFoundError`` (conventions
 sdk-core ADR-0061, decision 6). Every refusal before a request says ``Nothing was sent.``
 after its first sentence, and a refusal of an answer names the request that was sent
 (conventions §5). Every task sends one request at most but ``list_codes``, which sends two,
-``get_dataset_structure``, two for a ``DS-`` dataset, and ``list_dataset_codes``, which asks
-``list_codes`` for the labels of a ``DS-`` dataset's codes, and each one's description says so
+``get_dataset_structure``, two for a ``DS-`` dataset, ``list_dataset_codes``, which asks
+``list_codes`` for the labels of a ``DS-`` dataset's codes, and ``get_data``, two for a
+filtered ``DS-`` query that Eurostat refuses as too large or queues, whose dataflow then names
+the filter that is no dimension of the dataset (``docs/upstream/OBSERVED.md``, "The Comext
+base judges a query's size before its dimensions"), and each one's description says so
 (sdk-core ADR-0061, decision 8).
 
 ``list_datasets``, and ``list_codes`` for a packaged codelist in English and without a
@@ -103,10 +107,12 @@ from xippios.core import (
     NotFoundError,
     PackagedCodes,
     PackagedList,
+    QueryTooLarge,
     Result,
     ResultCap,
     ResultMeta,
     ValidationError,
+    XippiosError,
     closest,
     matches,
     parse,
@@ -123,6 +129,7 @@ from xippios.eurostat._client import (
     codelist_bases,
 )
 from xippios.eurostat.api.statistics import ENDPOINT
+from xippios.eurostat.errors import AsynchronousResponse
 from xippios.eurostat.models import (
     Code,
     Codelist,
@@ -367,6 +374,59 @@ def _no_data(request: Mapping[str, Any]) -> NotFoundError:
     )
 
 
+def _and(names: Sequence[str]) -> str:
+    """``names`` as a sentence lists them: ``"freq, reporter, product and indicators"``."""
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+async def _no_dimension(
+    dataset_code: str,
+    sent: Mapping[str, str | list[str]],
+    call: str,
+    refusal: QueryTooLarge | AsynchronousResponse,
+) -> InvalidRequestError | None:
+    """The refusal of the first filter that names no dimension of a ``DS-`` dataset, or ``None``.
+
+    Eurostat judges a ``DS-`` query too large before it reads the dimensions, so a filter on
+    a dimension the dataset lacks is refused as too large or queued, its name unsaid
+    (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size before its
+    dimensions"; https://github.com/xippios/sdk-eurostat/issues/44). The dataset's dataflow,
+    one request, names its dimensions; a filter's name is compared with them without case,
+    as the Statistics API reads it, and a time filter addresses the time dimension. ``None``,
+    and Eurostat's refusal stands, where no filter could name none, where every filter names
+    one, and where the dataflow cannot be read.
+    """
+    named = [key for key in sent if key.lower() not in TIME_FILTERS]
+    if not named:
+        return None
+    try:
+        _, _, data_structure = await _dataflow(_flow_id(dataset_code), call)
+    except XippiosError:
+        return None
+    dimensions = _ordered(data_structure)
+    ids = [item.id for item in dimensions if not item.time_dimension]
+    known = {id_.lower() for id_ in ids}
+    unknown = next((key for key in named if key.lower() not in known), None)
+    if unknown is None:
+        return None
+    listed = _and(ids)
+    if any(item.time_dimension for item in dimensions):
+        listed += ", and time filters its periods"
+    how = (
+        "refused it as too large"
+        if isinstance(refusal, QueryTooLarge)
+        else "would answer it asynchronously"
+    )
+    return InvalidRequestError(
+        f"{dataset_code} has no dimension {unknown!r}, which {call} filters on: its dimensions "
+        f"are {listed}. The query was sent, and Eurostat {how} without naming the filter; its "
+        "dataflow was then asked of Eurostat to learn its dimensions.",
+        source=SOURCE,
+    )
+
+
 def _member[E: StrEnum](enum: type[E], value: str, name: str) -> E:
     """``value`` as a member of ``enum``; a plain string is accepted, an unknown one refused.
 
@@ -431,17 +491,17 @@ async def get_data_async(
 ) -> Result[Cube]:
     """Get one Eurostat dataset, or a slice of it, as a JSON-stat 2.0 cube.
 
-    One request to the Statistics API, on Eurostat's Comext base for a ``DS-`` dataset
-    (Comext trade, Prodcom production) and on the main base for any other. The cube lists
-    the dataset's dimensions in order (``id``, ``size``), each dimension's codes with their
-    positions and labels (``dimension``), and the cells that hold a value or a status
-    (``value``, ``status``), keyed by cell index: row-major over ``size``, the last
-    dimension varying fastest. A value is a number, or the text Eurostat prints where a
-    Prodcom indicator is a unit or a flag (``"KG"``, ``":E"``). Keep slices small: the
-    whole slice comes back at once. A filter's code that its codelist lacks is refused
-    before sending. An unknown dataset, and a cube without a cell, raise ``NotFoundError``.
-    A query Eurostat refuses or would answer asynchronously raises ``InvalidRequestError``,
-    and one over its limit ``QueryTooLarge``, each naming how to narrow it.
+    One request to the Statistics API, on the Comext base for a ``DS-`` dataset (Comext
+    trade, Prodcom), else the main base; a filtered ``DS-`` query refused as too large or
+    queued asks for its dimensions too, so eight at most with the client's retries. The
+    cube lists the dimensions in order (``id``, ``size``), each one's codes with positions
+    and labels (``dimension``), and the cells with a value or a status (``value``,
+    ``status``) by cell index, row-major over ``size``. A value is a number, or Eurostat's
+    text where a Prodcom indicator is a unit or a flag (``"KG"``, ``":E"``). Keep slices
+    small. A filter's code that its codelist lacks is refused before sending, a ``DS-``
+    filter on no dimension after it. An unknown dataset, and a cube without a cell, raise
+    ``NotFoundError``. A query Eurostat refuses or queues raises ``InvalidRequestError``,
+    one over its limit ``QueryTooLarge``, each naming how to narrow it.
 
     Args:
         dataset_code: The dataset's online data code, upstream's ``datasetCode``, e.g.
@@ -478,23 +538,13 @@ async def get_data_async(
             ``"aggregate"``, ``"country"``, ``"nuts1"``, ``"nuts2"``, ``"nuts3"`` or
             ``"city"``; never together with ``filters["geo"]``, which Eurostat refuses.
     """
-    checked = CHECKED_FILTERS[
-        COMEXT_BASE_URL if dataset_code.startswith(COMEXT_PREFIX) else BASE_URL
-    ]
+    comext = dataset_code.startswith(COMEXT_PREFIX)
+    checked = CHECKED_FILTERS[COMEXT_BASE_URL if comext else BASE_URL]
     sent = _filters(filters, checked)
     _check_time_parameters(sent, since_time_period, until_time_period, last_time_period)
     lang = _member(Lang, lang, "lang")
     if geo_level is not None:
         geo_level = _member(GeoLevel, geo_level, "geo_level")
-    answer = await api.statistics.get_data(
-        dataset_code,
-        lang=lang,
-        filters=sent,
-        since_time_period=since_time_period,
-        until_time_period=until_time_period,
-        last_time_period=last_time_period,
-        geo_level=geo_level,
-    )
     request: dict[str, Any] = {
         "dataset_code": dataset_code,
         "filters": sent or None,
@@ -504,6 +554,23 @@ async def get_data_async(
         "last_time_period": last_time_period,
         "geo_level": None if geo_level is None else geo_level.value,
     }
+    try:
+        answer = await api.statistics.get_data(
+            dataset_code,
+            lang=lang,
+            filters=sent,
+            since_time_period=since_time_period,
+            until_time_period=until_time_period,
+            last_time_period=last_time_period,
+            geo_level=geo_level,
+        )
+    except (QueryTooLarge, AsynchronousResponse) as refusal:
+        if not comext:
+            raise
+        unknown = await _no_dimension(dataset_code, sent, _call("get_data", request), refusal)
+        if unknown is None:
+            raise
+        raise unknown from refusal
     cube = answer.payload.cube
     if next(cube.observations(), None) is None:
         raise _no_data(request)
@@ -1320,12 +1387,16 @@ async def download_dataset_async(
     takes; it is sent as given, never looked up. A
     Comext trade dataset is not served whole, only filtered (the user guide's Comext
     page; Prodcom's datasets are the exception). A query Eurostat would answer
-    asynchronously raises ``InvalidRequestError``, and one it refuses as too large
+    asynchronously raises ``errors.AsynchronousResponse``, an ``InvalidRequestError``, which
+    says to send the same request again later, when Eurostat answers it with the file it
+    prepared meanwhile (``docs/upstream/OBSERVED.md``, "A queued data query sent again later
+    is answered with the file"), or to narrow it; one it refuses as too large raises
     ``QueryTooLarge`` (the user guide names 500,000 and 5,000,000 cells for a query it has
-    not cached), each naming how to narrow it, and ``dest`` is left untouched; a
-    file that is not SDMX-CSV raises ``ValidationError`` and stays at ``dest``. ``dest``
-    must name a file in a directory that exists: a directory, or a missing one, is
-    refused before any request.
+    not cached), naming how to narrow it, and a code that the dataset's structure does not
+    allow in ``key`` ``InvalidRequestError`` with Eurostat's fault; each leaves ``dest``
+    untouched. A file that is not SDMX-CSV raises ``ValidationError`` and stays at
+    ``dest``. ``dest`` must name a file in a directory that exists: a directory, or a
+    missing one, is refused before any request.
 
     Args:
         flow_ref: The dataset's online data code, upstream's ``flowRef``, e.g.
