@@ -84,12 +84,15 @@ of the table of contents.
 
 ``download_dataset`` is the bulk task, named in ``BULK_TASKS`` and so Python-only: the
 adapters skip it, no tool or route returns a file path (sdk-core ADR-0040 decision 4). It
-streams one SDMX 2.1 data query (``api.sdmx.data_query``) as gzip-compressed SDMX-CSV to
-the file the caller names and returns ``Result[Downloaded]``; ``parse.parse_sdmx_csv``
-reads the file. Its release metadata comes from the file's first row, read through the
-parser: ``meta.vintage`` is ``LAST UPDATE`` as printed
-(``"05/10/26 23:00:00"``) and ``meta.published_at`` the same time without a zone,
-``published_at_naive`` set (sdk-core ADR-0041 decision 2); ``meta.endpoint`` is ``"dataQuery"``.
+streams one SDMX 2.1 data query (``api.sdmx.data_query``) to the file the caller names,
+gzip-compressed SDMX-CSV by default, and returns ``Result[Downloaded]``; each parameter of
+the data query is an argument, its default the request sent before it was one.
+``parse.parse_sdmx_csv`` reads an SDMX-CSV file and ``parse.parse_json_stat`` a JSON-stat
+one. Its release metadata comes from the file, read through the parser: for SDMX-CSV the
+first row's ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``) is ``meta.vintage`` and the
+same time without a zone ``meta.published_at``, ``published_at_naive`` set, and for JSON-stat
+the dataset's ``updated``, with its zone (sdk-core ADR-0041 decision 2); ``meta.endpoint`` is
+``"dataQuery"``.
 """
 
 import os
@@ -134,11 +137,15 @@ from xippios.eurostat.models import (
     Code,
     Codelist,
     Cube,
+    DataFormat,
     Dataset,
     DatasetCode,
     DatasetStructure,
+    Detail,
     GeoLevel,
+    Label,
     Lang,
+    ReturnData,
     SdmxCodelist,
     SdmxDataflow,
     SdmxDataStructure,
@@ -146,6 +153,7 @@ from xippios.eurostat.models import (
     SdmxStructure,
 )
 from xippios.eurostat.parse import parse_sdmx_csv
+from xippios.eurostat.parse.json_stat import read_updated
 from xippios.eurostat.parse.sdmx_csv import last_update_as_printed
 
 __all__ = [
@@ -1312,46 +1320,81 @@ async def list_dataset_codes_async(
 list_dataset_codes = sync(list_dataset_codes_async)
 
 
+def _file_release(path: Path, form: DataFormat) -> tuple[str | None, datetime | None]:
+    """The file's release as printed and as read, through the parser module of its form.
+
+    SDMX-CSV's first row's ``LAST UPDATE``, a naive time, read with the header and that row
+    alone, or JSON-stat's ``updated``, with Eurostat's zone, read with ``read_updated`` from
+    the document, which JSON holds whole once; ``(None, None)`` for an SDMX-CSV file
+    without a row and a JSON-stat one without ``updated``.
+
+    Raises:
+        ValidationError: The file is not of its form as its module reads it: for SDMX-CSV
+            its header or first row, a ``LAST UPDATE`` printed in another form among them,
+            for JSON-stat a file that is no JSON or an ``updated`` that is no ISO 8601 time.
+    """
+    if form is DataFormat.JSON:
+        return read_updated(path)
+    with closing(parse_sdmx_csv(path)) as rows:
+        first = next(rows, None)
+    if first is None:
+        return None, None
+    return last_update_as_printed(path), first.last_update
+
+
 async def _download(
     flow_ref: str,
     target: Path,
     request: Mapping[str, Any],
     *,
     key: str,
+    provider_ref: str | None = None,
     start_period: str | None,
     end_period: str | None,
+    first_n_observations: int | None = None,
     last_n_observations: int | None = None,
+    detail: Detail | None = None,
+    return_data: ReturnData | None = None,
+    lang: Lang | None = None,
+    label: Label | None = None,
+    form: DataFormat = DataFormat.SDMX_CSV,
+    compressed: bool = True,
 ) -> Result[Downloaded]:
-    """Stream one SDMX-CSV data query, gzip-compressed, to ``target``, with its meta.
+    """Stream one data query to ``target``, with its meta.
 
-    The release is read from the file's first row through the parser: ``LAST UPDATE`` as
-    printed as ``vintage`` and the naive time the row reads it into as ``published_at``
-    (sdk-core ADR-0041 decision 2); ``request`` is ``meta.request`` as given.
+    The release is read from the file through the parser of its form (``_file_release``):
+    ``vintage`` as printed and ``published_at`` as read (sdk-core ADR-0041 decision 2);
+    ``request`` is ``meta.request`` as given.
 
     Raises:
-        ValidationError: The file's header or first row is not SDMX-CSV as the parser
-            reads it, a ``LAST UPDATE`` printed in another form among them; the file stays
-            at ``target``.
+        ValidationError: The file cannot be read for its release, as ``_file_release``
+            says for each form: for SDMX-CSV its header or first row, for JSON-stat the
+            document or its ``updated``; a JSON document that is no JSON-stat dataset is
+            not refused. The file stays at ``target``.
     """
     downloaded = await api.sdmx.data_query(
         flow_ref,
         target,
         key=key,
+        provider_ref=provider_ref,
         start_period=start_period,
         end_period=end_period,
+        first_n_observations=first_n_observations,
         last_n_observations=last_n_observations,
-        compressed=True,
+        detail=None if detail is None else detail.value,
+        return_data=None if return_data is None else return_data.value,
+        lang=None if lang is None else lang.value.lower(),
+        label=None if label is None else label.value,
+        format=form.value,
+        compressed=compressed,
     )
-    with closing(parse_sdmx_csv(downloaded.path)) as rows:
-        first = next(rows, None)
-    published = None if first is None else first.last_update
-    vintage = None if first is None else last_update_as_printed(downloaded.path)
+    vintage, published = _file_release(downloaded.path, form)
     meta = ResultMeta(
         source=SOURCE,
         endpoint=api.sdmx.DATA_ENDPOINT,
         retrieved_at=downloaded.retrieved_at,
         published_at=published,
-        published_at_naive=published is not None,
+        published_at_naive=published is not None and published.tzinfo is None,
         vintage=vintage,
         request=dict(request),
     )
@@ -1362,25 +1405,37 @@ async def download_dataset_async(
     flow_ref: str,
     key: str = "",
     *,
+    provider_ref: str | None = None,
     start_period: str | None = None,
     end_period: str | None = None,
+    first_n_observations: int | None = None,
     last_n_observations: int | None = None,
+    detail: Detail | None = None,
+    return_data: ReturnData | None = None,
+    lang: Lang | None = None,
+    label: Label | None = None,
+    format: DataFormat = DataFormat.SDMX_CSV,
+    compressed: bool = True,
     dest: str | os.PathLike[str],
 ) -> Result[Downloaded]:
-    """Download a Eurostat dataset, or a slice of it, as a gzip-compressed SDMX-CSV file.
+    """Download a Eurostat dataset, or a slice of it, as an SDMX-CSV or JSON-stat file.
 
     Python only, no MCP tool or HTTP route (a bulk task). One request to the SDMX 2.1 API
-    (``sdmx/2.1/data/{flowRef}/{key}?format=SDMX-CSV&compressed=true``), on Eurostat's
-    Comext base for a ``DS-`` dataset (Comext trade, Prodcom production, e.g.
+    (``sdmx/2.1/data/{flowRef}/{key}?format=SDMX-CSV&compressed=true`` by default), on
+    Eurostat's Comext base for a ``DS-`` dataset (Comext trade, Prodcom production, e.g.
     ``"DS-059358"``) and on the main base for any other, streamed to ``dest``, never held
-    in memory or cached; the file holds the answer as Eurostat sends
-    it, gzip-compressed whatever ``dest``'s name, and ``parse_sdmx_csv(result.data.path)``
-    from ``xippios.eurostat.parse`` reads it row by row. ``result.data`` is core's
-    ``Downloaded``: the path, its size, the content type and Eurostat's file name
-    (``"estat_apro_mk_cola_filtered_en.csv.gz"``). ``meta.vintage`` is the first row's
-    ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``, day first) and
+    in memory or cached; the file holds the answer as Eurostat sends it, whatever
+    ``dest``'s name, asked for gzip-compressed (``compressed=true``) unless ``compressed``
+    is ``False``, and ``parse_sdmx_csv(result.data.path)`` from ``xippios.eurostat.parse``
+    reads an SDMX-CSV file row by row, ``parse_json_stat`` a JSON-stat one whole. The
+    release is read from the written file: an SDMX-CSV file's header and first row alone, a
+    JSON-stat file whole, once, as JSON is read, for its ``updated``. ``result.data`` is
+    core's ``Downloaded``: the path, its size, the content type and Eurostat's file name
+    (``"estat_apro_mk_cola_filtered_en.csv.gz"``). For SDMX-CSV ``meta.vintage`` is the
+    first row's ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``, day first) and
     ``meta.published_at`` the same time, which Eurostat prints without a zone
-    (``meta.published_at_naive``); both are ``None`` when the file holds no row. ``key``
+    (``meta.published_at_naive``), both ``None`` when the file holds no row; for JSON-stat
+    they are the dataset's ``updated``, with its zone. ``key``
     is Eurostat's own: the dataset's dimensions but time, in structure order,
     dot-separated, empty for every code of a dimension, ``+`` between codes, as
     ``get_dataset_structure`` lists them, and ``list_dataset_codes`` the codes each
@@ -1394,9 +1449,14 @@ async def download_dataset_async(
     ``QueryTooLarge`` (the user guide names 500,000 and 5,000,000 cells for a query it has
     not cached), naming how to narrow it, and a code that the dataset's structure does not
     allow in ``key`` ``InvalidRequestError`` with Eurostat's fault; each leaves ``dest``
-    untouched. A file that is not SDMX-CSV raises ``ValidationError`` and stays at
-    ``dest``. ``dest`` must name a file in a directory that exists: a directory, or a
-    missing one, is refused before any request.
+    untouched. A file that the task cannot read for its release raises ``ValidationError``
+    and stays at ``dest``: an SDMX-CSV file whose header or first row is not SDMX-CSV, a
+    ``LAST UPDATE`` printed in another form among them, or a JSON-stat file that is no UTF-8
+    JSON, a gzip file cut short among them, or whose ``updated`` is no ISO 8601 time. A JSON
+    document that is no JSON-stat dataset is read for its ``updated`` alone and not
+    refused, while ``parse_json_stat`` refuses it. ``dest`` must name a file in a
+    directory that exists: a directory, or a missing one, is refused before any request,
+    and so are a ``provider_ref`` without a ``key`` and a value outside its value set.
 
     Args:
         flow_ref: The dataset's online data code, upstream's ``flowRef``, e.g.
@@ -1408,13 +1468,37 @@ async def download_dataset_async(
             (two geo codes) or ``"A.AT.10411200."`` for DS-059358 (freq A, reporter AT,
             product 10411200, every indicator); ``""``, the default, downloads every code
             of every dimension, the whole dataset.
+        provider_ref: The data's provider, Eurostat's ``providerRef``, sent as a path
+            segment after ``key``, which it needs, e.g. ``"ESTAT"``. ``None`` sends none.
         start_period: The first period, included, as the dataset prints it, e.g.
             ``"2022"`` or ``"2026-08"``; Eurostat's ``startPeriod``. ``None`` starts at the
             first.
         end_period: The last period, included, e.g. ``"2023"``; Eurostat's
             ``endPeriod``. ``None`` runs to the latest.
+        first_n_observations: The oldest observations of each series, e.g. ``1``;
+            Eurostat's ``firstNObservations``. ``None`` keeps them all.
         last_n_observations: The most recent observations of each series, e.g. ``2``;
             Eurostat's ``lastNObservations``. ``None`` keeps them all.
+        detail: What of each series the file holds: ``"full"``, everything,
+            ``"dataonly"``, no attributes, ``"serieskeysonly"``, the series' keys alone, or
+            ``"nodata"``, the series' attributes without observations; the last two give
+            an SDMX-CSV file without ``TIME_PERIOD`` and ``OBS_VALUE``, which
+            ``parse_sdmx_csv`` reads. Eurostat's ``detail``; ``None`` sends none, for
+            Eurostat's ``full``.
+        return_data: ``"ALL"`` keeps the series that have no data, ``"DATA_ONLY"`` leaves
+            them out; Eurostat's ``returnData``, for SDMX-CSV. ``None`` sends none, for
+            Eurostat's ``DATA_ONLY``.
+        lang: The language of the labels: ``"EN"``, ``"FR"`` or ``"DE"``, sent in lower
+            case; Eurostat's ``lang``. ``None`` sends none, for Eurostat's English.
+        label: What a cell of a dimension or attribute holds: ``"id"``, the code,
+            ``"name"``, its name, or ``"both"``; Eurostat's ``label``, for SDMX-CSV.
+            ``None`` sends none, for the codes.
+        format: The file's form: ``"SDMX-CSV"``, the default, or ``"JSON"``, JSON-stat;
+            Eurostat's ``format``.
+        compressed: ``True``, the default, asks for the file gzip-compressed
+            (``compressed=true``), in either form, as the user guide documents the
+            parameter for the data query without naming a form; ``False`` sends nothing,
+            for the plain file.
         dest: The file to write, e.g. ``"apro_mk_cola.csv.gz"`` or
             ``Path("data") / "ef_m_farmleg.csv.gz"``, in a directory that exists; a file
             there is replaced once the download is complete.
@@ -1425,23 +1509,49 @@ async def download_dataset_async(
             f'segment: pass key="" for every code of every dimension. {NOTHING_SENT}',
             source=SOURCE,
         )
+    if provider_ref is not None and (not key or provider_ref in {"", *DOT_SEGMENTS}):
+        raise InvalidRequestError(
+            f"provider_ref={provider_ref!r} with key={key!r}: providerRef is the path's "
+            "segment after the key, so it takes a key, one position per dimension, empty for "
+            f"every code of one, and a provider that is no dot segment. {NOTHING_SENT}",
+            source=SOURCE,
+        )
+    form = _member(DataFormat, format, "format")
+    detail = None if detail is None else _member(Detail, detail, "detail")
+    return_data = None if return_data is None else _member(ReturnData, return_data, "return_data")
+    lang = None if lang is None else _member(Lang, lang, "lang")
+    label = None if label is None else _member(Label, label, "label")
     request = {
         "flow_ref": flow_ref,
         "key": key,
+        "provider_ref": provider_ref,
         "start_period": start_period,
         "end_period": end_period,
+        "first_n_observations": first_n_observations,
         "last_n_observations": last_n_observations,
-        "format": api.sdmx.DATA_FORMAT,
-        "compressed": True,
+        "detail": None if detail is None else detail.value,
+        "return_data": None if return_data is None else return_data.value,
+        "lang": None if lang is None else lang.value,
+        "label": None if label is None else label.value,
+        "format": form.value,
+        "compressed": compressed,
     }
     return await _download(
         flow_ref,
         Path(dest),
         request,
         key=key,
+        provider_ref=provider_ref,
         start_period=start_period,
         end_period=end_period,
+        first_n_observations=first_n_observations,
         last_n_observations=last_n_observations,
+        detail=detail,
+        return_data=return_data,
+        lang=lang,
+        label=label,
+        form=form,
+        compressed=compressed,
     )
 
 

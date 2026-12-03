@@ -14,7 +14,10 @@ script's declared fetch. ``list_codes`` has one more for what it asks of Eurosta
 codelist that the package does not carry, NA_ITEM, with French labels.
 ``download_dataset``'s downloads the slice its fixture holds, apro_mk_cola for Austria in
 thousand tonnes, 2022 and 2023, to a temporary file and reads it with ``parse_sdmx_csv``,
-the live parser test of the file kind ``sdmx-csv`` (sdk-core ADR-0020 decision 6).
+the live parser test of the file kind ``sdmx-csv`` (sdk-core ADR-0020 decision 6), and
+downloads it once more with ``format="JSON"`` and the default ``compressed=true``, read with
+``parse_json_stat``, the live parser test of the file kind ``json-stat`` and the nightly's
+check of the answer to a compressed JSON-stat download.
 ``get_data`` has one more on the Comext base, the smallest slice of the Prodcom dataset
 ``DS-059358`` (Austria, one product, the latest period), which is also the nightly's
 check that the Comext base answers. ``get_dataset_structure`` reads apro_mk_cola's structure
@@ -29,9 +32,9 @@ table of contents stands in ``NO_LIVE_LIST`` with its reason, and so does the Co
 list of its dataflows, which ``test_list_datasets_upstream_comext_list_is_current`` compares
 by the datasets' ids and titles through core's ``assert_list_current``, the comparison's
 assertion.
-The suite asks for 30 answers, eighteen by the comparison, which runs first, and twelve by the
-tests of this module, and sends 29 requests where the client's cache, which keeps an answer
-for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
+The suite asks for 31 answers, eighteen by the comparison, which runs first, and thirteen by
+the tests of this module, and sends 30 requests where the client's cache, which keeps an
+answer for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
 requests as ``requests sent by the live run: <n>``, the count that ``live.yml``'s log holds.
 The tests send no key. They assert shape and release metadata, never values, which Eurostat
 revises twice a day, nor which period is the latest.
@@ -57,13 +60,14 @@ from xippios.eurostat.api import catalogue
 from xippios.eurostat.models import (
     Code,
     Cube,
+    DataFormat,
     Dataset,
     DatasetCode,
     DatasetStructure,
     Lang,
     SdmxCsvRow,
 )
-from xippios.eurostat.parse import parse_sdmx_csv
+from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv
 
 pytestmark = [pytest.mark.live, pytest.mark.anyio]
 
@@ -218,6 +222,39 @@ async def test_download_dataset_apro_mk_cola(tmp_path: Path) -> None:
     assert result.meta.published_at.tzinfo is None
     assert result.meta.published_at_naive is True
     assert result.meta.request["key"] == "A...THS_T.AT"
+
+
+async def test_download_dataset_apro_mk_cola_in_json_stat(tmp_path: Path) -> None:
+    """The same slice as one JSON-stat dataset, with ``compressed=true`` as by default, read
+    with ``parse_json_stat`` whether gzip or plain: the answer's media type is the one that
+    ``classify`` takes for ``format=JSON``, and its release the dataset's ``updated``."""
+    dest = tmp_path / "milk.json.gz"
+    result = await tasks.download_dataset_async(
+        "apro_mk_cola",
+        "A...THS_T.AT",
+        start_period="2022",
+        end_period="2023",
+        format=DataFormat.JSON,
+        dest=dest,
+    )
+    assert result.data.path == dest
+    assert result.data.bytes == dest.stat().st_size
+    assert result.data.content_type is not None
+    assert result.data.content_type.startswith("application/json")
+    [cube] = parse_json_stat(dest)
+    assert cube.class_ == "dataset"
+    assert cube.id[-2:] == ["geo", "time"]
+    assert cube.dimension["geo"].category.index == {"AT": 0}
+    assert set(cube.dimension["time"].category.index) <= {"2022", "2023"}
+    assert list(cube.observations()), "the slice has cells"
+    assert result.meta.endpoint == "dataQuery"
+    assert result.meta.vintage is not None
+    assert UPDATED.fullmatch(result.meta.vintage)
+    assert result.meta.published_at is not None
+    assert result.meta.published_at.tzinfo is not None
+    assert result.meta.published_at == cube.updated
+    assert result.meta.request["format"] == "JSON"
+    assert result.meta.request["compressed"] is True
 
 
 async def test_list_datasets_upstream_toc_still_reads() -> None:

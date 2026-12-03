@@ -1,0 +1,37 @@
+{
+  "recorded_at": "2026-12-03T13:28:33.693393Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/apro_mk_cola?format=JSON&lang=FR&milkitem=PRD&dairyprod=D1110D&unit=THS_T&lastTimePeriod=1&geoLevel=country"
+  },
+  "response": {
+    "body": "{\"version\":\"2.0\",\"class\":\"dataset\",\"label\":\"Collecte de lait de vache et produits obtenus - donn\u00e9es annuelles\",\"source\":\"ESTAT\",\"updated\":\"2026-11-05T11:00:00+0100\",\"value\":{\"19\":3503.31,\"0\":4586.64,\"1\":664.37,\"12\":323.68,\"2\":3397.22,\"4\":32493.05,\"3\":5733.2,\"5\":918.26,\"7\":602.73,\"8\":6868.39,\"25\":2157.1,\"9\":24204.87,\"10\":373.45,\"16\":1847.62,\"6\":9097.63,\"11\":12851.33,\"14\":1429.48,\"13\":838.29,\"17\":36.72,\"18\":13924.33,\"20\":13792.53,\"21\":1889.75,\"22\":1207.1,\"26\":2899.42,\"23\":570.04,\"24\":825.89},\"id\":[\"freq\",\"milkitem\",\"dairyprod\",\"unit\",\"geo\",\"time\"],\"size\":[1,1,1,1,37,1],\"dimension\":{\"freq\":{\"label\":\"Fr\u00e9quence (relative au temps)\",\"category\":{\"index\":{\"A\":0},\"label\":{\"A\":\"Annuel\"}}},\"milkitem\":{\"label\":\"Postes de lait\",\"category\":{\"index\":{\"PRD\":0},\"label\":{\"PRD\":\"Produits obtenus\"}}},\"dairyprod\":{\"label\":\"Produits laitiers et autres produits animaux (hors produits carn\u00e9s)\",\"category\":{\"index\":{\"D1110D\":0},\"label\":{\"D1110D\":\"Lait cru de vache livr\u00e9 aux laiteries\"}}},\"unit\":{\"label\":\"Unit\u00e9 de mesure\",\"category\":{\"index\":{\"THS_T\":0},\"label\":{\"THS_T\":\"Mille tonnes\"}}},\"geo\":{\"label\":\"Entit\u00e9 g\u00e9opolitique (d\u00e9clarante)\",\"category\":{\"index\":{\"BE\":0,\"BG\":1,\"CZ\":2,\"DK\":3,\"DE\":4,\"EE\":5,\"IE\":6,\"EL\":7,\"ES\":8,\"FR\":9,\"HR\":10,\"IT\":11,\"CY\":12,\"LV\":13,\"LT\":14,\"LU\":15,\"HU\":16,\"MT\":17,\"NL\":18,\"AT\":19,\"PL\":20,\"PT\":21,\"RO\":22,\"SI\":23,\"SK\":24,\"FI\":25,\"SE\":26,\"IS\":27,\"NO\":28,\"CH\":29,\"UK\":30,\"BA\":31,\"ME\":32,\"MK\":33,\"AL\":34,\"RS\":35,\"TR\":36},\"label\":{\"BE\":\"Belgique\",\"BG\":\"Bulgarie\",\"CZ\":\"Tch\u00e9quie\",\"DK\":\"Danemark\",\"DE\":\"Allemagne\",\"EE\":\"Estonie\",\"IE\":\"Irlande\",\"EL\":\"Gr\u00e8ce\",\"ES\":\"Espagne\",\"FR\":\"France\",\"HR\":\"Croatie\",\"IT\":\"Italie\",\"CY\":\"Chypre\",\"LV\":\"Lettonie\",\"LT\":\"Lituanie\",\"LU\":\"Luxembourg\",\"HU\":\"Hongrie\",\"MT\":\"Malte\",\"NL\":\"Pays-Bas\",\"AT\":\"Autriche\",\"PL\":\"Pologne\",\"PT\":\"Portugal\",\"RO\":\"Roumanie\",\"SI\":\"Slov\u00e9nie\",\"SK\":\"Slovaquie\",\"FI\":\"Finlande\",\"SE\":\"Su\u00e8de\",\"IS\":\"Islande\",\"NO\":\"Norv\u00e8ge\",\"CH\":\"Suisse\",\"UK\":\"United Kingdom\",\"BA\":\"Bosnie-Herz\u00e9govine\",\"ME\":\"Mont\u00e9n\u00e9gro\",\"MK\":\"Mac\u00e9doine du Nord\",\"AL\":\"Albanie\",\"RS\":\"Serbie\",\"TR\":\"Turquie\"}}},\"time\":{\"label\":\"Temps\",\"category\":{\"index\":{\"2025\":0},\"label\":{\"2025\":\"2025\"}}}},\"extension\":{\"lang\":\"FR\",\"id\":\"APRO_MK_COLA\",\"agencyId\":\"ESTAT\",\"version\":\"1.0\",\"datastructure\":{\"id\":\"APRO_MK_COLA\",\"agencyId\":\"ESTAT\",\"version\":\"62.0\"},\"annotation\":[{\"type\":\"CREATED\",\"date\":\"2025-02-24T13:29:25+0100\"},{\"type\":\"DISSEMINATION_DOI_XML\",\"title\":\"<adms:identifier xmlns:adms=\\\"http://www.w3.org/ns/adms#\\\" xmlns:skos=\\\"http://www.w3.org/2004/02/skos/core.html\\\" xmlns:dct=\\\"http://purl.org/dc/terms/\\\" xmlns:rdf=\\\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\\\"><adms:Identifier rdf:about=\\\"https://doi.org/10.2908/APRO_MK_COLA\\\"><skos:notation rdf:datatype=\\\"http://purl.org/spar/datacite/doi\\\">10.2908/APRO_MK_COLA</skos:notation><dct:creator rdf:resource=\\\"http://publications.europa.eu/resource/authority/corporate-body/ESTAT\\\"/><dct:issued rdf:datatype=\\\"http://www.w3.org/2001/XMLSchema#date\\\">2023-01-19</dct:issued></adms:Identifier></adms:identifier>\"},{\"type\":\"DISSEMINATION_OBJECT_TYPE\",\"title\":\"DATASET\"},{\"type\":\"DISSEMINATION_TIMESTAMP_DATA\",\"date\":\"2026-11-05T11:00:00+0100\"},{\"type\":\"DISSEMINATION_TIMESTAMP_GLOBAL\",\"date\":\"2026-11-23T23:00:00+0100\"},{\"type\":\"DISSEMINATION_TIMESTAMP_PLANNED\",\"date\":\"2026-11-23T23:00:00+0100\"},{\"type\":\"ESMS_HTML\",\"title\":\"Explanatory texts (metadata)\",\"href\":\"https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm\"},{\"type\":\"ESMS_SDMX\",\"title\":\"Explanatory texts (metadata)\",\"href\":\"https://ec.europa.eu/eurostat/api/dissemination/files?file=metadata/apro_anip_esms.sdmx.zip\"},{\"type\":\"OBS_COUNT\",\"title\":\"9502\"},{\"type\":\"OBS_PERIOD_OVERALL_LATEST\",\"title\":\"2025\"},{\"type\":\"OBS_PERIOD_OVERALL_OLDEST\",\"title\":\"1968\"},{\"type\":\"SOURCE_INSTITUTIONS\",\"text\":\"Eurostat\"},{\"type\":\"UPDATE_DATA\",\"date\":\"2026-11-05T11:00:00+0100\"},{\"type\":\"UPDATE_STRUCTURE\",\"date\":\"2026-03-09T23:00:00+0100\"}],\"positions-with-no-data\":{\"freq\":[],\"milkitem\":[],\"dairyprod\":[],\"unit\":[],\"geo\":[15,27,28,29,30,31,32,33,34,35,36],\"time\":[]}}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 13:28:30 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}

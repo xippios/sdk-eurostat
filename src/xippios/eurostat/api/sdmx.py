@@ -61,11 +61,11 @@ table of contents. Without ``base_url`` it asks the Comext base for a DS- id and
 base for any other (``_client.url_for``); ``all`` is no DS- code, so the refresh names the
 Comext base.
 
-``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}`` and
-``data/{flowRef}/{key}``, method ``GET`` with the id ``dataQuery`` on both, whose query
-takes ``firstNObservations``, ``lastNObservations``, ``detail``, ``format``, ``lang``,
-``compressed``, ``label`` and ``returnData``. The request's grammar is
-``docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/data-query.md``:
+``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}``,
+``data/{flowRef}/{key}`` and ``data/{flowRef}/{key}/{providerRef}``, method ``GET`` with the
+id ``dataQuery`` on each, whose query takes ``firstNObservations``, ``lastNObservations``,
+``detail``, ``format``, ``lang``, ``compressed``, ``label`` and ``returnData``. The
+request's grammar is ``docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/data-query.md``:
 ``data/{resourceID}/{key}?{format}&{startPeriod}&{endPeriod}&{firstNObservations}&``
 ``{lastNObservations}&{detail}&{compressed}&{returnData}``, where
 
@@ -75,20 +75,33 @@ takes ``firstNObservations``, ``lastNObservations``, ``detail``, ``format``, ``l
   (``A.CP_MEUR.B1GQ.BE+LU``); without a key, ``data/{flowRef}``, no dimension is
   filtered, and the whole dataset is answered (``docs/upstream/OBSERVED.md``, "A data
   query without a key answered a whole dataset at once");
+- ``providerRef``, the third segment of the path, names the data's provider; the WADL
+  gives it the type ``ProviderRefType`` and the guide no word, so it follows a key, never
+  an empty one;
 - ``startPeriod`` and ``endPeriod`` filter on time (the guide's; the WADL lists
-  neither), and ``lastNObservations`` is "The maximum number of observations to be
-  returned for each of the matching series, counting back from the most recent
-  observation";
-- ``format`` ``SDMX-CSV`` is "SDMX-CSV 1.0 flat format", sent always, since the package
-  reads a dataset's data in no SDMX-ML form (https://github.com/xippios/sdk-eurostat/pull/7);
+  neither), ``firstNObservations`` is "The maximum number of observations to be returned
+  for each of the matching series, starting from the first observation", and
+  ``lastNObservations`` the same "counting back from the most recent observation";
+- ``detail`` ``dataonly``, ``serieskeysonly`` or ``nodata`` leaves the attributes, the
+  observations, or both out, and ``returnData`` ``ALL`` keeps the series without data,
+  "Only available for the TSV and SDMX-CSV formats";
+- ``lang`` and ``label`` are the WADL's alone: ``lang`` of the type ``langType``, ``en``,
+  ``fr`` or ``de`` in the Open API document (``docs/upstream/api/sdmx-rest.yaml``), and
+  ``label`` of the type ``labelType``, whose values that document gives the SDMX 3.0 query's
+  ``labels``, ``id``, ``name`` and ``both``;
+- ``format`` ``SDMX-CSV`` is "SDMX-CSV 1.0 flat format", sent by default, and ``JSON``
+  "JSON for JSON-stat"; the package reads a dataset's data in no SDMX-ML form
+  (https://github.com/xippios/sdk-eurostat/pull/7);
 - ``compressed`` gives "responses in .gz compressed format": a gzip file under the
   plain answer's ``Content-Type``, ``application/vnd.sdmx.data+csv;version=1.0.0``,
   that decompresses to the plain answer byte for byte (``tests/fixtures/data_query/``;
   ``docs/upstream/OBSERVED.md``, "A data query answers SDMX-CSV under one media type,
-  compressed or not").
+  compressed or not"). The guide gives it no other value, so ``compressed=False`` leaves it
+  out, for the plain answer.
 
 The answer is a file, streamed to disk with core's ``download`` and never held in
-memory (sdk-core ADR-0040); ``parse.sdmx_csv`` reads it. A large request is answered
+memory (sdk-core ADR-0040); ``parse.sdmx_csv`` reads it, and ``parse.json_stat`` a JSON-stat
+one. A large request is answered
 asynchronously or refused with HTTP 413 (``asynchronous-api.md``), which
 ``_client.classify`` maps.
 """
@@ -135,7 +148,7 @@ CONTENT_CONSTRAINT_ENDPOINT = "contentConstraintQuery"
 """The content constraint operation's name, the WADL's method id."""
 
 DATA_FORMAT = "SDMX-CSV"
-"""The ``format`` ``data_query`` sends: "SDMX-CSV for SDMX-CSV 1.0 flat format"."""
+"""The ``format`` ``data_query`` sends by default: "SDMX-CSV for SDMX-CSV 1.0 flat format"."""
 
 
 def codelist_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
@@ -354,16 +367,21 @@ async def content_constraint_query(
     return await _structure(f"{base_url}/{path}", {}, CONTENT_CONSTRAINT_ENDPOINT)
 
 
-def data_path(flow_ref: str, key: str = "") -> str:
+def data_path(flow_ref: str, key: str = "", provider_ref: str | None = None) -> str:
     """The path of a data query under either base URL, its key segment as upstream takes it.
 
     E.g. ``"sdmx/2.1/data/apro_mk_cola/A...THS_T.AT"``: the key keeps its dots and plus
     signs, everything else in it percent-encoded; an empty key gives ``data/{flowRef}``
-    without a key segment, e.g. ``"sdmx/2.1/data/ef_m_farmleg"``. A key that is a dot
-    segment (``"."``, ``".."``) is a caller's to refuse: a URL resolves it away.
+    without a key segment, e.g. ``"sdmx/2.1/data/ef_m_farmleg"``. A provider follows the
+    key as a segment of its own, its commas and plus signs kept, e.g.
+    ``"sdmx/2.1/data/apro_mk_cola/A...THS_T.AT/ESTAT"``. A key that is a dot segment
+    (``"."``, ``".."``), and a provider after an empty key or one that is empty or a dot
+    segment, is a caller's to refuse: a URL resolves it away or reads another path.
     """
     path = f"sdmx/2.1/data/{quote(flow_ref, safe='')}"
-    return f"{path}/{quote(key, safe='.+')}" if key else path
+    if key:
+        path = f"{path}/{quote(key, safe='.+')}"
+    return path if provider_ref is None else f"{path}/{quote(provider_ref, safe=',+')}"
 
 
 async def data_query(
@@ -371,12 +389,19 @@ async def data_query(
     dest: str | os.PathLike[str],
     *,
     key: str = "",
+    provider_ref: str | None = None,
     start_period: str | None = None,
     end_period: str | None = None,
+    first_n_observations: int | None = None,
     last_n_observations: int | None = None,
+    detail: str | None = None,
+    return_data: str | None = None,
+    lang: str | None = None,
+    label: str | None = None,
+    format: str = DATA_FORMAT,
     compressed: bool = False,
 ) -> Downloaded:
-    """Call ``dataQuery``: stream a dataset, or a slice of it, as SDMX-CSV to ``dest``.
+    """Call ``dataQuery``: stream a dataset, or a slice of it, as SDMX-CSV or JSON to ``dest``.
 
     Args:
         flow_ref: ``flowRef`` (the guide's ``resourceID``), the dataset's code, e.g.
@@ -387,11 +412,21 @@ async def data_query(
         key: ``key``, the dimension values in structure order, dot-separated, ``+``
             between codes, e.g. ``"A...THS_T.AT"``; ``""`` sends none, for every code of
             every dimension.
+        provider_ref: ``providerRef``, the path's segment after the key, e.g.
+            ``"ESTAT"``; ``None`` leaves it out.
         start_period: ``startPeriod``, e.g. ``"2022"``; ``None`` leaves it out.
         end_period: ``endPeriod``, e.g. ``"2023"``; ``None`` leaves it out.
+        first_n_observations: ``firstNObservations``, e.g. ``1``; ``None`` leaves it out.
         last_n_observations: ``lastNObservations``, e.g. ``2``; ``None`` leaves it out.
-        compressed: ``compressed=true`` when set, for the answer as a gzip file; left
-            out otherwise (upstream: uncompressed).
+        detail: ``detail``, e.g. ``"serieskeysonly"``; ``None`` leaves it out (upstream:
+            ``full``).
+        return_data: ``returnData``, e.g. ``"ALL"``; ``None`` leaves it out (upstream:
+            ``DATA_ONLY``).
+        lang: ``lang``, e.g. ``"fr"``; ``None`` leaves it out (upstream: ``en``).
+        label: ``label``, e.g. ``"both"``; ``None`` leaves it out.
+        format: ``format``, ``"SDMX-CSV"``, the default, or ``"JSON"`` for JSON-stat.
+        compressed: ``compressed=true`` when set, which asks for the answer as a gzip
+            file; left out otherwise (upstream: uncompressed).
 
     Returns:
         The file written, with its size, content type, file name and when it was
@@ -404,15 +439,18 @@ async def data_query(
             them and ``QueryTooLarge`` for an extraction too big (``_client.classify``);
             ``dest`` is left untouched.
     """
-    params: dict[str, str | int] = {"format": DATA_FORMAT}
-    if start_period is not None:
-        params["startPeriod"] = start_period
-    if end_period is not None:
-        params["endPeriod"] = end_period
-    if last_n_observations is not None:
-        params["lastNObservations"] = last_n_observations
-    if compressed:
-        params["compressed"] = "true"
-    return await client.download(
-        url_for(flow_ref, f"/{data_path(flow_ref, key)}"), dest, params=params
-    )
+    sent = {
+        "format": format,
+        "startPeriod": start_period,
+        "endPeriod": end_period,
+        "firstNObservations": first_n_observations,
+        "lastNObservations": last_n_observations,
+        "detail": detail,
+        "returnData": return_data,
+        "lang": lang,
+        "label": label,
+        "compressed": "true" if compressed else None,
+    }
+    params = {name: value for name, value in sent.items() if value is not None}
+    path = f"/{data_path(flow_ref, key, provider_ref)}"
+    return await client.download(url_for(flow_ref, path), dest, params=params)

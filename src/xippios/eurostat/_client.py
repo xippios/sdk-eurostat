@@ -11,11 +11,12 @@ for both bases (conventions §6, sdk-core ADR-0037), and the main base's request
 are those of a client with one base.
 
 ``classify`` maps the Statistics API's documented refusals, and the SDMX 2.1 data API's
-answers that are no SDMX-CSV, onto the family's taxonomy once (sdk-core ADR-0031); ``errors``
-reads them. Both bases answer in the same shapes: a filter on a dimension the dataset lacks
-is a semantic error on both, and the Comext base judges a query too large before it reads
-the dimensions (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size before
-its dimensions"), which ``tasks.get_data`` reads after the refusal. Answers of HTTP 200 are
+answers in another form than the one asked for, onto the family's taxonomy once (sdk-core
+ADR-0031); ``errors`` reads them. Both bases answer in the same shapes: a filter on a
+dimension the dataset lacks is a semantic error on both, and the Comext base judges a query
+too large before it reads the dimensions (``docs/upstream/OBSERVED.md``, "The Comext base
+judges a query's size before its dimensions"), which ``tasks.get_data`` reads after the
+refusal. Answers of HTTP 200 are
 cached in core's ``MemoryCache`` with its default lifetime of five minutes for every path, up to
 ``CACHE_MAX_BYTES`` a body and 64 MiB of bodies in all, an expired answer dropped (sdk-core
 ADR-0040 decision 3), so a larger cube is returned and fetched again the next time; a file
@@ -93,6 +94,13 @@ SDMX_CSV = "application/vnd.sdmx.data+csv"
 """The media type of an SDMX-CSV answer, plain or ``compressed=true``, with
 ``version=1.0.0`` as its parameter (``docs/upstream/OBSERVED.md``, "A data query answers
 SDMX-CSV under one media type, compressed or not")."""
+JSON = "application/json"
+"""The media type of a JSON-stat answer, as the Statistics API's are recorded
+(``tests/fixtures/get_data/``), and one of the data query's media types in the WADL
+(``docs/upstream/api/sdmx-rest.wadl``)."""
+DATA_MEDIA_TYPES = {"SDMX-CSV": SDMX_CSV, "JSON": JSON}
+"""The media type of a data query's answer by the ``format`` it asked for, the two forms
+that ``api.sdmx.data_query`` sends; a query without one is read as SDMX-CSV's."""
 ENV_VARS: tuple[EnvVar, ...] = ()
 """The variables the package reads, for a host (conventions §7; sdk-core ADR-0026, amendment
 2026-11-18, point c): none, since the API is open. An ``EnvVar`` names a variable and reads
@@ -193,17 +201,20 @@ def _media_type(response: httpx.Response) -> str:
     return media or "no content type"
 
 
-def _not_sdmx_csv(response: httpx.Response) -> str | None:
-    """The media type of a 2xx data query answer that is no SDMX-CSV, else ``None``.
+def _not_asked(response: httpx.Response) -> tuple[str, str] | None:
+    """The form asked for and the media type of a 2xx data query answer in another, else ``None``.
 
-    A data query on either base (``SDMX_DATA_PATHS``). Read from the request path and the
+    A data query on either base (``SDMX_DATA_PATHS``), its form the request's ``format``,
+    ``SDMX-CSV`` where it sends none (``DATA_MEDIA_TYPES``). Read from the request and the
     headers alone: a download hands ``classify`` no body (sdk-core ADR-0040, decision
     1).
     """
-    if not response.is_success or not response.request.url.path.startswith(SDMX_DATA_PATHS):
+    request = response.request
+    if not response.is_success or not request.url.path.startswith(SDMX_DATA_PATHS):
         return None
+    asked = request.url.params.get("format", "SDMX-CSV")
     media = _media_type(response)
-    return None if media == SDMX_CSV else media
+    return None if media == DATA_MEDIA_TYPES.get(asked, SDMX_CSV) else (asked, media)
 
 
 def _network_page(response: httpx.Response) -> bool:
@@ -249,13 +260,14 @@ def classify(response: httpx.Response) -> XippiosError | None:
     bases apart, never its host or query (conventions §5).
 
     - A 2xx answer to an SDMX 2.1 data query (``sdmx/2.1/data/`` on either base) whose
-      ``Content-Type`` is not SDMX-CSV's: ``AsynchronousResponse`` saying to send the same
+      ``Content-Type`` is not that of the form its ``format`` asked for, SDMX-CSV's or
+      JSON's (``DATA_MEDIA_TYPES``): ``AsynchronousResponse`` saying to send the same
       request again later, or to narrow the query (decision B3 of
       https://github.com/xippios/sdk-eurostat/pull/7;
       https://github.com/xippios/sdk-eurostat/issues/45). The package asks for SDMX-CSV
-      only, and a request the service will treat asynchronously is answered with an XML
-      envelope that queues it, status ``SUBMITTED`` (``asynchronous-api.md``, "Step 1:
-      Initial request"), which this package does not poll
+      or JSON-stat only, and a request the service will treat asynchronously is answered
+      with an XML envelope that queues it, status ``SUBMITTED`` (``asynchronous-api.md``,
+      "Step 1: Initial request"), which this package does not poll
       (https://github.com/xippios/sdk-eurostat/pull/12); the guide names no HTTP status for
       it, so any 2xx is read. Recorded on the Comext base for ``DS-045409``: HTTP 200,
       ``application/xml``, the SOAP envelope with ``SUBMITTED``
@@ -319,10 +331,11 @@ def classify(response: httpx.Response) -> XippiosError | None:
     cube without a cell after the request.
     """
     where = request_description(response)
-    media = _not_sdmx_csv(response)
-    if media is not None:
+    other = _not_asked(response)
+    if other is not None:
+        asked, media = other
         return AsynchronousResponse(
-            f"Eurostat answered {where} with {media}, not SDMX-CSV: a data "
+            f"Eurostat answered {where} with {media}, not {asked}: a data "
             "query the SDMX API will treat asynchronously is answered with an XML envelope "
             "that queues it, and this package does not poll asynchronous answers: "
             f"{SDMX_AGAIN_LATER}, or {NARROW_HINT}.",
@@ -399,8 +412,10 @@ __all__ = [
     "COMEXT_BASE_URL",
     "COMEXT_CODELIST_PREFIX",
     "COMEXT_PREFIX",
+    "DATA_MEDIA_TYPES",
     "ENV_VARS",
     "EXTRACTION_LIMIT",
+    "JSON",
     "RATE_LIMIT",
     "READ_TIMEOUT",
     "SDMX_CODELIST_PATHS",

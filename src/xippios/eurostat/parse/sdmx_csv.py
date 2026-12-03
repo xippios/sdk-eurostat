@@ -13,6 +13,14 @@ observation, comma-separated, lines ending in CRLF::
 up to ``TIME_PERIOD``, then ``OBS_VALUE`` and the observation's attributes, which differ
 by dataset (``OBS_FLAG`` and ``CONF_STATUS`` in apro_mk_cola; ``OBS_FLAG``,
 ``LTAA_FLAG`` and ``LTAA`` in the guide's ENV_WAT_RES; none in Prodcom's DS-059358).
+A download with ``detail`` ``serieskeysonly`` or ``nodata`` has neither ``TIME_PERIOD`` nor
+``OBS_VALUE``: one row per series, the dimensions and, for ``nodata``, the series'
+attributes, as the guide's examples of ENV_WAT_RES print them
+(``DATAFLOW,LAST UPDATE,freq,wat_proc,unit,geo,LTAA_FLAG,LTAA``; "Detail parameter -
+examples"). No column then marks where the dimensions end, so they end before the first
+column written in capitals alone: the guide's samples and every recorded answer write a
+dimension in lower case (``freq``, ``reporter``) and an attribute in capitals (``OBS_FLAG``,
+``LTAA``).
 Each row becomes a ``models.SdmxCsvRow`` with nothing renamed (sdk-core ADR-0020
 decision 2); ``OBS_VALUE`` is kept as printed, a number or a text such as Prodcom's units
 and flags (``"KG"``, ``":E"``, ``docs/upstream/samples/DS-059358-sdmx-csv.csv``), with its
@@ -109,25 +117,50 @@ def _gzip_records(path: Path) -> Iterator[dict[str, str]]:
         yield from decode_csv(text, source=SOURCE)
 
 
+def _capitals(column: str) -> bool:
+    """Whether a column is written in capitals alone, as an attribute's is (``LTAA``)."""
+    return not any(letter.islower() for letter in column)
+
+
+def _series_dimensions(columns: list[str]) -> list[str]:
+    """The dimensions of a header without ``TIME_PERIOD``: those before the first in capitals."""
+    rest = columns[len(LEADING) :]
+    end = next((at for at, name in enumerate(rest) if _capitals(name)), len(rest))
+    return rest[:end]
+
+
 class _Layout:
-    """Where a header puts the dimensions and the attributes, checked before any row."""
+    """Where a header puts the dimensions, the observation and the attributes, checked first.
+
+    With ``TIME_PERIOD``: the dimensions before it, ``OBS_VALUE`` right after it, the
+    attributes after both. Without it, a file of ``detail`` ``serieskeysonly`` or
+    ``nodata``: no ``OBS_VALUE`` either, and the dimensions end before the first column
+    written in capitals alone, the attributes follow them.
+    """
 
     def __init__(self, path: Path, columns: list[str]) -> None:
-        if (
-            tuple(columns[: len(LEADING)]) != LEADING
-            or TIME_PERIOD not in columns
-            or OBS_VALUE not in columns
-            or columns.index(OBS_VALUE) != columns.index(TIME_PERIOD) + 1
-        ):
+        self.observed = TIME_PERIOD in columns
+        paired = (
+            OBS_VALUE in columns and columns.index(OBS_VALUE) == columns.index(TIME_PERIOD) + 1
+            if self.observed
+            else OBS_VALUE not in columns
+        )
+        if tuple(columns[: len(LEADING)]) != LEADING or not paired:
             raise _refuse(
                 path,
                 "does not have SDMX-CSV's columns: DATAFLOW, LAST UPDATE, the dimensions, "
-                f"TIME_PERIOD, OBS_VALUE, the attributes; its header is {', '.join(columns)}",
+                "TIME_PERIOD, OBS_VALUE, the attributes, or without TIME_PERIOD and OBS_VALUE "
+                f"the series' attributes alone; its header is {', '.join(columns)}",
             )
-        time = columns.index(TIME_PERIOD)
-        self.dimensions = columns[len(LEADING) : time]
-        self.named = [name for name in NAMED_ATTRIBUTES if name in columns]
-        self.attributes = [name for name in columns[time + 2 :] if name not in NAMED_ATTRIBUTES]
+        if self.observed:
+            time = columns.index(TIME_PERIOD)
+            self.dimensions = columns[len(LEADING) : time]
+            rest = columns[time + 2 :]
+        else:
+            self.dimensions = _series_dimensions(columns)
+            rest = columns[len(LEADING) + len(self.dimensions) :]
+        self.named = [name for name in NAMED_ATTRIBUTES if name in rest]
+        self.attributes = [name for name in rest if name not in NAMED_ATTRIBUTES]
 
     def raw(self, record: dict[str, Any]) -> dict[str, Any]:
         """The row as ``SdmxCsvRow`` validates it, under upstream's headers."""
@@ -135,8 +168,11 @@ class _Layout:
             "DATAFLOW": record["DATAFLOW"],
             "LAST UPDATE": record["LAST UPDATE"],
             "dimensions": {name: record[name] for name in self.dimensions},
-            TIME_PERIOD: record[TIME_PERIOD],
-            OBS_VALUE: record[OBS_VALUE] or None,
+            **(
+                {TIME_PERIOD: record[TIME_PERIOD], OBS_VALUE: record[OBS_VALUE] or None}
+                if self.observed
+                else {}
+            ),
             **{name: record[name] or None for name in self.named},
             "attributes": {name: record[name] or None for name in self.attributes},
         }
@@ -179,7 +215,8 @@ def parse_sdmx_csv(path: str | os.PathLike[str]) -> Generator[SdmxCsvRow, None, 
 
     Raises:
         ValidationError: The file is not SDMX-CSV: its header lacks the columns above in
-            their order, a row has more or fewer values than the header or prints its
+            their order, or has ``OBS_VALUE`` without ``TIME_PERIOD``, a row has more or
+            fewer values than the header or prints its
             ``LAST UPDATE`` in another form than ``models.LAST_UPDATE``, the text is not
             UTF-8 or not CSV, or a gzip file is cut short or damaged. Raised when the
             header is read, or at the row where it is found.

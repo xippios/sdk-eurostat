@@ -3,12 +3,12 @@
 Small real samples of the answers the package and its refresh script read, under
 `<kind>/<case>.*`, never written by hand (sdk-core ADR-0020 decision 6, conventions §10): `toc/`
 and `codelist/` cut by `scripts/refresh_reference.py --samples` from the answers of its
-run, which rewrites their rows and keeps the others; `sdmx-csv/` the response bodies of
-the recorded `tests/fixtures/data_query/` exchanges, byte for byte, which
-`tests/test_parse.py` checks. One row per file: the release (upstream's identifier of
-it), the URL, the bytes and sha256 of the full answer, and when it was fetched. The
-parser tests in `tests/test_refresh_reference.py` and `tests/test_parse.py` read them;
-they assert shape, never values or sizes.
+run, which rewrites their rows and keeps the others; `sdmx-csv/` and `json-stat/` the
+response bodies of the recorded `tests/fixtures/data_query/` exchanges, copied from the
+recording byte for byte, which `tests/test_parse.py` checks. One row per file: the release
+(upstream's identifier of it), the URL, the bytes and sha256 of the full answer, and when
+it was fetched. The parser tests in `tests/test_refresh_reference.py` and
+`tests/test_parse.py` read them; they assert shape, never values or sizes.
 
 | File | Release | URL | Bytes | sha256 | Fetched | What |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -21,3 +21,4 @@ they assert shape, never values or sizes.
 | `sdmx-csv/DS-059358_A_AT_10411200_2022_2023.csv.gz` | `20/10/26 11:00:00` (LAST UPDATE) | https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-059358/A.AT.10411200.?format=SDMX-CSV&startPeriod=2022&endPeriod=2023&compressed=true | 299 | `1dacac90774d4b6d4bb8d41538f35435c3d818c815f33d08b06c83b0798a70f7` | 2026-10-28T13:36:37Z | the whole gzip file, the response body of `data_query/DS-059358_A_AT_10411200_2022_2023_compressed.json` byte for byte; it decompresses to the plain sample |
 | `sdmx-csv/DS-045409_M_AT_DE_15071090_2023.csv` | `16/10/26 11:00:00` (LAST UPDATE) | https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/M.AT.DE.15071090..?format=SDMX-CSV&startPeriod=2023-01&endPeriod=2023-12 | 3847 | `974da11030da2e7983baf9c8014e15feb809d04a35be270438070e3ecc3a3ef2` | 2026-10-28T15:21:44Z | the whole answer, the response body of `data_query/DS-045409_M_AT_DE_15071090_2023.json` byte for byte: Comext trade on the Comext base, one reporter, one partner and one CN8 code over twelve months, no attribute column |
 | `sdmx-csv/DS-045409_M_AT_DE_15071090_2023.csv.gz` | `16/10/26 11:00:00` (LAST UPDATE) | https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/M.AT.DE.15071090..?format=SDMX-CSV&startPeriod=2023-01&endPeriod=2023-12&compressed=true | 499 | `01c9cd160e22b15e01f5350d6d9e2dcd4e59ee1b7ffe458435741f6446b6118b` | 2026-10-28T15:21:43Z | the whole gzip file, the response body of `data_query/DS-045409_M_AT_DE_15071090_2023_compressed.json` byte for byte; it decompresses to the plain sample |
+| `json-stat/apro_mk_cola_AT_THS_T_2022_2023.json` | `2026-11-05T11:00:00+0100` (updated) | https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT?format=JSON&startPeriod=2022&endPeriod=2023 | 3663 | `d193fb8ffa5a168e93271287ce81a67a6bb2671e5f0e6dc653082203ae9cfbce` | 2026-12-03T13:28:25Z | the whole answer, the response body of `data_query/apro_mk_cola_AT_THS_T_2022_2023_json.json` byte for byte: one JSON-stat dataset, apro_mk_cola's slice for Austria in thousand tonnes, 2022 and 2023 |

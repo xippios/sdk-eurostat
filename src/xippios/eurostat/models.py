@@ -71,6 +71,7 @@ __all__ = [
     "CodelistCategory",
     "CodelistExtension",
     "Cube",
+    "DataFormat",
     "DataStructureRef",
     "Dataflow",
     "DataflowCollection",
@@ -80,11 +81,14 @@ __all__ = [
     "DatasetCode",
     "DatasetDimension",
     "DatasetStructure",
+    "Detail",
     "Dimension",
     "GeoLevel",
+    "Label",
     "Lang",
     "LeafType",
     "Observation",
+    "ReturnData",
     "SdmxAnnotation",
     "SdmxCode",
     "SdmxCodelist",
@@ -166,6 +170,71 @@ class GeoLevel(StrEnum):
     """NUTS code level 3: small regions for specific diagnoses - 5 digits - i.e. FR413."""
     CITY = "city"
     """Code at city level - 7 digits - i.e. DE_DEL1 (Karlsruhe)."""
+
+
+class DataFormat(StrEnum):
+    """The form of a downloaded file: "SDMX-CSV", the default, or "JSON", JSON-stat.
+
+    Two of the values that the user guide gives a data query's ``format``: "SDMX-CSV for
+    SDMX-CSV 1.0 flat format" and "JSON for JSON-stat" (``sdmx2-1/data-query.md``). Its
+    SDMX-ML forms and TSV are left out (README, "Scope").
+    """
+
+    SDMX_CSV = "SDMX-CSV"
+    """SDMX-CSV 1.0 flat format, one row per observation, read by ``parse_sdmx_csv``."""
+    JSON = "JSON"
+    """JSON-stat, one dataset, read by ``parse_json_stat``."""
+
+
+class Detail(StrEnum):
+    """How much of each series a download holds: "full", "dataonly", "serieskeysonly", "nodata".
+
+    The values of a data query's ``detail`` in the snapshot's Open API document, its default
+    ``full`` among them (``docs/upstream/api/sdmx-rest.yaml``), and in the user guide's table
+    beside it, which leaves ``full`` out (``sdmx2-1/data-query.md``).
+    """
+
+    FULL = "full"
+    """All data and documentation, Eurostat's default."""
+    DATAONLY = "dataonly"
+    """For each series, only the observations are returned, no attributes are returned."""
+    SERIESKEYSONLY = "serieskeysonly"
+    """For each series, only the series key are returned, no data or attributes are
+    returned."""
+    NODATA = "nodata"
+    """For each series, only the series level attributes are returned."""
+
+
+class ReturnData(StrEnum):
+    """Which series a download holds: "ALL" or "DATA_ONLY", Eurostat's default.
+
+    The values of a data query's ``returnData``, "Only available for the TSV and SDMX-CSV
+    formats" (``sdmx2-1/data-query.md``).
+    """
+
+    ALL = "ALL"
+    """All time-series are returned in the output, including the ones having no data / flag."""
+    DATA_ONLY = "DATA_ONLY"
+    """Only the time-series for which data or flag exists are returned in the output."""
+
+
+class Label(StrEnum):
+    """What a download's cell of a dimension or attribute holds: "id", "name" or "both".
+
+    The values that the snapshot's Open API document gives the data query's ``labels``,
+    "Only available for the SDMX CSV format" (``docs/upstream/api/sdmx-rest.yaml``), for
+    the parameter that the SDMX 2.1 WADL names ``label`` (``docs/upstream/api/sdmx-rest.wadl``).
+    """
+
+    ID = "id"
+    """One column for each dimension or attribute, holding the code, Eurostat's default."""
+    NAME = "name"
+    """One column for each dimension or attribute, holding the localized name."""
+    BOTH = "both"
+    """The code and the localized name, which the Open API document puts in two columns:
+    Eurostat writes them in one cell of each dimension, joined by a colon, and an attribute
+    as its code (``docs/upstream/OBSERVED.md``, "A data query with `label=both` writes a code
+    and its name in one column")."""
 
 
 class Category(UpstreamModel):
@@ -1030,16 +1099,19 @@ class DatasetCode(UpstreamModel):
 
 
 class SdmxCsvRow(UpstreamModel):
-    """One row of an SDMX-CSV file: one observation with its dimensions and attributes.
+    """One row of an SDMX-CSV file: one observation, or one series, with its attributes.
 
     The columns as Eurostat prints them, in order: ``DATAFLOW``, ``LAST UPDATE``, one
     column per dimension in structure order, ``TIME_PERIOD``, ``OBS_VALUE``, then the
     observation's attributes (``OBS_FLAG`` and ``CONF_STATUS`` in apro_mk_cola;
-    ``OBS_FLAG``, ``LTAA_FLAG`` and ``LTAA`` in the user guide's ENV_WAT_RES). Nothing is
-    renamed: each field is its column's header snake_cased, and the dimensions and the
-    other attributes keep their headers as keys. Every value is text as printed but
-    ``last_update``, a time; ``obs_value`` keeps its text too, with ``obs_value_number``
-    beside it, its reading as a number. An empty cell is ``None`` except in a dimension.
+    ``OBS_FLAG``, ``LTAA_FLAG`` and ``LTAA`` in the user guide's ENV_WAT_RES). A download
+    with ``detail`` ``serieskeysonly`` or ``nodata`` has neither ``TIME_PERIOD`` nor
+    ``OBS_VALUE``: one row per series, its key and, for ``nodata``, its attributes
+    (``sdmx2-1/data-query.md``, "Detail parameter - examples"). Nothing is renamed: each
+    field is its column's header snake_cased, and the dimensions and the other attributes
+    keep their headers as keys. Every value is text as printed but ``last_update``, a time;
+    ``obs_value`` keeps its text too, with ``obs_value_number`` beside it, its reading as a
+    number. An empty cell is ``None`` except in a dimension.
 
     Attributes:
         dataflow: The dataflow and its version, e.g. ``"ESTAT:APRO_MK_COLA(1.0)"``;
@@ -1050,15 +1122,18 @@ class SdmxCsvRow(UpstreamModel):
             ``download_dataset`` keeps the text.
         dimensions: The row's code on each dimension, in column order, e.g. ``{"freq":
             "A", "milkitem": "PRD", "dairyprod": "D1110D", "unit": "THS_T", "geo":
-            "AT"}``: the columns between ``LAST UPDATE`` and ``TIME_PERIOD``.
+            "AT"}``: the columns between ``LAST UPDATE`` and ``TIME_PERIOD``, or in a
+            file without it those before the first written in capitals alone, the series'
+            attributes, as the guide's samples write them.
         time_period: The period, as the dataset prints it, e.g. ``"2022"``; upstream's
-            ``TIME_PERIOD``.
+            ``TIME_PERIOD``. ``None`` in a file without the column.
         obs_value: The value as upstream printed it, e.g. ``"3247.05"``, or a text that is
             no number, e.g. ``"KG"`` or ``":E"``: the ``indicators`` dimension of
             Prodcom's datasets (``DS-059358``) carries units and flags among its measures
             (``QNTUNIT``, ``SCQNTFLAG``; the sample
             ``docs/upstream/samples/DS-059358-sdmx-csv.csv``). ``None`` when the cell is
-            empty (a confidential value, say). Upstream's ``OBS_VALUE``.
+            empty (a confidential value, say), and in a file without the column.
+            Upstream's ``OBS_VALUE``.
         obs_value_number: ``obs_value`` read as a number by core's ``parse_decimal``,
             e.g. ``Decimal("3247.05")``; ``None`` for a text that is no number and for an
             empty cell.
@@ -1066,16 +1141,17 @@ class SdmxCsvRow(UpstreamModel):
             or when the file has no such column. Upstream's ``OBS_FLAG``.
         conf_status: The confidentiality status, e.g. ``"C"``; ``None`` when empty or
             when the file has no such column. Upstream's ``CONF_STATUS``.
-        attributes: The other attribute columns after ``OBS_VALUE``, in column order,
-            e.g. ``{"LTAA_FLAG": None, "LTAA": "715.53"}`` in ENV_WAT_RES; empty in
-            apro_mk_cola, whose attributes are ``OBS_FLAG`` and ``CONF_STATUS``.
+        attributes: The other attribute columns after ``OBS_VALUE``, or after the
+            dimensions in a file without it, in column order, e.g. ``{"LTAA_FLAG": None,
+            "LTAA": "715.53"}`` in ENV_WAT_RES; empty in apro_mk_cola, whose attributes are
+            ``OBS_FLAG`` and ``CONF_STATUS``.
     """
 
     dataflow: str = Field(validation_alias="DATAFLOW")
     last_update: datetime = Field(validation_alias="LAST UPDATE")
     dimensions: Mapping[str, str]
-    time_period: str = Field(validation_alias="TIME_PERIOD")
-    obs_value: str | None = Field(validation_alias="OBS_VALUE")
+    time_period: str | None = Field(default=None, validation_alias="TIME_PERIOD")
+    obs_value: str | None = Field(default=None, validation_alias="OBS_VALUE")
     obs_flag: str | None = Field(default=None, validation_alias="OBS_FLAG")
     conf_status: str | None = Field(default=None, validation_alias="CONF_STATUS")
     attributes: Mapping[str, str | None] = Field(default_factory=dict)

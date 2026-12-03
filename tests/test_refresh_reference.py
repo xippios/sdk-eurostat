@@ -593,13 +593,15 @@ def test_samples_readme_keeps_the_rows_the_script_does_not_cut(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``--samples`` writes its samples and rewrites the rows of the kinds it cuts
-    (``toc/``, ``codelist/``) and keeps the others, the ``sdmx-csv/`` bodies of the recorded
-    ``dataQuery`` exchanges; the committed README is what the script writes."""
+    (``toc/``, ``codelist/``) and keeps the others, the ``sdmx-csv/`` and ``json-stat/``
+    bodies of the recorded ``dataQuery`` exchanges; the committed README is what the script
+    writes."""
     committed = (SAMPLES / "README.md").read_text(encoding="utf-8")
     assert committed.startswith(script.SAMPLES_README)
     rows = [line for line in committed.splitlines() if line.startswith("| `")]
-    kept = [line for line in rows if line.startswith("| `sdmx-csv/")]
-    assert len(kept) == len(list((SAMPLES / "sdmx-csv").iterdir())), "one row per sample"
+    kept = [line for line in rows if line.startswith(("| `sdmx-csv/", "| `json-stat/"))]
+    recorded = [path for kind in ("sdmx-csv", "json-stat") for path in (SAMPLES / kind).glob("*")]
+    assert len(kept) == len(recorded), "one row per sample"
     (tmp_path / "README.md").write_text(committed, encoding="utf-8")
     monkeypatch.setattr(script, "SAMPLES", tmp_path)
     toc_row = "| `toc/apro_mk.xml` | a new run's row |"

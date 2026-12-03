@@ -15,7 +15,9 @@ codelist of each base, French and German labels, an older version and the main b
 refusal of a codelist it does not serve. The bulk task ``download_dataset`` replays
 ``tests/fixtures/data_query/<case>.json``, the SDMX 2.1 data query recorded with
 ``compressed=true`` (a gzip file) and without it, on the main base and on the Comext base,
-through core's ``download``; the refusals of two queued queries and of an extraction too
+through core's ``download``: each setting of the query alone on apro_mk_cola's slice, the
+JSON-stat form among them, a whole dataset without a key and ``lastNObservations`` with
+``+`` in the key; the refusals of two queued queries and of an extraction too
 big replay the answers recorded on the Comext base for ``DS-045409``. A refused ``DS-``
 query whose filter names no dimension replays the refusal and the dataset's dataflow,
 ``tests/fixtures/dataflow_query/DS-059358.json``, and a URL too long the two lengths of
@@ -84,12 +86,16 @@ from xippios.eurostat.mcp import server
 from xippios.eurostat.models import (
     Code,
     Cube,
+    DataFormat,
     Dataset,
+    Detail,
     GeoLevel,
+    Label,
     Lang,
     LeafType,
+    ReturnData,
 )
-from xippios.eurostat.parse import parse_sdmx_csv
+from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GUIDE = Path(__file__).parents[1] / "docs" / "upstream" / "user-guide" / "api-detailed-guidelines"
@@ -423,6 +429,75 @@ def test_get_data_takes_lang_as_a_plain_string(replay_fixture: ReplayFixture) ->
     assert sent_urls(route) == [recorded_url(case)]
     assert result.meta.request["lang"] == "EN"
     assert type(result.meta.request["lang"]) is str, "meta.request holds the plain value"
+
+
+def recorded_cube(case: str) -> dict[str, Any]:
+    body: dict[str, Any] = json.loads(
+        load_fixture(FIXTURES / GET_DATA / f"{case}.json").response.body
+    )
+    return body
+
+
+def test_get_data_in_french_by_geo_level_alone(replay_fixture: ReplayFixture) -> None:
+    """``geo_level`` without a ``geo`` filter selects the codes of that level, and ``lang``
+    gives the labels in French: the cube holds every country Eurostat answered, each label
+    as it sent it."""
+    case = "apro_mk_cola_PRD_country_last_1_fr"
+    route = replay_fixture(GET_DATA, case)
+    filters = {"milkitem": "PRD", "dairyprod": "D1110D", "unit": "THS_T"}
+    result = tasks.get_data(
+        "apro_mk_cola",
+        filters=filters,
+        last_time_period=1,
+        geo_level=GeoLevel.COUNTRY,
+        lang=Lang.FR,
+    )
+    assert sent_urls(route) == [recorded_url(case)]
+    assert recorded_url(case).endswith(
+        "/apro_mk_cola?format=JSON&lang=FR&milkitem=PRD&dairyprod=D1110D&unit=THS_T"
+        "&lastTimePeriod=1&geoLevel=country"
+    )
+    body = recorded_cube(case)
+    geo = result.data.dimension["geo"].category
+    assert geo.index == body["dimension"]["geo"]["category"]["index"]
+    assert geo.label == body["dimension"]["geo"]["category"]["label"]
+    assert len(geo.index) > 1, "every country, no geo filter"
+    assert result.data.dimension["time"].category.index == {"2025": 0}
+    assert result.data.label == body["label"]
+    assert result.meta.vintage == body["updated"]
+    assert result.meta.request == {
+        "dataset_code": "apro_mk_cola",
+        "filters": filters,
+        "lang": "FR",
+        "last_time_period": 1,
+        "geo_level": "country",
+    }
+
+
+def test_get_data_a_monthly_dataset_in_german(replay_fixture: ReplayFixture) -> None:
+    """A monthly dataset of the main base, apro_ec_poulm, in German: its periods are
+    months, and its labels are the German ones Eurostat sent."""
+    case = "apro_ec_poulm_DE_last_2_de"
+    route = replay_fixture(GET_DATA, case)
+    result = tasks.get_data(
+        "apro_ec_poulm", filters={"geo": "DE"}, last_time_period=2, lang=Lang.DE
+    )
+    assert sent_urls(route) == [recorded_url(case)]
+    assert recorded_url(case).endswith("/apro_ec_poulm?format=JSON&lang=DE&geo=DE&lastTimePeriod=2")
+    body = recorded_cube(case)
+    months = list(result.data.dimension["time"].category.index)
+    assert months == list(body["dimension"]["time"]["category"]["index"])
+    assert len(months) == 2
+    assert all(re.fullmatch(r"\d{4}-\d{2}", month) for month in months), "monthly periods"
+    assert result.data.dimension["geo"].category.label == {"DE": "Deutschland"}
+    assert result.data.label == body["label"]
+    assert result.meta.published_at == datetime.fromisoformat(body["updated"])
+    assert result.meta.request == {
+        "dataset_code": "apro_ec_poulm",
+        "filters": {"geo": "DE"},
+        "lang": "DE",
+        "last_time_period": 2,
+    }
 
 
 @pytest.mark.parametrize(
@@ -1912,33 +1987,62 @@ def test_download_dataset_ds_059358_on_the_comext_base(
 def test_download_dataset_without_a_key_downloads_the_whole_dataset(
     replay_fixture: ReplayFixture, tmp_path: Path
 ) -> None:
-    """The recorded answer served at the URL without a key segment (``data/{flowRef}``):
-    moved, not written by hand, for a test that asserts only what was sent (conventions
-    §10, kind 3). ``key`` is recorded as the empty string sent."""
-    url = f"{DATA_URL}/apro_mk_cola?format=SDMX-CSV&compressed=true"
-    route = replay_fixture(DATA_QUERY, MILK_SLICE_GZ, url=url)
-    result = download_dataset("apro_mk_cola", dest=tmp_path / "all.csv.gz")
-    assert sent_urls(route) == [url]
+    """A download without a key asks for ``data/{flowRef}`` alone, every code of every
+    dimension, and writes the whole dataset as Eurostat sent it (``docs/upstream/OBSERVED.md``,
+    "A data query without a key answered a whole dataset at once"); ``key`` is recorded as
+    the empty string sent."""
+    case = "sdg_13_70a"
+    route = replay_fixture(DATA_QUERY, case)
+    recorded = recorded_data(case)
+    dest = tmp_path / "whole.csv"
+    result = download_dataset("sdg_13_70a", compressed=False, dest=dest)
+    assert sent_urls(route) == [recorded.request.url]
+    assert recorded.request.url == f"{DATA_URL}/sdg_13_70a?format=SDMX-CSV"
+    assert dest.read_bytes() == recorded.response.content
+    rows = list(parse_sdmx_csv(dest))
+    assert {row.dataflow for row in rows} == {"ESTAT:SDG_13_70A(1.0)"}
+    assert len({row.dimensions["geo"] for row in rows}) > 1, "every geo"
+    assert len({row.time_period for row in rows}) > 1, "every period"
+    assert result.meta.published_at == rows[0].last_update
     assert result.meta.request == {
-        "flow_ref": "apro_mk_cola",
+        "flow_ref": "sdg_13_70a",
         "key": "",
         "format": "SDMX-CSV",
-        "compressed": True,
+        "compressed": False,
     }
 
 
 def test_download_dataset_sends_last_n_observations_and_quotes_the_key(
     replay_fixture: ReplayFixture, tmp_path: Path
 ) -> None:
-    """The recorded answer moved to the URL of another request, for a test that asserts
-    only what was sent (conventions §10, kind 3): ``+`` and the dots stay in the key,
-    ``lastNObservations`` follows ``format``."""
+    """``+`` and the dots stay in the key, ``lastNObservations`` follows ``format``, and the
+    file holds the last two observations of each series, one series per code the ``+``
+    joins."""
+    case = "apro_mk_cola_PRD_D1110D_THS_T_AT_DE_last_2"
+    route = replay_fixture(DATA_QUERY, case)
+    recorded = recorded_data(case)
     key = "A.PRD.D1110D.THS_T.AT+DE"
-    url = f"{DATA_URL}/apro_mk_cola/{key}?format=SDMX-CSV&lastNObservations=2&compressed=true"
-    route = replay_fixture(DATA_QUERY, MILK_SLICE_GZ, url=url)
-    result = download_dataset("apro_mk_cola", key, last_n_observations=2, dest=tmp_path / "f")
-    assert sent_urls(route) == [url]
-    assert result.meta.request["last_n_observations"] == 2
+    dest = tmp_path / "last.csv"
+    result = download_dataset(
+        "apro_mk_cola", key, last_n_observations=2, compressed=False, dest=dest
+    )
+    assert sent_urls(route) == [recorded.request.url]
+    assert (
+        recorded.request.url == f"{DATA_URL}/apro_mk_cola/{key}?format=SDMX-CSV&lastNObservations=2"
+    )
+    rows = list(parse_sdmx_csv(dest))
+    periods: dict[str, list[str | None]] = {}
+    for row in rows:
+        periods.setdefault(row.dimensions["geo"], []).append(row.time_period)
+    assert sorted(periods) == ["AT", "DE"], "the two codes of the key"
+    assert all(len(found) == 2 for found in periods.values()), "two observations each"
+    assert result.meta.request == {
+        "flow_ref": "apro_mk_cola",
+        "key": key,
+        "last_n_observations": 2,
+        "format": "SDMX-CSV",
+        "compressed": False,
+    }
 
 
 def test_download_dataset_answers_an_empty_file_without_a_release(
@@ -2003,6 +2107,282 @@ def test_download_dataset_refuses_a_directory_or_a_missing_one(
         download_dataset("apro_mk_cola", MILK_KEY, dest=tmp_path / "no" / "f.csv.gz")
     assert str(missing.value) == f"dest's directory does not exist; create it first. {UNSENT}"
     assert not respx_mock.calls, "refused before any request"
+
+
+def test_download_dataset_sends_todays_request_by_default() -> None:
+    """Each setting of the data query defaults to the request ``download_dataset`` sent
+    before it took one: SDMX-CSV, gzip-compressed, and no other parameter, so a call of
+    the released signature sends what it sent (https://github.com/xippios/sdk-eurostat/issues/39)."""
+    parameters = inspect.signature(download_dataset).parameters
+    assert parameters["format"].default == api.sdmx.DATA_FORMAT == "SDMX-CSV"
+    assert parameters["compressed"].default is True
+    added = [
+        "provider_ref",
+        "first_n_observations",
+        "detail",
+        "return_data",
+        "lang",
+        "label",
+    ]
+    assert all(parameters[name].default is None for name in added)
+
+
+@pytest.mark.parametrize(
+    ("key", "provider_ref"),
+    [("", "ESTAT"), (MILK_KEY, ""), (MILK_KEY, "."), (MILK_KEY, "..")],
+    ids=["no-key", "empty", "dot", "dots"],
+)
+def test_download_dataset_refuses_a_provider_without_a_key(
+    respx_mock: respx.MockRouter, tmp_path: Path, key: str, provider_ref: str
+) -> None:
+    """``providerRef`` is the path's segment after the key (``data/{flowRef}/{key}/
+    {providerRef}``, the WADL), so it takes a key, and a provider that a URL keeps."""
+    with pytest.raises(InvalidRequestError, match="providerRef is the path's segment") as refused:
+        download_dataset("apro_mk_cola", key, provider_ref=provider_ref, dest=tmp_path / "f")
+    assert str(refused.value).endswith(f"no dot segment. {UNSENT}")
+    assert not respx_mock.calls, "refused before any request"
+
+
+@pytest.mark.parametrize(
+    ("argument", "value"),
+    [
+        ("format", "TSV"),
+        ("format", "CSV"),
+        ("detail", "keys"),
+        ("return_data", "all"),
+        ("lang", "fr"),
+        ("label", "code"),
+    ],
+)
+def test_download_dataset_refuses_a_value_outside_its_value_set(
+    respx_mock: respx.MockRouter, tmp_path: Path, argument: str, value: str
+) -> None:
+    """A plain string is taken where it is one of the value set's, as for ``get_data``, and
+    any other refused before the request, naming the values."""
+    with pytest.raises(InvalidRequestError, match=f"{argument}={value!r} is not one of") as refused:
+        download_dataset(
+            "apro_mk_cola", MILK_KEY, dest=tmp_path / "f", **{argument: cast(Any, value)}
+        )
+    assert str(refused.value).endswith(f"'. {UNSENT}")
+    assert not respx_mock.calls, "refused before any request"
+
+
+SETTINGS: list[tuple[str, dict[str, Any], str]] = [
+    ("first_1", {"first_n_observations": 1}, "&firstNObservations=1"),
+    ("serieskeysonly", {"detail": Detail.SERIESKEYSONLY}, "&detail=serieskeysonly"),
+    ("return_all", {"return_data": ReturnData.ALL}, "&returnData=ALL"),
+    ("fr", {"lang": Lang.FR}, "&lang=fr"),
+    ("label_both", {"label": Label.BOTH}, "&label=both"),
+    ("provider_ESTAT", {"provider_ref": "ESTAT"}, ""),
+    ("json", {"format": DataFormat.JSON}, ""),
+]
+"""Each setting of the data query, each recorded alone on apro_mk_cola's slice, sent without
+``compressed``: the case, the call's argument and what it adds to the query."""
+SAME_SLICE = f"{MILK_SLICE}_provider_ESTAT"
+"""The slice recorded with ``providerRef`` ESTAT, the agency of every dataflow, whose file
+the other settings are compared with."""
+
+
+def download_slice(tmp_path: Path, **settings: Any) -> tuple[Path, Any]:
+    """apro_mk_cola's slice, Austria in thousand tonnes in 2022 and 2023, downloaded plain
+    with ``settings``: the call that recorded each case of ``SETTINGS``."""
+    dest = tmp_path / "slice"
+    result = download_dataset(
+        "apro_mk_cola",
+        MILK_KEY,
+        start_period="2022",
+        end_period="2023",
+        compressed=False,
+        dest=dest,
+        **settings,
+    )
+    return dest, result
+
+
+def recorded_rows(case: str, tmp_path: Path) -> list[models.SdmxCsvRow]:
+    """The rows of the recorded SDMX-CSV answer ``case``, written to a file as it came."""
+    path = tmp_path / f"{case}.csv"
+    path.write_bytes(recorded_data(case).response.content)
+    return list(parse_sdmx_csv(path))
+
+
+@pytest.mark.parametrize(("case", "settings", "added"), SETTINGS, ids=[row[0] for row in SETTINGS])
+def test_download_dataset_sends_each_setting_as_recorded(
+    replay_fixture: ReplayFixture,
+    tmp_path: Path,
+    case: str,
+    settings: dict[str, Any],
+    added: str,
+) -> None:
+    """Each setting sends the recorded URL, its parameter after the periods in the order
+    the data query builds them, ``providerRef`` as the path's segment after the key; the
+    file is the answer as Eurostat sent it, and ``meta.request`` holds the setting by its
+    value (https://github.com/xippios/sdk-eurostat/issues/39)."""
+    name = f"{MILK_SLICE}_{case}"
+    route = replay_fixture(DATA_QUERY, name)
+    recorded = recorded_data(name)
+    dest, result = download_slice(tmp_path, **settings)
+    form = settings.get("format", DataFormat.SDMX_CSV).value
+    provider = f"/{settings['provider_ref']}" if "provider_ref" in settings else ""
+    assert sent_urls(route) == [recorded.request.url]
+    assert recorded.request.url == (
+        f"{DATA_URL}/apro_mk_cola/{MILK_KEY}{provider}?format={form}"
+        f"&startPeriod=2022&endPeriod=2023{added}"
+    )
+    assert dest.read_bytes() == recorded.response.content, "the file as Eurostat sent it"
+    assert result.data.bytes == len(recorded.response.content)
+    assert result.meta.endpoint == "dataQuery"
+    assert result.meta.request == {
+        "flow_ref": "apro_mk_cola",
+        "key": MILK_KEY,
+        "start_period": "2022",
+        "end_period": "2023",
+        "format": "SDMX-CSV",
+        "compressed": False,
+        **{name: getattr(value, "value", value) for name, value in settings.items()},
+    }
+    assert all(type(value) in {str, int, bool} for value in result.meta.request.values())
+
+
+def test_download_dataset_first_n_observations_keeps_each_series_first(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``first_n_observations=1`` answers each series of the slice once, with its first
+    observation, the row of the same series and period in the file without it."""
+    replay_fixture(DATA_QUERY, f"{MILK_SLICE}_first_1")
+    dest, _ = download_slice(tmp_path, first_n_observations=1)
+    rows = list(parse_sdmx_csv(dest))
+    whole = recorded_rows(SAME_SLICE, tmp_path)
+    first: dict[tuple[str, ...], models.SdmxCsvRow] = {}
+    for row in whole:
+        first.setdefault(tuple(row.dimensions.values()), row)
+    assert rows == list(first.values())
+
+
+def test_download_dataset_series_keys_only_writes_the_series_alone(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``detail=serieskeysonly`` writes each series' key without a period, a value or an
+    attribute, which ``parse_sdmx_csv`` reads; the release still comes from LAST UPDATE."""
+    replay_fixture(DATA_QUERY, f"{MILK_SLICE}_serieskeysonly")
+    dest, result = download_slice(tmp_path, detail="serieskeysonly")
+    rows = list(parse_sdmx_csv(dest))
+    assert all(row.time_period is None and row.obs_value is None for row in rows)
+    assert all(row.attributes == {} for row in rows)
+    whole = recorded_rows(SAME_SLICE, tmp_path)
+    assert [tuple(row.dimensions.items()) for row in rows] == list(
+        dict.fromkeys(tuple(row.dimensions.items()) for row in whole)
+    )
+    assert result.meta.published_at == rows[0].last_update
+    assert result.meta.vintage is not None
+
+
+def test_download_dataset_return_data_all_adds_the_series_without_data(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``return_data="ALL"`` writes the series without data or flag beside those with, each
+    of the latter as the file without it has it."""
+    replay_fixture(DATA_QUERY, f"{MILK_SLICE}_return_all")
+    dest, _ = download_slice(tmp_path, return_data="ALL")
+    rows = list(parse_sdmx_csv(dest))
+    whole = recorded_rows(SAME_SLICE, tmp_path)
+    assert all(row in rows for row in whole)
+    added = [row for row in rows if row not in whole]
+    assert added, "series without data"
+    assert all(not row.obs_value and not row.obs_flag for row in added)
+
+
+def test_download_dataset_lang_sends_the_upstream_spelling(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``lang`` takes ``Lang``'s values, as ``get_data`` does, and sends the data query's
+    spelling, ``en``, ``fr`` or ``de`` (the Open API document); Eurostat names the file in
+    that language."""
+    replay_fixture(DATA_QUERY, f"{MILK_SLICE}_fr")
+    _, result = download_slice(tmp_path, lang="FR")
+    assert result.data.filename == "estat_apro_mk_cola_filtered_fr.csv"
+    assert result.meta.request["lang"] == "FR"
+
+
+def test_download_dataset_label_both_writes_what_eurostat_writes(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``label="both"`` writes each dimension's code and name in one cell, joined by a
+    colon, under the same header (``docs/upstream/OBSERVED.md``, "A data query with
+    `label=both` writes a code and its name in one column"); ``parse_sdmx_csv`` reads each
+    cell as written."""
+    replay_fixture(DATA_QUERY, f"{MILK_SLICE}_label_both")
+    dest, _ = download_slice(tmp_path, label="both")
+    rows = list(parse_sdmx_csv(dest))
+    whole = recorded_rows(SAME_SLICE, tmp_path)
+    assert len(rows) == len(whole)
+    for labelled, coded in zip(rows, whole, strict=True):
+        assert list(labelled.dimensions) == list(coded.dimensions)
+        for dimension, cell in labelled.dimensions.items():
+            code, _, name = cell.partition(":")
+            assert code == coded.dimensions[dimension]
+            assert name, dimension
+        assert labelled.attributes == coded.attributes
+        assert (labelled.time_period, labelled.obs_value) == (coded.time_period, coded.obs_value)
+
+
+def test_download_dataset_in_json_stat_reads_its_release_from_updated(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``format="JSON"`` writes the JSON-stat dataset, which ``parse_json_stat`` reads
+    whole, and the release is its ``updated``, as printed and with Eurostat's zone."""
+    case = f"{MILK_SLICE}_json"
+    replay_fixture(DATA_QUERY, case)
+    dest, result = download_slice(tmp_path, format="JSON")
+    assert result.data.content_type == "application/json"
+    assert result.data.filename == "estat_apro_mk_cola_filtered_en.json"
+    assert parse_json_stat(dest) == [Cube.model_validate_json(recorded_data(case).response.content)]
+    printed = json.loads(recorded_data(case).response.body)["updated"]
+    assert result.meta.vintage == printed
+    assert result.meta.published_at == datetime.fromisoformat(printed)
+    assert result.meta.published_at_naive is False
+
+
+def test_download_dataset_in_json_stat_refuses_an_updated_it_cannot_read(
+    respx_mock: respx.MockRouter, tmp_path: Path
+) -> None:
+    """NOT RECORDED: the recorded JSON-stat answer with its ``updated`` printed day first in
+    memory, served with its recorded headers (conventions §10, kind 4). The file is written
+    and stays at ``dest``; the refusal names the file and the member, never the text."""
+    recorded = recorded_data(f"{MILK_SLICE}_json")
+    document = json.loads(recorded.response.body)
+    document["updated"] = "05.11.2026 11:00"
+    body = json.dumps(document).encode()
+    respx_mock.route(method="GET", host="ec.europa.eu").mock(
+        return_value=httpx.Response(200, headers=recorded.response.headers, content=body)
+    )
+    with pytest.raises(ValidationError) as refused:
+        download_slice(tmp_path, format="JSON")
+    assert str(refused.value) == "eurostat: slice has an updated that is not an ISO 8601 time"
+    assert (tmp_path / "slice").read_bytes() == body, "the file stays at dest"
+
+
+def test_download_dataset_in_json_stat_asks_for_gzip_by_default(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``compressed`` defaults to ``True`` in either form: a JSON-stat download that leaves
+    it out sends ``compressed=true``, as the user guide documents the parameter for the data
+    query without naming a form (``data-query.md``). NOT RECORDED: the recorded plain
+    JSON-stat answer served at the URL with ``compressed=true`` added; the test asserts only
+    what was sent (conventions §10, kind 3)."""
+    case = f"{MILK_SLICE}_json"
+    url = f"{recorded_data(case).request.url}&compressed=true"
+    route = replay_fixture(DATA_QUERY, case, url=url)
+    download_dataset(
+        "apro_mk_cola",
+        MILK_KEY,
+        start_period="2022",
+        end_period="2023",
+        format=DataFormat.JSON,
+        dest=tmp_path / "slice",
+    )
+    assert sent_urls(route) == [url]
+    assert url.endswith("?format=JSON&startPeriod=2022&endPeriod=2023&compressed=true")
 
 
 ASYNCHRONOUS_SDMX = "DS-045409_asynchronous"
@@ -2291,7 +2671,20 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
     ),
     "download_dataset": (
         ["flow_ref", "key"],
-        ["start_period", "end_period", "last_n_observations", "dest"],
+        [
+            "provider_ref",
+            "start_period",
+            "end_period",
+            "first_n_observations",
+            "last_n_observations",
+            "detail",
+            "return_data",
+            "lang",
+            "label",
+            "format",
+            "compressed",
+            "dest",
+        ],
     ),
     "list_codes": (["codelist"], ["search", "lang", "version"]),
     "list_datasets": ([], ["search", "path"]),

@@ -1,0 +1,41 @@
+{
+  "recorded_at": "2026-12-03T13:28:18.608348Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT?format=SDMX-CSV&startPeriod=2022&endPeriod=2023&label=both"
+  },
+  "response": {
+    "body": "DATAFLOW,LAST UPDATE,freq,milkitem,dairyprod,unit,geo,TIME_PERIOD,OBS_VALUE,OBS_FLAG,CONF_STATUS\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D1110D:Raw cows' milk delivered to dairies,THS_T:Thousand tonnes,AT:Austria,2022,3247.05,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D1110D:Raw cows' milk delivered to dairies,THS_T:Thousand tonnes,AT:Austria,2023,3242.85,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D1200DME:Raw cream delivered to dairies (in milk equivalent),THS_T:Thousand tonnes,AT:Austria,2022,0,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D1200DME:Raw cream delivered to dairies (in milk equivalent),THS_T:Thousand tonnes,AT:Austria,2023,0,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D2100:Drinking milk,THS_T:Thousand tonnes,AT:Austria,2022,751.04,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D2100:Drinking milk,THS_T:Thousand tonnes,AT:Austria,2023,708.54,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D2200V:Cream for direct consumption,THS_T:Thousand tonnes,AT:Austria,2022,71.43,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D2200V:Cream for direct consumption,THS_T:Thousand tonnes,AT:Austria,2023,72.27,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,\"D3100_X_3113:Milk and cream powders, excluding skimmed milk powders\",THS_T:Thousand tonnes,AT:Austria,2022,1.92,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,\"D3100_X_3113:Milk and cream powders, excluding skimmed milk powders\",THS_T:Thousand tonnes,AT:Austria,2023,2.02,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D3113:Skimmed milk powder,THS_T:Thousand tonnes,AT:Austria,2022,5.45,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D3113:Skimmed milk powder,THS_T:Thousand tonnes,AT:Austria,2023,5.24,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D3200:Concentrated milk,THS_T:Thousand tonnes,AT:Austria,2022,,,C\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D3200:Concentrated milk,THS_T:Thousand tonnes,AT:Austria,2023,,,C\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D4100:Acidified milk (yoghurts and other),THS_T:Thousand tonnes,AT:Austria,2022,271.53,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D4100:Acidified milk (yoghurts and other),THS_T:Thousand tonnes,AT:Austria,2023,264.36,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,\"D6000:Butter, incl. dehydrated butter and ghee, and other fats and oils derived from milk; dairy spreads\",THS_T:Thousand tonnes,AT:Austria,2022,34.38,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,\"D6000:Butter, incl. dehydrated butter and ghee, and other fats and oils derived from milk; dairy spreads\",THS_T:Thousand tonnes,AT:Austria,2023,33.46,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D7121:Cheese from cows'milk (pure),THS_T:Thousand tonnes,AT:Austria,2022,220.73,,\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A:Annual,PRD:Product obtained,D7121:Cheese from cows'milk (pure),THS_T:Thousand tonnes,AT:Austria,2023,226.63,,\r\n",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 13:28:16 GMT"
+      ],
+      [
+        "content-type",
+        "application/vnd.sdmx.data+csv;version=1.0.0"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=\"estat_apro_mk_cola_filtered_en.csv\""
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}
