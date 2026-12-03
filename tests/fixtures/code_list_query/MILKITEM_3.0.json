@@ -1,0 +1,45 @@
+{
+  "recorded_at": "2026-12-03T09:38:13.264437Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/MILKITEM/3.0?format=JSON&lang=en"
+  },
+  "response": {
+    "body": "{\"version\":\"2.0\",\"class\":\"dimension\",\"source\":\"ESTAT\",\"category\":{\"label\":{\"PTEN\":\"Protein content\",\"PTEN_ORG\":\"Protein content - organic\",\"PTEN_MC_ORG\":\"Cows' milk protein content - organic\",\"PRD\":\"Product obtained\",\"PRD_ORG\":\"Product obtained - organic\",\"BTE\":\"Butter equivalent\",\"FAT\":\"Fat content (t)\",\"FAT_ORG\":\"Fat content - organic\",\"USM\":\"Utilization of skimmed milk and buttermilk (1 000 t)\",\"USM_ORG\":\"Use of skimmed milk - organic\",\"UWM\":\"Utilization of whole milk (1 000 t)\",\"UWM_ORG\":\"Use of whole milk - organic\",\"WPE\":\"Whey powder equivalent\",\"FCA\":\"Fat content (% of product weight) (annual)\",\"PCA\":\"Protein content (% of product weight) (annual)\",\"PRO\":\"Products obtained (1 000 t)\",\"PAT\":\"Protein content (t)\"},\"index\":[\"PTEN\",\"PTEN_ORG\",\"PTEN_MC_ORG\",\"PRD\",\"PRD_ORG\",\"BTE\",\"FAT\",\"FAT_ORG\",\"USM\",\"USM_ORG\",\"UWM\",\"UWM_ORG\",\"WPE\",\"FCA\",\"PCA\",\"PRO\",\"PAT\"]},\"label\":\"Item of milk\",\"extension\":{\"lang\":\"EN\",\"id\":\"MILKITEM\",\"version\":\"3.0\",\"annotation\":[{\"type\":\"LAST_UPDATED\",\"title\":\"2025-09-09T23:00:00+0200\"},{\"type\":\"IS_STANDARD_CODE_LIST\",\"title\":\"Y\",\"text\":\"Standard code list\"},{\"type\":\"ARTEFACT_SOURCE\",\"text\":\"Eurostat Standard Code Lists\"},{\"type\":\"DERIVED\",\"title\":\"N\",\"text\":\"Not derived\"}],\"code-annotation\":{\"PTEN\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"PTEN_ORG\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"PTEN_MC_ORG\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"PRD\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"PRD_ORG\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"BTE\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"FAT\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"FAT_ORG\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"USM\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"USM_ORG\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"UWM\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"UWM_ORG\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"WPE\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"FCA\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"O\",\"text\":\"Obsolete code, to be removed from dissemination\"}],\"PCA\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"O\",\"text\":\"Obsolete code, to be removed from dissemination\"}],\"PRO\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"O\",\"text\":\"Obsolete code, to be removed from dissemination\"}],\"PAT\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"O\",\"text\":\"Obsolete code, to be removed from dissemination\"}]}}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 09:38:12 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=\"ESTAT_MILKITEM_3.0_EN.json\""
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "x-oracle-dms-rid",
+        "0"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}

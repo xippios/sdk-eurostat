@@ -1,0 +1,41 @@
+{
+  "recorded_at": "2026-12-03T09:38:17.115388Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREQ?format=JSON&lang=en"
+  },
+  "response": {
+    "body": "{\"version\":\"2.0\",\"class\":\"dimension\",\"source\":\"ESTAT\",\"category\":{\"label\":{\"A\":\"Annual\",\"S\":\"Half-yearly, semester\",\"Q\":\"Quarterly\",\"M\":\"Monthly\",\"W\":\"Weekly\",\"D\":\"Daily\",\"H\":\"Hourly\",\"B\":\"Daily \u2013 businessweek\",\"N\":\"Minutely\"},\"index\":[\"A\",\"S\",\"Q\",\"M\",\"W\",\"D\",\"H\",\"B\",\"N\"]},\"label\":\"Frequency\",\"extension\":{\"lang\":\"EN\",\"id\":\"CXT_FREQ\",\"version\":\"1.0\"}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 09:38:15 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=\"ESTAT_CXT_FREQ_1.0_EN.json\""
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}

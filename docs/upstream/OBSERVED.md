@@ -144,6 +144,33 @@ written here as `api.sdmx.code_list_query` builds it, since no record holds the 
 sent, version 84.0, which kept no answer; the refresh of 2026-11-27 packaged UNIT at 84.0
 again, `src/xippios/eurostat/reference/lists.json`.
 
+### Each base serves its own codelists
+
+No page of the user guide says which base serves a codelist. The Comext base answers CXT_FREQ
+and the main base refuses it with HTTP 404 and, the query asking for JSON, an `error` array of
+one fault with the id 100, "ERR_NOT_FOUND_4: CXT_FREQ (CODE_LIST:ESTAT,*) is not available for
+dissemination.", as it refuses MILK_ITEMS, the id of no codelist. `list_codes` asks the
+Comext base first for an id that starts with `CXT_` and the main base first for every other,
+and the other one after HTTP 404 (`_client.codelist_bases`).
+
+Probe: 2026-12-03, `codeListQuery`: CXT_FREQ on the Comext base,
+`tests/fixtures/code_list_query/CXT_FREQ.json`, and on the main base,
+`tests/fixtures/code_list_query/CXT_FREQ_main_base.json`, and MILK_ITEMS on the main base,
+`tests/fixtures/code_list_query/unknown_codelist.json`.
+
+### A codelist in French or German holds English labels too
+
+The user guide says that `lang` is for "responses in languages other than English (if
+supported by the content provider)"
+(`docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/structure-queries.md`, the table of
+the parameters), and not what a codelist holds where Eurostat has no translation of a label:
+FREQ labels its code `A3` "Triannual" in French and in German as in English, beside "Mensuel"
+and "Monatlich" for `M`. `list_codes` gives each label as it came.
+
+Probe: 2026-12-03, `codeListQuery`, FREQ with `lang=fr`,
+`tests/fixtures/code_list_query/FREQ_fr.json`, and with `lang=de`,
+`tests/fixtures/code_list_query/FREQ_latest_de.json`.
+
 ### The Comext base's datasets take these codelists
 
 The data structures of the Comext base's datasets name the codelists of their dimensions,
