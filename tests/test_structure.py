@@ -831,6 +831,7 @@ def test_the_descriptions_state_the_most_requests() -> None:
     """Each task that spends more than one request states the most that one call spends,
     retries counted, in its tool's description, under 1,000 characters (conventions §8)."""
     for task, most in (
+        (tasks.get_data_async, "eight at most with the client's retries"),
         (tasks.get_dataset_structure_async, "eight at most with the client's retries"),
         (tasks.list_dataset_codes_async, "48 with the client's retries"),
     ):

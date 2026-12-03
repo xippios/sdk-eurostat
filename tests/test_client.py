@@ -1,35 +1,42 @@
 """``classify`` against the recorded refusals and the documented ones, on both bases.
 
 Recorded on the main base: under ``tests/fixtures/get_data/`` an unknown dataset, an unknown
-dimension and ``geo`` with ``geoLevel``, all with ``error`` as an array, and the empty cube
-of an unknown code; under ``tests/fixtures/data_query/`` two SDMX-CSV answers, plain and
+dimension and ``geo`` with ``geoLevel``, all with ``error`` as an array, the empty cube
+of an unknown code, and the page of Eurostat's network at HTTP 400 for a URL of 2,504 ``geo``
+codes; under ``tests/fixtures/data_query/`` two SDMX-CSV answers, plain and
 ``compressed=true``. Recorded on the Comext base, mirroring them: under ``get_data/`` the
 Prodcom cube ``DS-059358``, an unknown ``DS-`` dataset (HTTP 404, the same ``error``
 array), a filter on a dimension ``DS-059358`` lacks, which the Comext base refuses as too
-large (HTTP 413, an ``error`` array with id 413, ``EXTRACTION_TOO_BIG``), the Statistics
-API's asynchronous answer (HTTP 413, an ``error`` array with id 413 labelled
+large when the query is over the limit (HTTP 413, an ``error`` array with id 413,
+``EXTRACTION_TOO_BIG``) and with the main base's fault 150 at HTTP 400 when it is not, the
+Statistics API's asynchronous answer (HTTP 413, an ``error`` array with id 413 labelled
 ``ASYNCHRONOUS_RESPONSE``, DS-059341's answer to a CN8 code the dataset does not serve)
 and the empty cube of an unknown reporter; under ``data_query/`` two SDMX-CSV answers of
-``DS-059358``, the envelope that queues an asynchronous answer (``DS-045409``, the whole
-monthly flow: HTTP 200, ``application/xml``, status ``SUBMITTED``) and the SOAP fault
-``EXTRACTION_TOO_BIG`` at HTTP 413 (``DS-045409``, five reporters and one partner for a
-year). Each recording's ``recorded_at`` gives its day, and what it shows of Eurostat stands
-in ``docs/upstream/OBSERVED.md`` with its probe: "The Comext base reads a filter on a
-dimension the dataset lacks as none", "The asynchronous answer comes as an `error` array"
-and "A data query to be queued answers HTTP 200 with its envelope". The two SDMX answers
-replace the tests that served the user guide's documented bodies (conventions §10). Not
-recorded, two kinds of tests serve answers the service was not seen to send:
+``DS-059358``, two envelopes that queue an asynchronous answer (``DS-045409``, the whole
+monthly flow and an annual flow of every product between two countries: HTTP 200,
+``application/xml``, status ``SUBMITTED``) and the SOAP fault ``EXTRACTION_TOO_BIG`` at
+HTTP 413 (``DS-045409``, five reporters and one partner for a year). Each recording's
+``recorded_at`` gives its day, and what it shows of Eurostat stands in
+``docs/upstream/OBSERVED.md`` with its probe: "The Comext base judges a query's size before
+its dimensions", "The asynchronous answer comes as an `error` array", "A URL too long is
+answered with a page of Eurostat's network", "A data query to be queued answers HTTP 200
+with its envelope" and "A queued data query sent again later is answered with the file".
+The two SDMX answers replace the tests that served the user guide's documented bodies
+(conventions §10). Not recorded, two kinds of tests serve answers the service was not seen
+to send:
 
 - ``test_documented_shape_*`` read a documented body verbatim from the snapshot's user
   guide at test time, so it is neither recorded nor hand-written: the Statistics API's
   asynchronous ``warning`` and the single-object ``error`` the guide shows for ``geo``
-  with ``geoLevel`` (``api-statistics.md``). Eurostat answers both in another shape, the
-  ``error`` arrays above, and each documented shape keeps its test (conventions §10;
-  ``docs/upstream/OBSERVED.md``, "The asynchronous answer comes as an `error` array" and
-  "The refusal of `geo` with `geoLevel` comes as an array").
+  with ``geoLevel`` (``api-statistics.md``), and the SDMX API's SOAP fault 150 at HTTP 400
+  for a data query's code that the dataset does not hold (``api-faq.md``). Eurostat answers
+  the first two in another shape, the ``error`` arrays above, and each documented shape
+  keeps its test (conventions §10; ``docs/upstream/OBSERVED.md``, "The asynchronous answer
+  comes as an `error` array" and "The refusal of `geo` with `geoLevel` comes as an array").
 - ``test_fault_table_*`` compose a body from a row of the fault table
-  (``api-statistics.md``), read at test time, in the recorded ``error`` array form: the
-  guide documents the fault codes, not their bodies (faults 100, 140 and 150 at HTTP 400).
+  (``api-statistics.md``), read at test time, in the recorded ``error`` array form or in the
+  documented SOAP form: the guide documents the fault codes, not their bodies (faults 100,
+  140 and 150 at HTTP 400).
 """
 
 import json
@@ -48,16 +55,19 @@ from xippios.eurostat._client import (
     COMEXT_BASE_URL,
     ENV_VARS,
     RATE_LIMIT,
+    READ_TIMEOUT,
     SDMX_DATA_PATHS,
     classify,
     codelist_bases,
     config,
     url_for,
 )
+from xippios.eurostat.errors import AsynchronousResponse
 
 FIXTURES = Path(__file__).parent / "fixtures" / "get_data"
 SDMX_FIXTURES = Path(__file__).parent / "fixtures" / "data_query"
-GUIDE = Path(__file__).parents[1] / "docs" / "upstream" / "user-guide" / "api-detailed-guidelines"
+USER_GUIDE = Path(__file__).parents[1] / "docs" / "upstream" / "user-guide"
+GUIDE = USER_GUIDE / "api-detailed-guidelines"
 DATA_URL = f"{BASE_URL}/statistics/1.0/data/apro_mk_cola?format=JSON&lang=EN"
 WHERE = "GET /eurostat/api/dissemination/statistics/1.0/data/apro_mk_cola"
 SDMX_URL = f"{BASE_URL}/sdmx/2.1/data/ef_m_farmleg?format=SDMX-CSV&compressed=true"
@@ -120,6 +130,21 @@ ASYNCHRONOUS = documented_line("api-statistics.md", '{"warning"')
 GEO_AND_GEO_LEVEL = documented_line("api-statistics.md", '{"error"')
 
 
+def documented_invalid_query() -> tuple[str, str]:
+    """The FAQ's "Case 2: Invalid query" (``api-faq.md``): its example data query's URL and
+    the SOAP fault it shows for it, verbatim, the block between the fences."""
+    case = (
+        (USER_GUIDE / "api-faq.md")
+        .read_text(encoding="utf-8")
+        .split("#### Case 2: Invalid query", 1)[1]
+    )
+    url = re.search(r"<(https://\S+/sdmx/2\.1/data/\S+)>", case)
+    fault = re.search(r"```xml\n(.*?)\n```", case, re.DOTALL)
+    assert url is not None
+    assert fault is not None
+    return url[1], fault[1]
+
+
 def answer(
     status: int, body: str, content_type: str = "application/json", url: str = DATA_URL
 ) -> httpx.Response:
@@ -157,6 +182,16 @@ def test_config() -> None:
     )
     assert RATE_LIMIT.per_minute == 30
     assert RATE_LIMIT.capacity == 1
+
+
+def test_the_read_timeout_is_twice_the_minute_the_guide_names() -> None:
+    """The user guide says that a large cube "can take up to one minute" (``api.md``), the
+    family's read timeout, so the client waits twice that for the next bytes of an answer
+    (sdk-core ``ClientConfig.read_timeout``; https://github.com/xippios/sdk-eurostat/issues/48)."""
+    guide = (USER_GUIDE / "api-getting-started" / "api.md").read_text(encoding="utf-8")
+    assert "this can take up to one minute" in guide
+    assert READ_TIMEOUT == 120.0
+    assert config.read_timeout == READ_TIMEOUT
 
 
 def test_env_vars_name_no_variable() -> None:
@@ -274,6 +309,116 @@ def test_fault_table_syntax_and_semantic_errors_are_refused(code: int, status: i
     assert isinstance(classify(answer(status, body)), InvalidRequestError)
 
 
+def test_documented_shape_a_soap_fault_at_400_is_refused() -> None:
+    """Documented shape, read verbatim from the snapshot at test time; neither recorded nor
+    hand-written: the SOAP fault 150 at HTTP 400 that the FAQ shows for its example data
+    query, whose ``GEO`` code the dataset does not hold (``api-faq.md``, "Case 2: Invalid
+    query"), served at that query's URL under ``application/xml``, the media type of the
+    recorded SOAP fault of an unknown dataflow (conventions §10, kind 1). The caller has to
+    change the query: ``InvalidRequestError`` with the fault, where core's status mapping
+    gave an ``UpstreamError``."""
+    url, fault = documented_invalid_query()
+    assert fault.startswith('<S:Fault xmlns:S="http://schemas.xmlsoap.org/soap/envelope/">')
+    error = classify(answer(400, fault, "application/xml", url))
+    assert isinstance(error, InvalidRequestError)
+    assert str(error) == (
+        "Eurostat refused the query GET /eurostat/api/dissemination/sdmx/2.1/data/ISOC_CI_ID_H/"
+        "A.H_IPC.PC_HH.TOTAL.EU27 with HTTP 400 (fault 150: INVALID_QUERY_DIMENSION_VALUE: "
+        "Query is invalid as per its structure's definition. The following values for "
+        "dimension are not allowed: GEO=EU27.)."
+    )
+    assert_host_and_query_free(error)
+
+
+@pytest.mark.parametrize(
+    ("code", "refusal"),
+    [(100, NotFoundError), (140, InvalidRequestError), (150, InvalidRequestError)],
+)
+def test_fault_table_in_the_soap_form_at_400(code: int, refusal: type[Exception]) -> None:
+    """NOT RECORDED: composed from the fault table's row at HTTP 400 in the SOAP form that
+    the FAQ documents for the SDMX API, its ``faultcode`` the row's code and its
+    ``faultstring`` the row's name and description (conventions §10, kind 2). A SOAP fault
+    reads as an ``error`` member does: "No results found" is absence, ``NotFoundError``, and
+    the syntax and semantic errors are refusals."""
+    name, description = documented_fault_row(code, 400)
+    url, fault = documented_invalid_query()
+    body = re.sub(r"<faultcode>\d+</faultcode>", f"<faultcode>{code}</faultcode>", fault)
+    body = re.sub(
+        r"<faultstring>.*?</faultstring>",
+        f"<faultstring>{name}: {description}</faultstring>",
+        body,
+        flags=re.DOTALL,
+    )
+    error = classify(answer(400, body, "application/xml", url))
+    assert type(error) is refusal
+    assert f"with HTTP 400 (fault {code}: {name}: {description})." in str(error)
+
+
+def test_a_page_at_400_is_refused_with_the_length_of_the_url() -> None:
+    """Recorded on the main base: demo_r_gind3 with 2,504 ``geo`` codes, a URL of 25,170
+    characters, answered with HTTP 400 and a page of Eurostat's network under ``text/html``,
+    no fault of its API (``docs/upstream/OBSERVED.md``, "A URL too long is answered with a
+    page of Eurostat's network"). ``InvalidRequestError`` names the length of the URL sent,
+    and neither its host nor its query, where core's status mapping gave an
+    ``UpstreamError``."""
+    response = recorded("demo_r_gind3_2504_geo")
+    assert response.status_code == 400
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert len(str(response.request.url)) == 25_170
+    error = classify(response)
+    assert isinstance(error, InvalidRequestError)
+    assert str(error) == (
+        "Eurostat answered GET /eurostat/api/dissemination/statistics/1.0/data/demo_r_gind3 "
+        "with HTTP 400 and a page that is no answer of its API (text/html): the URL sent was "
+        "25,170 characters long, and Eurostat's network refuses a URL over a length that its "
+        "user guide does not state: send fewer codes in one request, or leave a dimension "
+        "unfiltered and keep the codes wanted from the answer."
+    )
+    assert_host_and_query_free(error)
+
+
+def test_a_page_at_400_names_the_length_of_the_url_on_any_path() -> None:
+    """NOT RECORDED as such: the recorded page served in memory at a data query's URL of the
+    Comext base, behind Eurostat's one network (conventions §10, kind 3); the length is that
+    of the URL sent there."""
+    page = recorded("demo_r_gind3_2504_geo")
+    url = f"{COMEXT_BASE_URL}/sdmx/2.1/data/DS-045409/A.AT.CZ..2.QUANTITY_IN_100KG"
+    moved = httpx.Response(
+        page.status_code,
+        headers=page.headers,
+        content=page.content,
+        request=httpx.Request("GET", url),
+    )
+    error = classify(moved)
+    assert isinstance(error, InvalidRequestError)
+    assert f"the URL sent was {len(url)} characters long" in str(error)
+
+
+@pytest.mark.parametrize("body", ["", "<html><title>Bad Request</title></html>"])
+def test_a_page_at_400_that_is_not_the_network_s_refusal_falls_through_to_core(body: str) -> None:
+    """NOT RECORDED: an HTML page at HTTP 400 that does not name ``invalid_request``, a body
+    of no shape upstream sends (conventions §10, kind 5): it says nothing of the URL, so it
+    stays core's."""
+    assert classify(answer(400, body, "text/html; charset=utf-8")) is None
+
+
+def test_the_comext_base_refuses_a_small_query_s_unknown_dimension_with_fault_150() -> None:
+    """Recorded on the Comext base: ``geo=AT`` on DS-059358 beside ``reporter=AT`` and
+    ``product=10411200``, a slice under Eurostat's limit, answered as the main base answers
+    a dimension the dataset lacks, HTTP 400 and fault 150 naming it
+    (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size before its
+    dimensions"): Eurostat does not ignore the filter."""
+    error = classify(recorded("DS-059358_AT_10411200_geo"))
+    assert isinstance(error, InvalidRequestError)
+    assert not isinstance(error, QueryTooLarge)
+    assert str(error) == (
+        f"Eurostat refused the query {COMEXT_WHERE}/statistics/1.0/data/DS-059358 with HTTP 400 "
+        "(fault 150: INVALID_QUERY_DIMENSION: Query is invalid as per its structure's "
+        'definition. Dimension "GEO" is not defined).'
+    )
+    assert_host_and_query_free(error)
+
+
 @pytest.mark.parametrize("status", [200, 413])
 def test_documented_shape_asynchronous_answer_is_refused(status: int) -> None:
     """Documented shape, read verbatim from the snapshot at test time; neither recorded nor
@@ -283,6 +428,7 @@ def test_documented_shape_asynchronous_answer_is_refused(status: int) -> None:
     (conventions §10, kind 1). The guide names no HTTP status for it: both are read."""
     assert ASYNCHRONOUS.startswith('{"warning":{"status":413, "label":"ASYNCHRONOUS_RESPONSE.')
     error = classify(answer(status, ASYNCHRONOUS))
+    assert isinstance(error, AsynchronousResponse)
     assert isinstance(error, InvalidRequestError)
     text = str(error)
     assert text.startswith(f"Eurostat will answer {WHERE} asynchronously (ASYNCHRONOUS_RESPONSE.")
@@ -320,7 +466,7 @@ def test_statistics_api_asynchronous_answer_is_refused_as_recorded() -> None:
     assert (fault["status"], fault["id"]) == (413, 413)
     assert fault["label"].startswith("ASYNCHRONOUS_RESPONSE")
     error = classify(response)
-    assert isinstance(error, InvalidRequestError)
+    assert isinstance(error, AsynchronousResponse)
     assert str(error) == ASYNCHRONOUS_REFUSAL
     assert "too large" not in str(error)
     assert_host_and_query_free(error)
@@ -359,11 +505,13 @@ def test_extraction_too_big_is_query_too_large() -> None:
 
 def test_statistics_api_too_big_is_query_too_large_on_the_comext_base() -> None:
     """Recorded on the Comext base: a filter on a dimension ``DS-059358`` lacks (``geo``)
-    is answered with HTTP 413 and an ``error`` array whose id is 413
-    (``EXTRACTION_TOO_BIG``), not with the main base's fault 150 at HTTP 400; the
-    estimate, 151,971,120 rows, is that of an unfiltered query, so the unknown filter
-    seems to be ignored. It is core's ``QueryTooLarge``, its count and its limit read
-    from the fault's label."""
+    alone is answered with HTTP 413 and an ``error`` array whose id is 413
+    (``EXTRACTION_TOO_BIG``), not with the fault 150 at HTTP 400 that a smaller query
+    gets; the estimate, 151,971,120 rows, is that of the whole dataset, judged before the
+    dimensions (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size
+    before its dimensions"). ``classify`` cannot tell it from a query too large: it is
+    core's ``QueryTooLarge``, its count and its limit read from the fault's label, and
+    ``get_data`` names the filter after it."""
     response = recorded("DS-059358_unknown_dimension_too_big")
     assert response.status_code == 413
     assert '"label": "EXTRACTION_TOO_BIG' in response.text
@@ -524,19 +672,46 @@ def test_sdmx_asynchronous_envelope_is_refused() -> None:
     assert "<status>SUBMITTED</status>" in fixture.response.body
     response = downloaded(ASYNCHRONOUS_SDMX)
     error = classify(response)
-    assert isinstance(error, InvalidRequestError)
+    assert isinstance(error, AsynchronousResponse)
     assert str(error) == (
         f"Eurostat answered {COMEXT_WHERE}/sdmx/2.1/data/DS-045409/M..... with "
-        "application/xml, not SDMX-CSV: a data query the SDMX API will treat asynchronously "
-        "is answered with an XML envelope that queues it, and this package does not poll "
-        "asynchronous answers: narrow the query with fewer codes per dimension or a shorter "
-        "period."
+        f"application/xml, not SDMX-CSV: {SDMX_QUEUED}"
     )
     assert error.source == "eurostat"
     assert_host_and_query_free(error)
     assert "format=SDMX-CSV" not in str(error), "no query in the message"
     with pytest.raises(httpx.ResponseNotRead):
         _ = response.content
+
+
+SDMX_QUEUED = (
+    "a data query the SDMX API will treat asynchronously is answered with an XML envelope "
+    "that queues it, and this package does not poll asynchronous answers: the SDMX API "
+    "prepares the file meanwhile and answers the same request with it once it is ready, and "
+    "it queues a query of any size while a caller is over its fair-use thresholds, so send "
+    "the same request again later, or narrow the query with fewer codes per dimension or a "
+    "shorter period."
+)
+"""How ``classify``'s refusal of a queued data query goes on after its media type."""
+
+
+def test_a_queued_data_query_is_refused_saying_to_send_it_again_later() -> None:
+    """Recorded on the Comext base: DS-045409's annual flow of every product from Austria to
+    Czechia, one indicator, answered with the envelope that queues it, and the same request
+    sent again later with the file (``docs/upstream/OBSERVED.md``, "A queued data query sent
+    again later is answered with the file"). The refusal says to send it again later before
+    it says to narrow it, and names the fair-use rule that queues a query of any size
+    (``asynchronous-api.md``, "Fair use of the service"); the recording served in memory at
+    its own URL, its status and headers as recorded, the body never read (conventions §10,
+    kind 3)."""
+    response = downloaded("DS-045409_queued")
+    error = classify(response)
+    assert isinstance(error, AsynchronousResponse)
+    assert str(error) == (
+        f"Eurostat answered {COMEXT_WHERE}/sdmx/2.1/data/DS-045409/A.AT.CZ..2.QUANTITY_IN_100KG "
+        f"with application/xml, not SDMX-CSV: {SDMX_QUEUED}"
+    )
+    assert_host_and_query_free(error)
 
 
 @pytest.mark.parametrize(
@@ -551,7 +726,7 @@ def test_sdmx_asynchronous_envelope_is_refused_whatever_its_type(
     refused, on the main base's data path as on the Comext base's (conventions §10,
     kind 4)."""
     error = classify(downloaded(ASYNCHRONOUS_SDMX, content_type))
-    assert isinstance(error, InvalidRequestError)
+    assert isinstance(error, AsynchronousResponse)
     assert f" with {media or 'no content type'}, not SDMX-CSV: " in str(error)
     main = load_fixture(SDMX_FIXTURES / f"{ASYNCHRONOUS_SDMX}.json")
     moved = httpx.Response(
