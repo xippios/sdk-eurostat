@@ -38,7 +38,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from xippios.core import InvalidRequestError, NotFoundError, QueryTooLarge
+from xippios.core import InvalidRequestError, NotFoundError, QueryTooLarge, UpstreamError
 from xippios.core.client import MemoryCache
 from xippios.core.testing import load_fixture, response_from_fixture
 
@@ -442,6 +442,25 @@ def test_other_answers_fall_through_to_core(status: int, body: str) -> None:
     """NOT RECORDED: a 5xx stays core's, so it is retried; a body of no known shape too
     (conventions §10, kind 5)."""
     assert classify(answer(status, body)) is None
+
+
+@pytest.mark.parametrize("base", [BASE_URL, COMEXT_BASE_URL])
+def test_a_codelist_s_404_without_a_fault_is_an_upstream_error(base: str) -> None:
+    """Eurostat names the codelist that a base does not hold in an ``error`` member, as
+    recorded, and a 404 without one says nothing of it, so it is no ``NotFoundError``, on
+    which ``list_codes`` would ask the other base. NOT RECORDED: a page of no shape the API
+    sends (conventions §10, kind 5)."""
+    page = "<html><title>Not Found</title></html>"
+    url = f"{base}/sdmx/2.1/codelist/ESTAT/GEO?format=JSON&lang=fr"
+    error = classify(answer(404, page, "text/html; charset=utf-8", url))
+    assert isinstance(error, UpstreamError)
+    assert (error.status, error.body) == (404, page)
+    assert str(error) == (
+        f"Eurostat answered GET {httpx.URL(url).path} with HTTP 404 and no fault that names the "
+        "codelist as missing (text/html): whether Eurostat has it stays open, so send the "
+        "request again later."
+    )
+    assert_host_and_query_free(error)
 
 
 ASYNCHRONOUS_SDMX = "DS-045409_asynchronous"

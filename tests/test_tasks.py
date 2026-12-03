@@ -954,10 +954,9 @@ def recorded_last_updated(case: str) -> datetime:
 
 def serve_no_codelist(replay_fixture: ReplayFixture, url: str) -> respx.Route:
     """NOT RECORDED at ``url``: the main base's refusal of MILK_ITEMS, HTTP 404 with fault 100
-    (``code_list_query/unknown_codelist.json``), for another id, a version or the Comext base,
-    the same operation behind the same gateway, which answers a codelist that a base does not
-    hold alike: ``CXT_FREQ_main_base.json`` is the same fault for CXT_FREQ (conventions §10,
-    kind 3)."""
+    (``code_list_query/unknown_codelist.json``), for another id, as ``CXT_FREQ_main_base.json``
+    is the same fault for CXT_FREQ, and, assumed alike within the one operation, on the Comext
+    base and for a version that the codelist lacks (conventions §10, kind 3)."""
     return replay_fixture(CODE_LIST_QUERY, "unknown_codelist", url=url)
 
 
@@ -1050,8 +1049,8 @@ def test_list_codes_gives_a_version_that_eurostat_published_before(
 
 def test_list_codes_asks_the_comext_base_for_a_cxt_codelist(replay_fixture: ReplayFixture) -> None:
     """The main base is not asked: it answers CXT_FREQ with HTTP 404
-    (``docs/upstream/OBSERVED.md``, "Each base serves its own codelists"). The codelist names
-    no last update."""
+    (``docs/upstream/OBSERVED.md``, "The main base does not serve the Comext base's
+    CXT_FREQ"). The codelist names no last update."""
     case = "CXT_FREQ"
     route = replay_fixture(CODE_LIST_QUERY, case)
     result = list_codes("cxt_freq")
@@ -1069,18 +1068,13 @@ def test_list_codes_asks_the_comext_base_for_a_cxt_codelist(replay_fixture: Repl
         ("OTHER", CODELISTS_URL, COMEXT_CODELISTS_URL),
     ],
 )
-def test_list_codes_asks_the_other_base_after_a_404(
-    replay_fixture: ReplayFixture,
-    monkeypatch: pytest.MonkeyPatch,
-    codelist: str,
-    first: str,
-    second: str,
+def test_list_codes_asks_the_other_base_where_the_first_has_no_such_codelist(
+    replay_fixture: ReplayFixture, codelist: str, first: str, second: str
 ) -> None:
-    """Two requests at most, and from then on the base that answered is asked first: the
-    same call again is the cache's, and another language costs one request. NOT RECORDED for
-    these ids: the recorded CXT_FREQ answers for one that the rule of the prefix misses, since
-    the test asserts which base is asked when (conventions §10, kind 3)."""
-    monkeypatch.setattr(tasks, "_ANSWERED_ON", {})
+    """Two requests at most, the second on the other base, and the same call again within the
+    cache's lifetime asks the first base alone. NOT RECORDED for these ids: the recorded
+    CXT_FREQ answers for one that the rule of the prefix misses, since the test asserts which
+    base is asked when (conventions §10, kind 3)."""
     missing = serve_no_codelist(replay_fixture, f"{first}/{codelist}")
     found = replay_fixture(CODE_LIST_QUERY, "CXT_FREQ", url=f"{second}/{codelist}")
     result = list_codes(codelist)
@@ -1088,18 +1082,47 @@ def test_list_codes_asks_the_other_base_after_a_404(
     path = f"sdmx/2.1/codelist/ESTAT/{codelist}"
     assert result.meta.endpoint == (path if second == CODELISTS_URL else f"{second}/{codelist}")
     assert list_codes(codelist).meta.retrieved_at == result.meta.retrieved_at
+    assert (missing.call_count, found.call_count) == (2, 1)
+
+
+def test_list_codes_asks_the_other_base_where_the_first_finds_no_results(
+    respx_mock: respx.MockRouter, replay_fixture: ReplayFixture
+) -> None:
+    """``classify`` reads the fault table's "No results found" at HTTP 400 as ``NotFoundError``
+    too, so the other base is asked after it. NOT RECORDED: composed from the table's row 100
+    at HTTP 400 (``api-statistics.md``) in the recorded array form (conventions §10, kind 2),
+    and the recorded CXT_FREQ for another id, since the test asserts which bases are asked
+    (conventions §10, kind 3)."""
+    fault = {
+        "status": 400,
+        "id": 100,
+        "label": "No results found: The result from the query is empty.",
+    }
+    missing = respx_mock.get(f"{CODELISTS_URL}/OTHER").mock(
+        return_value=httpx.Response(400, json={"error": [fault]})
+    )
+    found = replay_fixture(CODE_LIST_QUERY, "CXT_FREQ", url=f"{COMEXT_CODELISTS_URL}/OTHER")
+    assert list_codes("other").data
     assert (missing.call_count, found.call_count) == (1, 1)
-    list_codes(codelist, lang=Lang.FR)
-    assert (missing.call_count, found.call_count) == (1, 2)
 
 
-def test_list_codes_asks_the_other_base_after_a_404_alone(respx_mock: respx.MockRouter) -> None:
-    """A refusal that does not say that the list is missing stands, and the other base is not
-    asked. NOT RECORDED: HTTP 400 without a body, no shape Eurostat sends (conventions §10,
+@pytest.mark.parametrize(
+    ("status", "body"), [(400, ""), (404, ""), (404, "<html><title>Not Found</title></html>")]
+)
+def test_list_codes_asks_no_other_base_where_the_first_does_not_say_the_codelist_is_missing(
+    respx_mock: respx.MockRouter, status: int, body: str
+) -> None:
+    """An answer without a fault of Eurostat's is ``UpstreamError``, HTTP 404 included: a page
+    of something in front of the API says nothing of the codelist, so no refusal names one
+    that exists as unknown. NOT RECORDED: bodies of no shape the API sends (conventions §10,
     kind 5)."""
-    route = respx_mock.get(f"{CODELISTS_URL}/NA_ITEM").mock(return_value=httpx.Response(400))
-    with pytest.raises(UpstreamError):
+    route = respx_mock.get(f"{CODELISTS_URL}/NA_ITEM").mock(
+        return_value=httpx.Response(status, text=body, headers={"content-type": "text/html"})
+    )
+    with pytest.raises(UpstreamError) as refused:
         list_codes("na_item")
+    assert refused.value.status == status
+    assert "holds no codelist" not in str(refused.value)
     assert route.call_count == len(respx_mock.calls) == 1
 
 
@@ -1132,17 +1155,55 @@ def test_list_codes_names_no_packaged_codelist_where_none_is_close(
     assert "Did you mean" not in str(refused.value)
 
 
-def test_list_codes_says_that_a_version_may_be_the_missing_one(
+def test_list_codes_names_the_closest_packaged_codelists_beside_a_version(
     replay_fixture: ReplayFixture,
 ) -> None:
-    serve_no_codelist(replay_fixture, f"{CODELISTS_URL}/GEO/99.0")
-    serve_no_codelist(replay_fixture, f"{COMEXT_CODELISTS_URL}/GEO/99.0")
+    """The id may be wrong or the version, so the refusal says what to do for each."""
+    serve_no_codelist(replay_fixture, f"{CODELISTS_URL}/GOE/29.0")
+    serve_no_codelist(replay_fixture, f"{COMEXT_CODELISTS_URL}/GOE/29.0")
     with pytest.raises(NotFoundError) as refused:
-        list_codes("geo", version="99.0")
+        list_codes("goe", version="29.0")
     assert str(refused.value) == (
-        "Eurostat holds no codelist for list_codes(codelist='geo', version='99.0'): its main "
-        "base and its Comext base were asked, and neither has it. Leave version out for the "
-        "codelist's latest version."
+        "Eurostat holds no codelist for list_codes(codelist='goe', version='29.0'): its main "
+        "base and its Comext base were asked, and neither has it. Did you mean GEO "
+        "(Geopolitical entity (reporting))? Leave version out for a codelist's latest version. "
+        f"{tasks.CODES_OF_A_DATASET}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "call", "advice"),
+    [
+        (
+            {"version": "99.0"},
+            "version='99.0'",
+            "leave version out for its copy, or give version='latest' for Eurostat's newest.",
+        ),
+        ({"version": "latest"}, "version='latest'", "leave version out for its copy."),
+        ({"lang": "FR"}, "lang='FR'", "leave lang out for its copy."),
+        (
+            {"lang": "FR", "version": "99.0"},
+            "lang='FR', version='99.0'",
+            "leave lang and version out for its copy, or give version='latest' for Eurostat's "
+            "newest.",
+        ),
+    ],
+)
+def test_list_codes_names_the_packaged_copy_of_a_codelist_neither_base_has_as_asked(
+    replay_fixture: ReplayFixture, arguments: dict[str, Any], call: str, advice: str
+) -> None:
+    """The package carries GEO, so the refusal asks for no other id: it names the copy that
+    the call without these arguments answers."""
+    version = arguments.get("version")
+    path = "GEO" if version is None else f"GEO/{version}"
+    serve_no_codelist(replay_fixture, f"{CODELISTS_URL}/{path}")
+    serve_no_codelist(replay_fixture, f"{COMEXT_CODELISTS_URL}/{path}")
+    with pytest.raises(NotFoundError) as refused:
+        list_codes("geo", **arguments)
+    assert str(refused.value) == (
+        f"Eurostat holds no codelist for list_codes(codelist='geo', {call}): its main base and "
+        "its Comext base were asked, and neither has it. The package carries GEO "
+        f"{index_record('geo')['version']} with English labels: {advice}"
     )
 
 
@@ -1165,6 +1226,7 @@ def test_list_codes_refuses_a_version_that_names_none(
 ) -> None:
     with pytest.raises(InvalidRequestError, match=r"^version=") as refused:
         list_codes("geo", version=version)
+    assert "or 'latest' for Eurostat's newest" in str(refused.value)
     assert UNSENT in str(refused.value)
     assert not respx_mock.calls
 
@@ -1231,27 +1293,21 @@ async def test_a_list_tool_continues_at_its_offset_without_a_request(
 @pytest.mark.anyio
 async def test_the_codes_tool_continues_a_live_codelist_from_the_cache(
     respx_mock: respx.MockRouter,
-    replay_fixture: ReplayFixture,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A cut answer of a codelist asked live continues without a request: the client's cache
-    holds it, and the base that has the list is asked first (conventions §8). NOT RECORDED:
-    the recorded CXT_FREQ with 2,000 codes in memory, served for an id that the rule of the
-    prefix misses (conventions §10, kind 4)."""
-    monkeypatch.setattr(tasks, "_ANSWERED_ON", {})
-    _, body = recorded_codelist("CXT_FREQ")
+    """A cut answer of a codelist asked live continues without a request, since the client's
+    cache holds it (conventions §8). NOT RECORDED: the recorded CXT_FREQ with 2,000 codes in
+    memory (conventions §10, kind 4)."""
+    url, body = recorded_codelist("CXT_FREQ")
     codes = [f"C{n:04}" for n in range(2000)]
     body["category"] = {"index": codes, "label": {code: f"Label {code}" for code in codes}}
-    missing = serve_no_codelist(replay_fixture, f"{CODELISTS_URL}/LONG")
-    found = respx_mock.get(f"{COMEXT_CODELISTS_URL}/LONG").mock(
-        return_value=httpx.Response(200, json=body)
-    )
-    first = await mcp_call(server, "eurostat_list_codes", {"codelist": "long"})
+    route = respx_mock.get(url).mock(return_value=httpx.Response(200, json=body))
+    arguments = {"codelist": "cxt_freq"}
+    first = await mcp_call(server, "eurostat_list_codes", arguments)
     shown = len(first["data"])
     assert first["note"].endswith(f"continue with offset={shown}")
-    second = await mcp_call(server, "eurostat_list_codes", {"codelist": "long", "offset": shown})
+    second = await mcp_call(server, "eurostat_list_codes", arguments | {"offset": shown})
     assert second["data"][0]["code"] == codes[shown]
-    assert (missing.call_count, found.call_count) == (1, 1), "the first call's two requests"
+    assert route.call_count == 1, "the continuation sends nothing"
 
 
 @pytest.mark.anyio
@@ -1665,7 +1721,8 @@ async def test_code_list_query_refuses_a_codelist_the_base_does_not_serve(
     replay_fixture: ReplayFixture,
 ) -> None:
     """The main base does not serve CXT_FREQ, which the Comext base does
-    (``docs/upstream/OBSERVED.md``, "Each base serves its own codelists")."""
+    (``docs/upstream/OBSERVED.md``, "The main base does not serve the Comext base's
+    CXT_FREQ")."""
     case = "CXT_FREQ_main_base"
     route = replay_fixture(CODE_LIST_QUERY, case)
     with pytest.raises(NotFoundError, match=r"CXT_FREQ \(CODE_LIST:ESTAT,\*\) is not available"):
