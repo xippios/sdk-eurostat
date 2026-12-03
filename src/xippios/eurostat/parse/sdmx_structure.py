@@ -28,9 +28,10 @@ prolog alone and stops at ``<!DOCTYPE`` or at the root element, whichever comes 
 entity is declared or expanded, no external DTD or entity is read, and the pass takes the time
 of the prolog. A document without a declaration holds no entity but XML's own, so ElementTree
 reads it in a time that grows with its bytes alone, and expat's limit on amplification bounds
-nothing the package relies on. Eurostat's answers declare none. The refusals are core's
-``ValidationError`` naming the operation, never a value of the answer, which stays on
-``raw``.
+nothing the package relies on. Eurostat's answers declare none. The pass refuses as well
+an encoding that Python knows no codec of or that expat cannot read, a multi-byte one;
+Eurostat's answers declare UTF-8. The refusals are core's ``ValidationError`` naming the
+operation, never a value of the answer, which stays on ``raw``.
 """
 
 import xml.etree.ElementTree as ElementTree
@@ -88,7 +89,8 @@ def _prolog(content: bytes, endpoint: str) -> None:
     start tag; a handler's exception stops expat there, before it reads on.
 
     Raises:
-        ValidationError: The document declares a document type, or its prolog is not
+        ValidationError: The document declares a document type or an encoding that Python
+            knows no codec of or expat cannot read, a multi-byte one, or its prolog is not
             well-formed.
     """
     parser = expat.ParserCreate()
@@ -107,13 +109,19 @@ def _prolog(content: bytes, endpoint: str) -> None:
         ) from None
     except expat.ExpatError as exc:
         raise _not_well_formed(endpoint, exc, content) from None
+    except (LookupError, ValueError):
+        # pyexpat's own refusals of the declared encoding, whose text names the encoding.
+        raise _refused(
+            endpoint, "the answer declares an encoding that the package cannot read", content
+        ) from None
 
 
 def _root(content: bytes, endpoint: str) -> ElementTree.Element:
     """The message's root element.
 
     Raises:
-        ValidationError: The document declares a document type or is not well-formed.
+        ValidationError: The document declares a document type or an encoding the package
+            cannot read, or is not well-formed.
     """
     _prolog(content, endpoint)
     try:
@@ -213,9 +221,10 @@ def parse_sdmx_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
             refusal names.
 
     Raises:
-        ValidationError: The document declares a document type, is not well-formed, is no
-            SDMX-ML structure message, or holds a structure that ``SdmxStructure`` does not
-            read, an ``s:Code`` without an ``id`` say.
+        ValidationError: The document declares a document type or an encoding the package
+            cannot read, is not well-formed, is no SDMX-ML structure message, or holds a
+            structure that ``SdmxStructure`` does not read, an ``s:Code`` without an ``id``
+            say.
     """
     root = _root(content, endpoint)
     if root.tag != f"{_MESSAGE}Structure":
