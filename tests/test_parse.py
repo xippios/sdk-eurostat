@@ -24,6 +24,7 @@ ADR-0064); so is the JSON-stat sample gzip-compressed or cut in memory.
 import csv
 import gzip
 import hashlib
+import importlib.util
 import inspect
 import io
 import json
@@ -37,9 +38,10 @@ from xippios.core import ValidationError
 from xippios.core.client import decode_csv
 from xippios.core.testing import load_fixture
 
+from xippios.eurostat import parse
 from xippios.eurostat.models import Cube, SdmxCsvRow
-from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv, sdmx_csv
-from xippios.eurostat.parse.json_stat import read_updated
+from xippios.eurostat.parse import json_stat, parse_json_stat, parse_sdmx_csv, sdmx_csv
+from xippios.eurostat.parse.json_stat import _read_updated
 
 TESTS = Path(__file__).parent
 FIXTURES = TESTS / "fixtures"
@@ -455,7 +457,7 @@ def test_parse_sdmx_csv_refuses_csv_the_csv_module_cannot_read(
 @pytest.mark.parametrize("packed", [False, True], ids=["plain", "gzip"])
 def test_parse_json_stat_reads_the_dataset_whole(tmp_path: Path, packed: bool) -> None:
     """The file is told gzip or plain by its first bytes, and read whole as a list of one
-    ``Cube``, the dataset, the form of a parser of conventions §2; ``read_updated`` gives
+    ``Cube``, the dataset, the form of a parser of conventions §2; ``_read_updated`` gives
     its ``updated`` as printed and as read, from one read of the file, without the cube.
     The sample, and the sample gzip-compressed for the second case, is an input of the
     test, not an answer from Eurostat."""
@@ -464,12 +466,12 @@ def test_parse_json_stat_reads_the_dataset_whole(tmp_path: Path, packed: bool) -
     cubes = parse_json_stat(path)
     assert cubes == [Cube.model_validate_json(body)]
     printed = json.loads(body)["updated"]
-    assert read_updated(path) == (printed, cubes[0].updated)
+    assert _read_updated(path) == (printed, cubes[0].updated)
     assert cubes[0].updated == datetime.fromisoformat(printed)
     assert cubes[0].updated is not None
     assert cubes[0].updated.utcoffset() is not None, "with the zone Eurostat prints"
     assert parse_json_stat(str(path)) == cubes, "a path as text works too"
-    assert read_updated(str(path)) == read_updated(path)
+    assert _read_updated(str(path)) == _read_updated(path)
 
 
 def test_read_updated_refuses_an_updated_it_cannot_read(tmp_path: Path) -> None:
@@ -480,7 +482,7 @@ def test_read_updated_refuses_an_updated_it_cannot_read(tmp_path: Path) -> None:
     document["updated"] = "05.11.2026 11:00"
     path = write(tmp_path / "cube.json", json.dumps(document).encode(), packed=False)
     with pytest.raises(ValidationError) as refused:
-        read_updated(path)
+        _read_updated(path)
     assert str(refused.value) == ("eurostat: cube.json has an updated that is not an ISO 8601 time")
 
 
@@ -492,7 +494,7 @@ def test_parse_json_stat_refuses_what_is_no_json_stat_dataset(tmp_path: Path) ->
     with pytest.raises(ValidationError, match=rf"^eurostat: {re.escape(PLAIN.name)} is not JSON: "):
         parse_json_stat(PLAIN)
     with pytest.raises(ValidationError, match=r"is not JSON: "):
-        read_updated(PLAIN)
+        _read_updated(PLAIN)
     packed = gzip.compress(CUBE.read_bytes())
     cut = write(tmp_path / "cut.json.gz", packed[: len(packed) // 2], packed=False)
     with pytest.raises(ValidationError, match=r"cut\.json\.gz is not a whole gzip file"):
@@ -500,4 +502,17 @@ def test_parse_json_stat_refuses_what_is_no_json_stat_dataset(tmp_path: Path) ->
     codelist = FIXTURES / "files" / "codelist" / "statinfo.json"
     with pytest.raises(ValidationError, match=r"^eurostat json-stat: "):
         parse_json_stat(codelist)
-    assert read_updated(codelist) == (None, None), "a document without updated"
+    assert _read_updated(codelist) == (None, None), "a document without updated"
+
+
+def test_each_parser_module_exports_one_function_of_a_file() -> None:
+    """Each module of ``parse/`` exports one function, ``parse_<file_kind>(path)``, for a
+    file of its kind, and the SDMX-ML structure message of an API answer is read outside
+    ``parse/`` (conventions §2)."""
+    assert parse.__all__ == ["parse_json_stat", "parse_sdmx_csv"]
+    for module in (json_stat, sdmx_csv):
+        kind = module.__name__.rsplit(".", 1)[1]
+        exported = [getattr(module, name) for name in module.__all__]
+        functions = [item.__name__ for item in exported if inspect.isfunction(item)]
+        assert functions == [f"parse_{kind}"]
+    assert importlib.util.find_spec("xippios.eurostat.parse.sdmx_structure") is None

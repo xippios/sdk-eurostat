@@ -1,6 +1,6 @@
 # ADR-0001: A dataset's structure is read from Eurostat's SDMX-ML at run time
 
-Status: Accepted · Date: 2026-12-03 · Decided by https://github.com/xippios/sdk-eurostat/issues/105
+Status: Accepted · Date: 2026-12-03 · Decided by https://github.com/xippios/sdk-eurostat/issues/105 · Amended 2026-12-03 by https://github.com/xippios/sdk-eurostat/issues/133
 
 ## Context
 
@@ -31,8 +31,12 @@ dataflow with every codelist it references could be tens of MB.
 
 1. **SDMX-ML is read at run time.** `get_dataset_structure` and `list_dataset_codes` read
    Eurostat's structure queries, `dataflowQuery` and `contentConstraintQuery`, in SDMX-ML,
-   through `api.sdmx.dataflow_query` and `api.sdmx.content_constraint_query`, and
-   `parse/sdmx_structure.py` parses them (sdk-core ADR-0020, decision 3).
+   through `api.sdmx.dataflow_query` and `api.sdmx.content_constraint_query`, and the
+   private module `_sdmx_ml.py` reads them (sdk-core ADR-0020, decision 3). It stands
+   outside `parse/`, which holds one module per file kind (sdk-core ADR-0020, decision 1),
+   since it parses no file but an answer held in memory. Amended by
+   https://github.com/xippios/sdk-eurostat/issues/133: the reader moved there from
+   `parse/sdmx_structure.py`.
 2. **The standard library's parser, no DOCTYPE.** The parser is `xml.etree.ElementTree`, with
    no new dependency. An answer is data from outside, so a document with a document type
    declaration is refused where the declaration starts, by a first pass of

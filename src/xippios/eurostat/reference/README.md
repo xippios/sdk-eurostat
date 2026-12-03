@@ -1,7 +1,7 @@
 # Reference data for Eurostat dissemination API
 
-The lists that `list_datasets` and `list_codes` answer from ship here as JSON, versioned
-with the package: the twenty lists are packaged-list files (conventions §3,
+The lists that `list_datasets`, `list_dataflows` and `list_codes` answer from ship here as
+JSON, versioned with the package: the twenty lists are packaged-list files (conventions §3,
 sdk-core ADR-0041) that `xippios.core.PackagedList.load` reads through `params.py`, and
 `lists.json` beside them is a plain derived index, read with `load_json`:
 
@@ -41,8 +41,7 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   Eurostat sent it in JSON, its `label`, its `extension` with its id and version, the data
   structure it follows and its annotations, the times of its last data update and
   structure change (`UPDATE_DATA`, `UPDATE_STRUCTURE`) and the page that explains it
-  (`ESMS_HTML`) among them. `list_datasets` reads each as a dataset after the leaves of the
-  table of contents.
+  (`ESMS_HTML`) among them. `list_dataflows` reads each as a `ComextDataflow`.
 - `lists.json`: not a packaged list but a derived index, plain JSON read with
   `load_json`: `fetched`, the latest `fetched` among the packaged lists, and `lists`,
   one record per packaged list with upstream's release identifiers, the TOC's

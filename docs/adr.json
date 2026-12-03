@@ -8,7 +8,12 @@
       "status": "Accepted",
       "date": "2026-12-03",
       "decided_by": "https://github.com/xippios/sdk-eurostat/issues/105",
-      "amended": [],
+      "amended": [
+        {
+          "date": "2026-12-03",
+          "by": "https://github.com/xippios/sdk-eurostat/issues/133"
+        }
+      ],
       "amends": [],
       "supersedes": [],
       "other": [],

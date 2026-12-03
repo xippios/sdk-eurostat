@@ -1,8 +1,10 @@
 """SDMX-ML 2.1 structure messages: the answers of the SDMX 2.1 API's structure queries.
 
-Eurostat gives a dataset's structure in SDMX-ML alone (ADR-0001): ``api.sdmx.dataflow_query``
-and ``api.sdmx.content_constraint_query`` hand their answers' bodies to
-``parse_sdmx_structure``, which reads them with the standard library's
+An answer of the API, read in memory, and no file that a task writes, so it is read here and
+not in ``parse/``, which holds one parser of a file per kind (conventions §2). Eurostat gives
+a dataset's structure in SDMX-ML alone (ADR-0001): ``api.sdmx.dataflow_query`` and
+``api.sdmx.content_constraint_query`` hand their answers' bodies to ``read_structure``,
+which reads them with the standard library's
 ``xml.etree.ElementTree`` (sdk-core ADR-0020, decision 3) into ``models.SdmxStructure``,
 validated by core's ``parse``. The guide's samples
 (``docs/upstream/user-guide/api-getting-started/sdmx2.1.md``) and the answers recorded under
@@ -43,7 +45,7 @@ from xippios.core import ValidationError, parse
 from xippios.eurostat._client import SOURCE
 from xippios.eurostat.models import SdmxStructure
 
-__all__ = ["parse_sdmx_structure"]
+__all__ = ["read_structure"]
 
 _MESSAGE = "{http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message}"
 _STRUCTURE = "{http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure}"
@@ -211,7 +213,7 @@ def _key_values(element: ElementTree.Element) -> dict[str, list[str]]:
     return found
 
 
-def parse_sdmx_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
+def read_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
     """Read an SDMX-ML 2.1 structure message into ``SdmxStructure``.
 
     Args:

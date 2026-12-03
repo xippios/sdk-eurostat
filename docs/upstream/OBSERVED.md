@@ -312,7 +312,7 @@ annotations under `extension`. Each of the eleven items carried its type
 `DISSEMINATION_TIMESTAMP_*` and `ESMS_HTML`, a time under `date` and a link under `href`;
 the Prodcom datasets also carried `DISSEMINATION_EXPLANATORY_LINK`. None carried
 `OBS_COUNT` or an `OBS_PERIOD_*`, as "A dataflow of the Comext base carries none of the
-`OBS_` annotations" has it of the answers in SDMX-ML, so `list_datasets` gives a DS-
+`OBS_` annotations" has it of the answers in SDMX-ML, so `list_dataflows` gives a DS-
 dataset no period and no number of values.
 
 Probe: 2026-12-03, `dataflowQuery` on the Comext base,
@@ -348,7 +348,7 @@ The Comext base's Catalogue WADL lists `getTocXml` at `catalogue/toc/xml`
 gives the Comext base as the base of the `DS-` datasets
 (`docs/upstream/user-guide/api-detailed-guidelines/prefixed-datasets.md`). The Comext base
 answered the table of contents with HTTP 404, so no table of contents lists its datasets,
-and `list_datasets` reads them from the Comext base's list of its dataflows
+and `list_dataflows` reads them from the Comext base's list of its dataflows
 (`dataflowQuery`).
 
 Probe: 2026-10-28, `getTocXml`,
