@@ -111,10 +111,14 @@ austria = list_codes("geo", search="austria")
 austria.data  # [Code(code="AT", label="Austria")]
 austria.meta.vintage, austria.meta.published_at  # "29.0", 2026-11-25 23:00+01:00
 list_codes("unit", search="THS_T").data[0]  # Code(code="THS_T", label="Thousand tonnes")
+list_codes("na_item")  # any other codelist, asked of Eurostat
+list_codes("geo", lang="FR")  # French labels, asked of Eurostat
+list_codes("milkitem", version="3.0")  # one version of a codelist, asked of Eurostat
 ```
 
-Both answer from lists packaged with this version, without a request: `meta.retrieved_at`
-is when the package fetched the list, `meta.endpoint` the operation it came from.
+`list_datasets`, and `list_codes` for eighteen codelists in English, answer from lists
+packaged with this version, without a request: `meta.retrieved_at` is when the package
+fetched the list, `meta.endpoint` the operation it came from.
 `list_datasets(*, search=None)` reads Eurostat's table of contents (`catalogue/toc/xml`):
 every dataset and pre-defined table of the navigation tree, over 10,000 leaves, one per
 listing in the tree, each with its code, type, English title, the folders above it
@@ -123,23 +127,35 @@ that Eurostat prints day first (`"05.11.2026"`), and its first and last period a
 number of values as Eurostat prints them, each `None` where it prints none. `meta.vintage` is the table of contents' `creationDate` as printed and
 `meta.published_at` the same time, which Eurostat prints without a zone, so
 `meta.published_at_naive` is set.
-`list_codes(codelist, *, search=None)` reads one of eighteen SDMX codelists
-(`sdmx/2.1/codelist/ESTAT/<ID>`, English labels): FREQ, GEO, UNIT, CROPS, STRUCPRO,
+`list_codes(codelist, *, search=None, lang=Lang.EN, version=None)` lists any of Eurostat's
+SDMX codelists by its id, case-insensitive, which is mostly the dimension's own name.
+Eighteen come from the package with English labels: FREQ, GEO, UNIT, CROPS, STRUCPRO,
 MILKITEM, DAIRYPROD, STATINFO, LEG_FORM, FARMTYPE, SO_EUR and UAAREA, the codelists of
 the dimensions of apro_cpnh1, apro_mk_cola and ef_m_farmleg, named as the dimension is
-(`"geo"`, case-insensitive); and from the Comext base CXT_PRODCOM2_SOLD,
+(`"geo"`); and from the Comext base CXT_PRODCOM2_SOLD,
 CXT_PRODCOM2_TOTAL and CXT_INDICATORS, the `product` and `indicators` codes of the
 Prodcom datasets, and CXT_NC, CXT_FREE_ISO and CXT_EU_FLUX, the `product`, `reporter`
-and `partner`, and `flow` codes of the Comext trade datasets, whose `meta.endpoint` is
-the codelist's full URL there. `meta.vintage` is the codelist's version and
-`meta.published_at` its last update, `None` for CXT_EU_FLUX, which names none.
-Another name raises `UnknownCode` naming the closest packaged codelists. `search` keeps
-the records whose code or title (label) contains the text, ignoring case. Over MCP
-`eurostat_list_datasets` keeps the family's cap and `eurostat_list_codes` takes up to
-1,000 codes within the family's 64 KB, so every packaged codelist but GEO, the two
-PRODCOM product lists and CXT_NC comes whole. Both tools take `offset`, the rows already
-shown, and the note of a cut answer names `search` and the `offset` to continue with; the
-next page sends no request.
+and `partner`, and `flow` codes of the Comext trade datasets.
+
+Any other codelist is asked of Eurostat (`codeListQuery`,
+`sdmx/2.1/codelist/ESTAT/{resourceID}`), and so is one of the eighteen with `lang`
+`Lang.FR` or `Lang.DE`, which gives its labels in French or German, or with a `version`:
+`"3.0"` for one that Eurostat published before, which may hold codes that a later one
+dropped, or `"latest"` for the newest where the package's copy may be older. An id that
+starts with `CXT_` is asked on the Comext base and every other on the main base, and after
+HTTP 404 on the other one, so a call sends two requests at most, eight with the client's
+retries. The answer is cached for five minutes. A codelist that neither base has raises
+`NotFoundError`, which names the closest packaged codelists.
+
+`meta.vintage` is the codelist's version and `meta.published_at` its last update, `None`
+for one that names none, such as CXT_EU_FLUX; `meta.endpoint` is the codelist's path,
+and for one of the Comext base its full URL there. `search` keeps the records whose code
+or title (label) contains the text, ignoring case. Over MCP `eurostat_list_datasets`
+keeps the family's cap and `eurostat_list_codes` takes up to 1,000 codes within the
+family's 64 KB, so every packaged codelist but GEO, the two PRODCOM product lists and
+CXT_NC comes whole. Both tools take `offset`, the rows already shown, and the note of a
+cut answer names `search` and the `offset` to continue with; the next page sends no
+request, since a codelist asked of Eurostat comes from the cache.
 
 ### Bulk download
 
@@ -222,20 +238,22 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | --- | --- | --- | --- |
 | `getData` (`statistics/1.0/data/{datasetCode}`) | `get_data(dataset_code, filters)`, a JSON-stat cube | `eurostat_get_data` | alpha |
 | `getTocXml` (`catalogue/toc/xml`), packaged | `list_datasets(search)`, the datasets and tables of the table of contents | `eurostat_list_datasets` | alpha |
-| `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), packaged | `list_codes(codelist, search)`, the codes of one of eighteen codelists, six of them the Comext base's | `eurostat_list_codes` | alpha |
+| `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), eighteen codelists packaged in English | `list_codes(codelist, search, lang, version)`, the codes of any codelist of either base | `eurostat_list_codes` | alpha |
 | `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}`), SDMX-CSV | `download_dataset(flow_ref, key, dest)`, a gzip-compressed SDMX-CSV file on disk | none: a bulk task, Python only, which the adapters skip | alpha |
 
-Two of these four tasks choose the base URL by the dataset's code: `get_data` and
+Three of these four tasks choose the base URL by a code: `get_data` and
 `download_dataset` request a dataset whose code starts with `DS-`, Eurostat's Comext and
 Prodcom datasets, on `https://ec.europa.eu/eurostat/api/comext/dissemination`, and every
 other on the main base URL, `https://ec.europa.eu/eurostat/api/dissemination`. The
 Comext base serves Prodcom's DS-059358 and DS-059359 and Comext's DS-045409 and
-DS-059341. `list_codes` lists eighteen packaged codelists, twelve of the main base and
-six of the Comext base, CXT_PRODCOM2_SOLD and CXT_NC among them, the products of the
-Prodcom and trade datasets. `list_datasets` lists the main base's table of contents only,
-and does not list the Comext or Prodcom datasets: the Comext base answers
-`catalogue/toc/xml` with HTTP 404, though its WADL lists it (`docs/upstream/OBSERVED.md`,
-"The Comext base answers the table of contents with HTTP 404").
+DS-059341. `list_codes` requests a codelist whose id starts with `CXT_` on the Comext
+base first and every other on the main base first, and on the other one where the first
+has no such codelist; of the eighteen packaged, twelve are the main base's and six the
+Comext base's, CXT_PRODCOM2_SOLD and CXT_NC among them, the products of the Prodcom and
+trade datasets. `list_datasets` lists the main base's table of contents only, and does
+not list the Comext or Prodcom datasets: the Comext base answers `catalogue/toc/xml`
+with HTTP 404, though its WADL lists it (`docs/upstream/OBSERVED.md`, "The Comext base
+answers the table of contents with HTTP 404").
 
 ## Scope
 
@@ -243,9 +261,9 @@ The WADL files of Eurostat's main base (`docs/upstream/api/`) document 24 operat
 the package's scope is its data, its lists and its releases, 17 of them, as the maintainer
 decided on 2026-11-27 (https://github.com/xippios/sdk-eurostat/issues/82#issuecomment-7219313682).
 Four are served today, as the status table above names them: the Statistics API's
-`getData` and the SDMX 2.1 API's `dataQuery`, wrapped, and `codeListQuery` and `getTocXml`,
-whose answers the package ships, eighteen codelists and the table of contents, refreshed
-before each release. The other thirteen wait for their public issues:
+`getData` and the SDMX 2.1 API's `dataQuery` and `codeListQuery`, wrapped, and `getTocXml`,
+whose answer the package ships, the table of contents, refreshed before each release with
+its copies of eighteen codelists. The other thirteen wait for their public issues:
 
 - the Statistics API's lookups of the geo codes by level and of a country's label,
   `getGeoCategoricalResponse` and `getCountryLabelResponse`, and five structure queries of
@@ -278,17 +296,19 @@ default and `SDMX_2.1_STRUCTURED`, and `TSV` out, as above, and leaves `JSON`, J
 to https://github.com/xippios/sdk-eurostat/issues/39. A caller of `download_dataset` cannot
 set yet the data query's `firstNObservations`, `detail`, `returnData`, `lang`, `label` and
 `providerRef`, nor its `compressed`, which it sends as `true`
-(https://github.com/xippios/sdk-eurostat/issues/39). `list_codes` answers each codelist in
-the form its refresh fetched, the codelist query's `format` `JSON`, JSON-stat, and leaves
-its default, SDMX-ML, and `TSV` out, as above. A caller of `list_codes` cannot set yet the
-codelist query's other parameters, since the package ships each codelist as its refresh
-fetched it, of the agency ESTAT, in its latest version and with English labels: another
-`agencyID` or `resourceID`, a `version` and a `lang`, the `detail`, `completestub` and
-`references` that select what a structure query returns, and `compressed`
-(https://github.com/xippios/sdk-eurostat/issues/35). The table of contents' query takes no
-parameter, and `list_datasets` leaves out what each leaf holds beside its nine fields: the
-links to its reference metadata, its short description, its titles in French and German,
-and the folders above it as records of their own
+(https://github.com/xippios/sdk-eurostat/issues/39). `list_codes` takes the codelist query's
+`version` and `lang`, and its `codelist` is the query's `resourceID`. Of the query's
+`format`, `list_codes` asks for `JSON`, JSON-stat, and leaves its default, SDMX-ML, and
+`TSV` out, as above. Five of the query's parameters are left out of `list_codes`, each for
+its reason (https://github.com/xippios/sdk-eurostat/issues/35): `agencyID`, sent as `ESTAT`,
+the agency of every codelist that the user guide and the data structures name; `detail`,
+whose values other than the default leave the codes out or select what a codelist refers to;
+`completestub`, which the WADL lists and the user guide gives no meaning; `references`,
+which the user guide documents for dataflows and data structures alone; and `compressed`,
+the same answer as a gzip file, which the package would only unpack again. The table of
+contents' query takes no parameter, and `list_datasets` leaves out what each leaf holds
+beside its nine fields: the links to its reference metadata, its short description, its
+titles in French and German, and the folders above it as records of their own
 (https://github.com/xippios/sdk-eurostat/issues/40).
 
 ## Upstream terms and attribution

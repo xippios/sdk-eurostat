@@ -171,8 +171,7 @@ def test_every_parameter_of_a_served_operation_is_an_argument_or_named() -> None
     """A parameter that the WADL documents for an operation the package serves is an argument
     of its task, by its snake_case name, or the scope names it in a sentence with its task,
     as one the task sends fixed, or leaves out, or one a caller cannot set yet: ``get_data``
-    takes ``datasetCode``, and a packaged list's task takes none of its operation's
-    parameters."""
+    takes ``datasetCode``, and ``list_codes`` sends its ``codelist`` as ``resourceID``."""
     assert unnamed(arguments()) == []
 
 
