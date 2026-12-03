@@ -674,7 +674,8 @@ async def list_codes_async(
         search: Text to look for in the code or the label, ignoring case, e.g.
             ``"austria"``, ``"AT"``, ``"wheat"`` or ``"fertilisers"``; ``None`` lists
             every code.
-        lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``.
+        lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``; a label
+            that Eurostat has not translated comes in English.
         version: One version of the codelist, e.g. ``"3.0"``, which may hold codes that a
             later one dropped, or ``"latest"``, which asks Eurostat for the newest even where
             the package carries a copy. ``None`` takes the package's copy, or the newest.

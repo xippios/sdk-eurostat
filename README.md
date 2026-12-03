@@ -139,13 +139,15 @@ and `partner`, and `flow` codes of the Comext trade datasets.
 
 Any other codelist is asked of Eurostat (`codeListQuery`,
 `sdmx/2.1/codelist/ESTAT/{resourceID}`), and so is one of the eighteen with `lang`
-`Lang.FR` or `Lang.DE`, which gives its labels in French or German, or with a `version`:
-`"3.0"` for one that Eurostat published before, which may hold codes that a later one
-dropped, or `"latest"` for the newest where the package's copy may be older. An id that
-starts with `CXT_` is asked on the Comext base and every other on the main base, and after
-HTTP 404 on the other one, so a call sends two requests at most, eight with the client's
-retries. The answer is cached for five minutes. A codelist that neither base has raises
-`NotFoundError`, which names the closest packaged codelists.
+`Lang.FR` or `Lang.DE`, which gives its labels in French or German, where Eurostat has
+translated them (`docs/upstream/OBSERVED.md`, "A codelist in French or German holds
+English labels too"), or with a `version`: `"3.0"` for one that Eurostat published
+before, which may hold codes that a later one dropped, or `"latest"` for the newest
+where the package's copy may be older. An id that starts with `CXT_` is asked on the
+Comext base and every other on the main base, and after HTTP 404 on the other one, so a
+call sends two requests at most, eight with the client's retries. The answer is cached
+for five minutes. A codelist that neither base has raises `NotFoundError`, which names
+the closest packaged codelists.
 
 `meta.vintage` is the codelist's version and `meta.published_at` its last update, `None`
 for one that names none, such as CXT_EU_FLUX; `meta.endpoint` is the codelist's path,

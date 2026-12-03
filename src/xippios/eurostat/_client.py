@@ -66,8 +66,9 @@ Prodcom datasets (DS- prefixed dataset code, i.e DS-057555) are separated"
 (``prefixed-datasets.md``)."""
 COMEXT_CODELIST_PREFIX = "CXT_"
 """How the id of a codelist of the Comext base begins: each codelist that the data structures
-of its datasets name for a dimension (``docs/upstream/OBSERVED.md``, "The Comext base's
-datasets take these codelists"), and none of the main base's that the package carries."""
+of its datasets name for a dimension, CXT_FREQ among them, which the main base does not serve
+(``docs/upstream/OBSERVED.md``, "The Comext base's datasets take these codelists" and "Each
+base serves its own codelists"), and none of the main base's that the package carries."""
 CACHE_MAX_BYTES = 16 * 1024 * 1024
 """The largest body the cache stores, 16 MiB, twice core's bound: CXT_NC, the products of
 Comext's trade datasets, is about 6 MB with English labels, and in French, whose labels are
