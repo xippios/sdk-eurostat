@@ -10,7 +10,8 @@ The list tasks answer from the packaged lists, so theirs check upstream's side: 
 answers ``scripts/refresh_reference.py`` packages still read as it reads them, through
 the script's own functions; ``list_datasets``'s reads the start of the table of contents
 only (its test says why), ``list_codes``'s fetches the STATINFO codelist through the
-script's declared fetch.
+script's declared fetch. ``list_codes`` has one more for what it asks of Eurostat itself, a
+codelist that the package does not carry, NA_ITEM, with French labels.
 ``download_dataset``'s downloads the slice its fixture holds, apro_mk_cola for Austria in
 thousand tonnes, 2022 and 2023, to a temporary file and reads it with ``parse_sdmx_csv``,
 the live parser test of the file kind ``sdmx-csv`` (sdk-core ADR-0020 decision 6).
@@ -20,12 +21,14 @@ check that the Comext base answers.
 
 Core's nightly comparison, collected by the star import below, compares each of the
 eighteen packaged codelists, declared in ``LIVE_LISTS``, with the codelist that
-``codeListQuery`` serves now, through the script's declared fetch, one request each
-(sdk-core ADR-0055); the table of contents stands in ``NO_LIVE_LIST`` with its reason.
-Core's testing plugin prints the run's requests as ``requests sent by the live run: <n>``,
-the count that ``live.yml``'s log holds. The tests send no key. They assert shape and
-release metadata, never values, which Eurostat revises twice a day, nor which period is
-the latest.
+``codeListQuery`` serves now, through the script's declared fetch (sdk-core ADR-0055); the
+table of contents stands in ``NO_LIVE_LIST`` with its reason.
+The suite asks for 26 answers, eighteen by the comparison, which runs first, and eight by the
+tests of this module, and sends 25 requests where the client's cache, which keeps an answer
+for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
+requests as ``requests sent by the live run: <n>``, the count that ``live.yml``'s log holds.
+The tests send no key. They assert shape and release metadata, never values, which Eurostat
+revises twice a day, nor which period is the latest.
 """
 
 import importlib.util
@@ -44,7 +47,7 @@ from xippios.core.testing.live import *  # noqa: F403
 from xippios.eurostat import params, tasks
 from xippios.eurostat._client import BASE_URL, config
 from xippios.eurostat.api import catalogue
-from xippios.eurostat.models import Code, Cube, Dataset, SdmxCsvRow
+from xippios.eurostat.models import Code, Cube, Dataset, Lang, SdmxCsvRow
 from xippios.eurostat.parse import parse_sdmx_csv
 
 pytestmark = [pytest.mark.live, pytest.mark.anyio]
@@ -247,3 +250,19 @@ async def test_list_codes_upstream_statinfo_still_reads() -> None:
     result = await tasks.list_codes_async("statinfo")
     assert result.data
     assert result.meta.vintage is not None
+
+
+async def test_list_codes_na_item_in_french() -> None:
+    """A codelist the package does not carry, with French labels, as Eurostat serves it now.
+
+    One request, on the main base. No label is asserted, since Eurostat may reword one: the
+    answer is Eurostat's own where the path is the endpoint, and it has codes with labels.
+    """
+    assert "NA_ITEM" not in params.CODELISTS
+    result = await tasks.list_codes_async("na_item", lang=Lang.FR)
+    assert result.data
+    assert all(code.code for code in result.data)
+    assert any(code.label for code in result.data)
+    assert result.meta.endpoint == "sdmx/2.1/codelist/ESTAT/NA_ITEM"
+    assert result.meta.vintage
+    assert result.meta.request["lang"] == "FR"
