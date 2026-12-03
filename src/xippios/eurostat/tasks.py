@@ -209,9 +209,11 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 ``get_data`` returns a cube, not a list, and ``get_dataset_structure`` one record, and both
 keep the default cap. The list tasks' caps add the note that names ``search``, and
 ``list_datasets``'s ``path`` too. ``list_datasets`` keeps the family's 200 rows or 64 KB: no
-agent needs the whole table of contents at once (over 10,000 leaves, about 480 bytes each as
-compact JSON with the link to a leaf's explanation, so the bytes cut it at about 130), and a
-search or a folder narrows it to what it looks for. ``list_codes`` takes up to 1,000 rows
+agent needs the whole table of contents at once (over 10,000 leaves, 535 bytes each on
+average as compact JSON with the link to a leaf's explanation and the two times of a DS-
+dataset, ``null`` on a leaf, and 577 on the first page, so the bytes cut that page at 112
+rows, as measured on the packaged lists, which a refresh moves), and a search or a folder
+narrows it to what it looks for. ``list_codes`` takes up to 1,000 rows
 within the family's 64 KB (sdk-core ADR-0038 decision 4): a code of the main base's
 codelists is about 45 to 70 bytes, so a codelist comes whole up to the byte bound, every
 packaged one but GEO's thousands, the two PRODCOM product lists, whose labels are long, and
