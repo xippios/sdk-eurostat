@@ -425,8 +425,8 @@ async def data_query(
         lang: ``lang``, e.g. ``"fr"``; ``None`` leaves it out (upstream: ``en``).
         label: ``label``, e.g. ``"both"``; ``None`` leaves it out.
         format: ``format``, ``"SDMX-CSV"``, the default, or ``"JSON"`` for JSON-stat.
-        compressed: ``compressed=true`` when set, for the answer as a gzip file; left
-            out otherwise (upstream: uncompressed).
+        compressed: ``compressed=true`` when set, which asks for the answer as a gzip
+            file; left out otherwise (upstream: uncompressed).
 
     Returns:
         The file written, with its size, content type, file name and when it was

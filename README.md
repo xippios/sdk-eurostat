@@ -335,7 +335,7 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | `getData` (`statistics/1.0/data/{datasetCode}`) | `get_data(dataset_code, filters)`, a JSON-stat cube | `eurostat_get_data` | alpha |
 | `getTocXml` (`catalogue/toc/xml`) and, on the Comext base, `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/all`), packaged | `list_datasets(search, path)`, the datasets and tables of the table of contents and the DS- datasets of the Comext base | `eurostat_list_datasets` | alpha |
 | `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), eighteen codelists packaged in English | `list_codes(codelist, search, lang, version)`, the codes of any codelist of either base | `eurostat_list_codes` | alpha |
-| `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), SDMX-CSV or JSON-stat | `download_dataset(flow_ref, key, dest)`, an SDMX-CSV or JSON-stat file on disk, gzip-compressed by default, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
+| `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), SDMX-CSV or JSON-stat | `download_dataset(flow_ref, key, dest)`, an SDMX-CSV or JSON-stat file on disk, asked for gzip-compressed by default, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
 | `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/{resourceID}/1.0`), SDMX-ML, and `contentConstraintQuery` for a `DS-` dataset | `get_dataset_structure(dataset_code, lang)`, a dataset's title, last updates, size, periods and dimensions | `eurostat_get_dataset_structure` | alpha |
 | the same | `list_dataset_codes(dataset_code, dimension, search, lang)`, the codes a dataset holds, each with its dimension and label | `eurostat_list_dataset_codes` | alpha |
 

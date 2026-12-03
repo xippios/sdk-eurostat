@@ -1367,8 +1367,10 @@ async def _download(
     ``request`` is ``meta.request`` as given.
 
     Raises:
-        ValidationError: The file is not of its form as the parser reads it; the file stays
-            at ``target``.
+        ValidationError: The file cannot be read for its release, as ``_file_release``
+            says for each form: for SDMX-CSV its header or first row, for JSON-stat the
+            document or its ``updated``; a JSON document that is no JSON-stat dataset is
+            not refused. The file stays at ``target``.
     """
     downloaded = await api.sdmx.data_query(
         flow_ref,
@@ -1422,13 +1424,13 @@ async def download_dataset_async(
     (``sdmx/2.1/data/{flowRef}/{key}?format=SDMX-CSV&compressed=true`` by default), on
     Eurostat's Comext base for a ``DS-`` dataset (Comext trade, Prodcom production, e.g.
     ``"DS-059358"``) and on the main base for any other, streamed to ``dest``, never held
-    in memory or cached; the file holds the answer as Eurostat sends it, gzip-compressed
-    whatever ``dest``'s name unless ``compressed`` is ``False``, and
-    ``parse_sdmx_csv(result.data.path)`` from ``xippios.eurostat.parse`` reads an SDMX-CSV
-    file row by row, ``parse_json_stat`` a JSON-stat one whole. The release is read from
-    the written file: an SDMX-CSV file's header and first row alone, a JSON-stat file whole,
-    once, as JSON is read, for its ``updated``. ``result.data`` is core's
-    ``Downloaded``: the path, its size, the content type and Eurostat's file name
+    in memory or cached; the file holds the answer as Eurostat sends it, whatever
+    ``dest``'s name, asked for gzip-compressed (``compressed=true``) unless ``compressed``
+    is ``False``, and ``parse_sdmx_csv(result.data.path)`` from ``xippios.eurostat.parse``
+    reads an SDMX-CSV file row by row, ``parse_json_stat`` a JSON-stat one whole. The
+    release is read from the written file: an SDMX-CSV file's header and first row alone, a
+    JSON-stat file whole, once, as JSON is read, for its ``updated``. ``result.data`` is
+    core's ``Downloaded``: the path, its size, the content type and Eurostat's file name
     (``"estat_apro_mk_cola_filtered_en.csv.gz"``). For SDMX-CSV ``meta.vintage`` is the
     first row's ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``, day first) and
     ``meta.published_at`` the same time, which Eurostat prints without a zone
@@ -1447,10 +1449,14 @@ async def download_dataset_async(
     ``QueryTooLarge`` (the user guide names 500,000 and 5,000,000 cells for a query it has
     not cached), naming how to narrow it, and a code that the dataset's structure does not
     allow in ``key`` ``InvalidRequestError`` with Eurostat's fault; each leaves ``dest``
-    untouched. A file that is not of its form raises ``ValidationError`` and stays at
-    ``dest``. ``dest`` must name a file in a directory that exists: a directory, or a
-    missing one, is refused before any request, and so are a ``provider_ref`` without a
-    ``key`` and a value outside its value set.
+    untouched. A file that the task cannot read for its release raises ``ValidationError``
+    and stays at ``dest``: an SDMX-CSV file whose header or first row is not SDMX-CSV, a
+    ``LAST UPDATE`` printed in another form among them, or a JSON-stat file that is no UTF-8
+    JSON, a gzip file cut short among them, or whose ``updated`` is no ISO 8601 time. A JSON
+    document that is no JSON-stat dataset is read for its ``updated`` alone and not
+    refused, while ``parse_json_stat`` refuses it. ``dest`` must name a file in a
+    directory that exists: a directory, or a missing one, is refused before any request,
+    and so are a ``provider_ref`` without a ``key`` and a value outside its value set.
 
     Args:
         flow_ref: The dataset's online data code, upstream's ``flowRef``, e.g.
