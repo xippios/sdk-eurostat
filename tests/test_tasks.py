@@ -7,14 +7,13 @@ its ``DS-*`` cases, recorded on the Comext base, each with its day in ``recorded
 each test sends exactly the recorded URL, parameter order included. The user guide's
 documented asynchronous ``warning``, which Eurostat answers in another shape
 (``docs/upstream/OBSERVED.md``, "The asynchronous answer comes as an `error` array"), keeps
-a test that serves its documented body. The list tasks (``list_datasets``, ``list_codes``) send
-nothing: their tests read the packaged files under ``src/xippios/eurostat/reference/``
-and take the expected values from them. The bulk task ``download_dataset`` replays
-``tests/fixtures/data_query/<case>.json``, the SDMX 2.1 data query recorded with
-``compressed=true`` (a gzip file) and without it, on the main base and on the Comext base,
-through core's ``download``; the refusals of an
-asynchronous answer and of an extraction too big replay the answers
-recorded on the Comext base for ``DS-045409``.
+a test that serves its documented body. ``list_datasets``, and ``list_codes`` for a packaged
+codelist in English, send nothing: their tests read the packaged files under
+``src/xippios/eurostat/reference/`` and take the expected values from them. The bulk task
+``download_dataset`` replays ``tests/fixtures/data_query/<case>.json``, the SDMX 2.1 data
+query recorded with ``compressed=true`` (a gzip file) and without it, on the main base and
+on the Comext base, through core's ``download``; the refusals of an asynchronous answer and
+of an extraction too big replay the answers recorded on the Comext base for ``DS-045409``.
 
 The package serves the four tasks that the boundary of a source package leaves it
 (sdk-core ``docs/conventions.md`` §14, sentence 4; sdk-core ADR-0060, decision 8): the
@@ -44,6 +43,7 @@ from xippios.core import (
     NotFoundError,
     QueryTooLarge,
     UnknownCode,
+    UpstreamError,
     ValidationError,
 )
 from xippios.core.client import Answer, cache_key
@@ -863,7 +863,7 @@ def test_list_codes_geo(name: str) -> None:
     assert result.meta.published_at == datetime.fromisoformat(info["LAST_UPDATED"])
     assert result.meta.published_at.utcoffset() is not None
     assert result.meta.published_at_naive is False
-    assert result.meta.request == {"codelist": name}
+    assert result.meta.request == {"codelist": name, "lang": "EN"}
     assert result.meta.total is None
 
 
@@ -883,7 +883,7 @@ def test_list_codes_serves_every_packaged_codelist(codelist: str) -> None:
     assert result.meta.published_at == (
         None if last_updated is None else datetime.fromisoformat(last_updated)
     ), "CXT_EU_FLUX carries no LAST_UPDATED"
-    assert result.meta.request == {"codelist": codelist.lower()}
+    assert result.meta.request == {"codelist": codelist.lower(), "lang": "EN"}
 
 
 def test_list_codes_serves_the_comext_codelists() -> None:
@@ -901,6 +901,7 @@ def test_list_codes_serves_the_comext_codelists() -> None:
     assert fertilisers.meta.request == {
         "codelist": "cxt_prodcom2_total",
         "search": "Animal or vegetable fertilisers",
+        "lang": "EN",
     }
     austria = list_codes("cxt_free_iso", search="austria")
     assert Code(code="AT", label="Austria") in austria.data
@@ -917,38 +918,227 @@ def test_list_codes_search_keeps_code_or_label_ignoring_case() -> None:
     result = list_codes("geo", search="austria")
     assert Code(code="AT", label="Austria") in result.data
     assert all("austria" in (code.label or "").casefold() for code in result.data)
-    assert result.meta.request == {"codelist": "geo", "search": "austria"}
+    assert result.meta.request == {"codelist": "geo", "search": "austria", "lang": "EN"}
     units = list_codes("unit", search="ths_t")
     assert "THS_T" in {code.code for code in units.data}
 
 
-def test_list_codes_refuses_an_unknown_codelist_naming_the_closest() -> None:
-    with pytest.raises(UnknownCode) as refused:
-        list_codes("goe")
-    assert isinstance(refused.value, InvalidRequestError)
-    assert refused.value.closest[0][0] == "GEO"
-    message = str(refused.value)
-    day = f"{fetched('lists'):%Y-%m-%d}"
-    assert message.startswith(
-        f"'goe' is not a codelist in the packaged codelist list (fetched {day}). {UNSENT} "
-        "Did you mean GEO (Geopolitical entity (reporting))"
+CODELISTS_URL = f"{BASE_URL}/sdmx/2.1/codelist/ESTAT"
+COMEXT_CODELISTS_URL = f"{COMEXT_BASE_URL}/sdmx/2.1/codelist/ESTAT"
+STATINFO = FIXTURES / "files" / "codelist" / "statinfo.json"
+
+
+def serve_codelist(respx_mock: respx.MockRouter, url: str) -> respx.Route:
+    """NOT RECORDED as served: the main base's STATINFO sample
+    (``tests/fixtures/files/codelist/statinfo.json``), one answer of ``codeListQuery``,
+    served at ``url``, for a test that asserts what was sent and how the task reads an
+    answer of the operation's one form (conventions §10, kind 3)."""
+    return respx_mock.get(url).mock(
+        return_value=httpx.Response(
+            200, headers={"content-type": "application/json"}, content=STATINFO.read_bytes()
+        )
     )
-    assert tasks.UNPACKAGED_CODELIST in message
-    assert "get_data (over MCP, the tool eurostat_get_data)" in message
 
 
-def test_list_codes_refuses_a_codelist_the_package_does_not_carry() -> None:
-    with pytest.raises(UnknownCode, match=r"^'nace_r2' is not a codelist") as refused:
-        list_codes("nace_r2")
-    assert "the dimensions of apro_cpnh1, apro_mk_cola and ef_m_farmleg" in str(refused.value)
-    assert "DS-059358 and DS-059359" in str(refused.value)
-    assert "DS-045409 and DS-059341" in str(refused.value)
+def serve_no_codelist(respx_mock: respx.MockRouter, url: str) -> respx.Route:
+    """NOT RECORDED: HTTP 404 without a body at ``url``, no shape Eurostat sends, which
+    ``classify`` leaves to core's status mapping (conventions §10, kind 5)."""
+    return respx_mock.get(url).mock(return_value=httpx.Response(404))
 
 
-def test_list_codes_names_a_comext_codelist_among_the_closest() -> None:
-    with pytest.raises(UnknownCode) as refused:
-        list_codes("cxt_prodcom_sold")
-    assert "CXT_PRODCOM2_SOLD" in {code for code, _ in refused.value.closest}
+@pytest.mark.parametrize("lang", [Lang.EN, "EN"])
+def test_list_codes_answers_a_packaged_codelist_in_english_without_a_request(
+    respx_mock: respx.MockRouter, lang: Lang
+) -> None:
+    result = list_codes("milkitem", lang=lang)
+    assert [code.dump_upstream() for code in result.data] == packaged_file("milkitem")["records"]
+    assert result.meta.retrieved_at == fetched("milkitem")
+    assert not respx_mock.calls
+
+
+def test_list_codes_asks_eurostat_for_a_codelist_the_package_does_not_carry(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The codelist is asked by its id in capitals, as Eurostat's data structures write it,
+    and recorded as the caller gave it; its release metadata is the answer's."""
+    route = serve_codelist(respx_mock, f"{CODELISTS_URL}/NA_ITEM")
+    before = datetime.now(UTC)
+    result = list_codes("na_item", search="moving")
+    assert sent_urls(route) == [f"{CODELISTS_URL}/NA_ITEM?format=JSON&lang=en"]
+    sample = json.loads(STATINFO.read_bytes())
+    labels = sample["category"]["label"]
+    assert [code.model_dump() for code in result.data] == [
+        {"code": code, "label": labels[code]}
+        for code in sample["category"]["index"]
+        if "moving" in labels[code].casefold()
+    ]
+    assert result.data
+    assert result.meta.source == "eurostat"
+    assert result.meta.endpoint == "sdmx/2.1/codelist/ESTAT/NA_ITEM"
+    assert_time_between(result.meta.retrieved_at, before, datetime.now(UTC))
+    assert result.meta.vintage == sample["extension"]["version"]
+    updated = next(
+        item["title"]
+        for item in sample["extension"]["annotation"]
+        if item["type"] == "LAST_UPDATED"
+    )
+    assert result.meta.published_at == datetime.fromisoformat(updated)
+    assert result.meta.published_at_naive is False
+    assert result.meta.request == {"codelist": "na_item", "search": "moving", "lang": "EN"}
+    assert result.meta.total is None
+
+
+@pytest.mark.parametrize(("lang", "sent"), [(Lang.FR, "fr"), ("DE", "de")])
+def test_list_codes_asks_eurostat_for_a_packaged_codelist_in_french_or_german(
+    respx_mock: respx.MockRouter, lang: Lang, sent: str
+) -> None:
+    """The user guide documents the codelist query's ``lang`` in lower case, ``en``, ``fr``
+    and ``de`` (``sdmx2-1/structure-queries.md``)."""
+    route = serve_codelist(respx_mock, f"{CODELISTS_URL}/GEO")
+    result = list_codes("geo", lang=lang)
+    assert sent_urls(route) == [f"{CODELISTS_URL}/GEO?format=JSON&lang={sent}"]
+    assert result.meta.request == {"codelist": "geo", "lang": str(lang)}
+
+
+@pytest.mark.parametrize("version", ["3.0", "latest"])
+def test_list_codes_asks_eurostat_for_a_version_of_a_packaged_codelist(
+    respx_mock: respx.MockRouter, version: str
+) -> None:
+    """A version is a segment of the path, and ``latest`` the guide's keyword for the newest
+    (``sdmx2-1/structure-queries.md``), so it asks past the package's copy."""
+    route = serve_codelist(respx_mock, f"{CODELISTS_URL}/MILKITEM/{version}")
+    result = list_codes("milkitem", version=version)
+    assert sent_urls(route) == [f"{CODELISTS_URL}/MILKITEM/{version}?format=JSON&lang=en"]
+    assert result.meta.endpoint == f"sdmx/2.1/codelist/ESTAT/MILKITEM/{version}"
+    assert result.meta.request == {"codelist": "milkitem", "lang": "EN", "version": version}
+
+
+def test_list_codes_asks_the_comext_base_for_a_cxt_codelist(respx_mock: respx.MockRouter) -> None:
+    route = serve_codelist(respx_mock, f"{COMEXT_CODELISTS_URL}/CXT_FREQ")
+    result = list_codes("cxt_freq")
+    assert sent_urls(route) == [f"{COMEXT_CODELISTS_URL}/CXT_FREQ?format=JSON&lang=en"]
+    assert result.meta.endpoint == f"{COMEXT_CODELISTS_URL}/CXT_FREQ", "conventions §4"
+
+
+@pytest.mark.parametrize(
+    ("codelist", "first", "second"),
+    [
+        ("CXT_OTHER", COMEXT_CODELISTS_URL, CODELISTS_URL),
+        ("OTHER", CODELISTS_URL, COMEXT_CODELISTS_URL),
+    ],
+)
+def test_list_codes_asks_the_other_base_after_a_404(
+    respx_mock: respx.MockRouter,
+    monkeypatch: pytest.MonkeyPatch,
+    codelist: str,
+    first: str,
+    second: str,
+) -> None:
+    """Two requests at most, and from then on the base that answered is asked first: the
+    same call again is the cache's, and another language costs one request."""
+    monkeypatch.setattr(tasks, "_ANSWERED_ON", {})
+    missing = serve_no_codelist(respx_mock, f"{first}/{codelist}")
+    found = serve_codelist(respx_mock, f"{second}/{codelist}")
+    result = list_codes(codelist)
+    assert (missing.call_count, found.call_count) == (1, 1)
+    path = f"sdmx/2.1/codelist/ESTAT/{codelist}"
+    assert result.meta.endpoint == (path if second == CODELISTS_URL else f"{second}/{codelist}")
+    assert list_codes(codelist).meta.retrieved_at == result.meta.retrieved_at
+    assert (missing.call_count, found.call_count) == (1, 1)
+    list_codes(codelist, lang=Lang.FR)
+    assert (missing.call_count, found.call_count) == (1, 2)
+
+
+def test_list_codes_asks_the_other_base_after_a_404_alone(respx_mock: respx.MockRouter) -> None:
+    """A refusal that does not say that the list is missing stands, and the other base is not
+    asked. NOT RECORDED: HTTP 400 without a body, no shape Eurostat sends (conventions §10,
+    kind 5)."""
+    route = respx_mock.get(f"{CODELISTS_URL}/NA_ITEM").mock(return_value=httpx.Response(400))
+    with pytest.raises(UpstreamError):
+        list_codes("na_item")
+    assert route.call_count == len(respx_mock.calls) == 1
+
+
+def test_list_codes_names_the_closest_packaged_codelists_for_one_neither_base_has(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """Both bases are asked once, and the refusal says so (conventions §5)."""
+    main = serve_no_codelist(respx_mock, f"{CODELISTS_URL}/GOE")
+    comext = serve_no_codelist(respx_mock, f"{COMEXT_CODELISTS_URL}/GOE")
+    with pytest.raises(NotFoundError) as refused:
+        list_codes("goe")
+    assert (main.call_count, comext.call_count) == (1, 1)
+    assert str(refused.value) == (
+        "Eurostat holds no codelist for list_codes(codelist='goe'): its main base and its "
+        "Comext base were asked, and neither has it. Did you mean GEO (Geopolitical entity "
+        f"(reporting))? {tasks.CODES_OF_A_DATASET}"
+    )
+    assert "get_data (over MCP, the tool eurostat_get_data)" in tasks.CODES_OF_A_DATASET
+
+
+def test_list_codes_names_no_packaged_codelist_where_none_is_close(
+    respx_mock: respx.MockRouter,
+) -> None:
+    serve_no_codelist(respx_mock, f"{CODELISTS_URL}/QQQ")
+    serve_no_codelist(respx_mock, f"{COMEXT_CODELISTS_URL}/QQQ")
+    with pytest.raises(NotFoundError) as refused:
+        list_codes("qqq")
+    assert "Did you mean" not in str(refused.value)
+
+
+def test_list_codes_says_that_a_version_may_be_the_missing_one(
+    respx_mock: respx.MockRouter,
+) -> None:
+    serve_no_codelist(respx_mock, f"{CODELISTS_URL}/GEO/99.0")
+    serve_no_codelist(respx_mock, f"{COMEXT_CODELISTS_URL}/GEO/99.0")
+    with pytest.raises(NotFoundError) as refused:
+        list_codes("geo", version="99.0")
+    assert str(refused.value) == (
+        "Eurostat holds no codelist for list_codes(codelist='geo', version='99.0'): its main "
+        "base and its Comext base were asked, and neither has it. Leave version out for the "
+        "codelist's latest version."
+    )
+
+
+@pytest.mark.parametrize("codelist", ["", " ", ".", "..", "all", "ALL"])
+def test_list_codes_refuses_a_name_that_no_path_holds_or_that_asks_for_every_codelist(
+    respx_mock: respx.MockRouter, codelist: str
+) -> None:
+    """``codelist/ESTAT/`` and ``codelist/ESTAT/all`` ask for every codelist of Eurostat
+    ("The keyword 'all' can be used as a wildcard", ``sdmx2-1/structure-queries.md``), and a
+    URL resolves a dot segment away."""
+    with pytest.raises(InvalidRequestError, match=r"^codelist=") as refused:
+        list_codes(codelist)
+    assert UNSENT in str(refused.value)
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize("version", ["", ".", "..", "all"])
+def test_list_codes_refuses_a_version_that_names_none(
+    respx_mock: respx.MockRouter, version: str
+) -> None:
+    with pytest.raises(InvalidRequestError, match=r"^version=") as refused:
+        list_codes("geo", version=version)
+    assert UNSENT in str(refused.value)
+    assert not respx_mock.calls
+
+
+def test_list_codes_refuses_another_language(respx_mock: respx.MockRouter) -> None:
+    with pytest.raises(InvalidRequestError, match=r"^lang='IT' is not one of 'EN', 'FR', 'DE'"):
+        list_codes("geo", lang=cast(Lang, "IT"))
+    assert not respx_mock.calls
+
+
+def test_list_codes_refuses_a_last_update_it_cannot_read(respx_mock: respx.MockRouter) -> None:
+    """NOT RECORDED: the STATINFO sample with its ``LAST_UPDATED`` changed in memory to a text
+    that is no time (conventions §10, kind 4)."""
+    sample = json.loads(STATINFO.read_bytes())
+    for item in sample["extension"]["annotation"]:
+        if item["type"] == "LAST_UPDATED":
+            item["title"] = "yesterday"
+    respx_mock.get(f"{CODELISTS_URL}/NA_ITEM").mock(return_value=httpx.Response(200, json=sample))
+    with pytest.raises(ValidationError, match="codeListQuery"):
+        list_codes("na_item")
 
 
 @pytest.mark.anyio
@@ -979,7 +1169,7 @@ async def test_list_datasets_tool_cuts_the_whole_list_with_its_note() -> None:
 async def test_a_list_tool_continues_at_its_offset_without_a_request(
     respx_mock: respx.MockRouter, tool: str, arguments: dict[str, Any], record: str
 ) -> None:
-    """Both list tools answer from packaged tables, so their caps are paged (sdk-core
+    """Both list tools answer these from packaged tables, so their caps are paged (sdk-core
     ADR-0047): the note of a cut answer names the ``offset`` to continue with, and the
     next page runs the task again and sends nothing."""
     first = await mcp_call(server, tool, arguments)
@@ -990,6 +1180,30 @@ async def test_a_list_tool_continues_at_its_offset_without_a_request(
     assert f" of {total}" in second["note"]
     assert second["data"][0] != first["data"][0]
     assert not respx_mock.calls, "a continuation sends upstream no request"
+
+
+@pytest.mark.anyio
+async def test_the_codes_tool_continues_a_live_codelist_from_the_cache(
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cut answer of a codelist asked live continues without a request: the client's cache
+    holds it, and the base that has the list is asked first (conventions §8). NOT RECORDED:
+    the STATINFO sample with 2,000 codes in memory, served on the second base after a 404
+    (conventions §10, kind 4)."""
+    monkeypatch.setattr(tasks, "_ANSWERED_ON", {})
+    sample = json.loads(STATINFO.read_bytes())
+    codes = [f"C{n:04}" for n in range(2000)]
+    sample["category"] = {"index": codes, "label": {code: f"Label {code}" for code in codes}}
+    missing = serve_no_codelist(respx_mock, f"{CODELISTS_URL}/LONG")
+    found = respx_mock.get(f"{COMEXT_CODELISTS_URL}/LONG").mock(
+        return_value=httpx.Response(200, json=sample)
+    )
+    first = await mcp_call(server, "eurostat_list_codes", {"codelist": "long"})
+    shown = len(first["data"])
+    assert first["note"].endswith(f"continue with offset={shown}")
+    second = await mcp_call(server, "eurostat_list_codes", {"codelist": "long", "offset": shown})
+    assert second["data"][0]["code"] == codes[shown]
+    assert (missing.call_count, found.call_count) == (1, 1), "the first call's two requests"
 
 
 @pytest.mark.anyio
@@ -1028,7 +1242,7 @@ async def test_list_codes_tool_cuts_geo_with_its_note() -> None:
         f"continue with offset={shown}"
     )
     assert payload["meta"]["vintage"] == index_record("geo")["version"]
-    assert payload["meta"]["request"] == {"codelist": "geo"}
+    assert payload["meta"]["request"] == {"codelist": "geo", "lang": "EN"}
 
 
 @pytest.mark.anyio
@@ -1038,18 +1252,23 @@ async def test_list_codes_tool_answers_unit_whole() -> None:
     payload = await mcp_call(server, "eurostat_list_codes", {"codelist": "UNIT"})
     assert "note" not in payload
     assert len(payload["data"]) == index_record("unit")["count"]
-    assert payload["meta"]["request"] == {"codelist": "UNIT"}
+    assert payload["meta"]["request"] == {"codelist": "UNIT", "lang": "EN"}
 
 
 @pytest.mark.anyio
-async def test_list_codes_tool_answers_the_refusal_as_text() -> None:
+async def test_list_codes_tool_answers_the_refusal_as_text(respx_mock: respx.MockRouter) -> None:
+    serve_no_codelist(respx_mock, f"{CODELISTS_URL}/GOE")
+    serve_no_codelist(respx_mock, f"{COMEXT_CODELISTS_URL}/GOE")
     text = await mcp_call_text(server, "eurostat_list_codes", {"codelist": "goe"})
-    assert text.startswith("error: UnknownCode: 'goe' is not a codelist in the packaged codelist")
+    assert text.startswith("error: NotFoundError: Eurostat holds no codelist for list_codes(")
     assert "Did you mean GEO" in text
 
 
-def test_list_codes_route_end_to_end() -> None:
-    """Scalar parameters make the route a GET with query parameters (sdk-core ADR-0007)."""
+def test_list_codes_route_end_to_end(respx_mock: respx.MockRouter) -> None:
+    """Scalar parameters make the route a GET with query parameters (sdk-core ADR-0007), and a
+    codelist that neither base has is HTTP 404 there (conventions §5)."""
+    serve_no_codelist(respx_mock, f"{CODELISTS_URL}/GOE")
+    serve_no_codelist(respx_mock, f"{COMEXT_CODELISTS_URL}/GOE")
     app = FastAPI()
     app.include_router(router)
     with TestClient(app) as http:
@@ -1058,7 +1277,7 @@ def test_list_codes_route_end_to_end() -> None:
     assert answer.status_code == 200
     assert {"code": "AT", "label": "Austria"} in answer.json()["data"]
     assert answer.json()["meta"]["vintage"] == index_record("geo")["version"]
-    assert refused.status_code == 422
+    assert refused.status_code == 404
 
 
 DATA_QUERY = "data_query"
@@ -1456,7 +1675,7 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
         ["flow_ref", "key"],
         ["start_period", "end_period", "last_n_observations", "dest"],
     ),
-    "list_codes": (["codelist"], ["search"]),
+    "list_codes": (["codelist"], ["search", "lang", "version"]),
     "list_datasets": ([], ["search"]),
 }
 """Each task's arguments by position, in the order of upstream's path, then those by name."""

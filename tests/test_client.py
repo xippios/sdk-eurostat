@@ -42,7 +42,7 @@ from xippios.core import InvalidRequestError, NotFoundError, QueryTooLarge
 from xippios.core.client import MemoryCache
 from xippios.core.testing import load_fixture, response_from_fixture
 
-from xippios.eurostat import _client
+from xippios.eurostat import _client, params
 from xippios.eurostat._client import (
     BASE_URL,
     COMEXT_BASE_URL,
@@ -50,6 +50,7 @@ from xippios.eurostat._client import (
     RATE_LIMIT,
     SDMX_DATA_PATHS,
     classify,
+    codelist_bases,
     config,
     url_for,
 )
@@ -151,7 +152,9 @@ def assert_host_and_query_free(error: Exception) -> None:
 def test_config() -> None:
     assert config.classify is classify
     assert isinstance(config.cache, MemoryCache), "core's backend, its default lifetime"
-    assert config.cache_max_bytes == 8 * 1024 * 1024, "core's bound, sdk-core ADR-0040 decision 3"
+    assert config.cache_max_bytes == 16 * 1024 * 1024, (
+        "twice core's bound, for the largest codelist in French (sdk-core ADR-0040 decision 3)"
+    )
     assert RATE_LIMIT.per_minute == 30
     assert RATE_LIMIT.capacity == 1
 
@@ -185,6 +188,15 @@ def test_url_for_requests_a_ds_code_on_the_comext_base() -> None:
     assert url_for("ds-059358", "/statistics/1.0/data/ds-059358") == (
         "/statistics/1.0/data/ds-059358"
     ), "the prefix as upstream writes it; the code is never folded"
+
+
+@pytest.mark.parametrize("resource_id", params.CODELISTS)
+def test_codelist_bases_asks_a_packaged_codelist_on_its_own_base_first(resource_id: str) -> None:
+    """The rule agrees with the base that each packaged codelist was fetched on, and names
+    both, so a codelist that the first lacks is asked on the other."""
+    bases = codelist_bases(resource_id)
+    assert bases[0] == params.CODELISTS[resource_id].base_url
+    assert set(bases) == {BASE_URL, COMEXT_BASE_URL}
 
 
 def test_sdmx_data_paths_are_both_bases() -> None:
