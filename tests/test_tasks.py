@@ -22,7 +22,8 @@ The package serves the four tasks that the boundary of a source package leaves i
 (sdk-core ``docs/conventions.md`` §14, sentence 4; sdk-core ADR-0060, decision 8): the
 slices, the production and trade tasks and the lists cut from one codelist left in
 0.4.0, and ``get_data``, ``download_dataset`` and ``list_codes`` take the same datasets,
-codes and codelists.
+codes and codelists. ``get_dataset_structure`` and ``list_dataset_codes``, which read a
+dataset's structure, have their tests in ``tests/test_structure.py``.
 """
 
 import importlib.util
@@ -1730,15 +1731,29 @@ async def test_code_list_query_refuses_a_codelist_the_base_does_not_serve(
     assert sent_urls(route) == [recorded_codelist(case)[0]]
 
 
-TASKS = ["download_dataset", "get_data", "list_codes", "list_datasets"]
-"""The four tasks that the boundary of a source package leaves this one."""
+TASKS = [
+    "download_dataset",
+    "get_data",
+    "get_dataset_structure",
+    "list_codes",
+    "list_dataset_codes",
+    "list_datasets",
+]
+"""The four tasks that the boundary of a source package left this one, and the two of a
+dataset's structure (https://github.com/xippios/sdk-eurostat/issues/105)."""
 
-TOOLS = {"eurostat_get_data", "eurostat_list_codes", "eurostat_list_datasets"}
-"""The tools of the three tasks that are not bulk tasks."""
+TOOLS = {
+    "eurostat_get_data",
+    "eurostat_get_dataset_structure",
+    "eurostat_list_codes",
+    "eurostat_list_dataset_codes",
+    "eurostat_list_datasets",
+}
+"""The tools of the five tasks that are not bulk tasks."""
 
 
 @pytest.mark.anyio
-async def test_the_package_serves_four_tasks_and_three_tools() -> None:
+async def test_the_package_serves_six_tasks_and_five_tools() -> None:
     """The slices (``get_series``, ``get_latest_period``, ``get_cross_section``), the
     production and trade tasks (``get_sold_production``, ``get_total_production``,
     ``get_trade``, ``get_trade_hs``, ``download_trade``) and the lists cut from one codelist
@@ -1747,7 +1762,7 @@ async def test_the_package_serves_four_tasks_and_three_tools() -> None:
     8). The package re-exports exactly the tasks, and the MCP server lists their tools."""
     assert sorted(tasks.__all__) == TASKS
     assert sorted(set(xippios.eurostat.__all__) - {"__version__"}) == TASKS
-    assert set(tasks.MCP_CAPS) == {"list_codes", "list_datasets"}
+    assert set(tasks.MCP_CAPS) == {"list_codes", "list_dataset_codes", "list_datasets"}
     assert {tool.name for tool in await server.list_tools()} == TOOLS
     assert "Freq" not in models.__all__
     assert not hasattr(models, "Freq")
@@ -1771,6 +1786,8 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
     ),
     "list_codes": (["codelist"], ["search", "lang", "version"]),
     "list_datasets": ([], ["search"]),
+    "get_dataset_structure": (["dataset_code"], ["lang"]),
+    "list_dataset_codes": (["dataset_code"], ["dimension", "search", "lang"]),
 }
 """Each task's arguments by position, in the order of upstream's path, then those by name."""
 

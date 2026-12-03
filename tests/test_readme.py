@@ -31,9 +31,14 @@ SERVED = {
     ("statistics-rest.wadl", "getData"): "get_data",
     ("sdmx-rest.wadl", "dataQuery"): "download_dataset",
     ("sdmx-rest.wadl", "codeListQuery"): "list_codes",
+    ("sdmx-rest.wadl", "dataflowQuery"): "get_dataset_structure",
+    ("sdmx-rest.wadl", "contentConstraintQuery"): "list_dataset_codes",
     ("catalogue.wadl", "getTocXml"): "list_datasets",
 }
-"""Each operation the package serves, by its WADL file and id, and the task that serves it."""
+"""Each operation the package serves, by its WADL file and id, and the task that serves it:
+``get_dataset_structure`` and ``list_dataset_codes`` both send ``dataflowQuery`` and, for a
+``DS-`` dataset, ``contentConstraintQuery``, and the scope names their parameters in
+sentences that name both tasks, held here by one each."""
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-eurostat/issues/\d+")
 TAKES = re.compile(
     r"`(?P<task>\w+)` takes (?:the [^`]*?'s )?(?P<names>`\w+`(?:(?:, |,? and )`\w+`)*)"
@@ -143,6 +148,9 @@ def forms() -> dict[str, set[str]]:
         "list_codes": set(
             re.findall(r"- (\w+) for", page_row("sdmx2-1/structure-queries.md", "format"))
         ),
+        "get_dataset_structure": set(
+            re.findall(r"- (\w+) for", page_row("sdmx2-1/structure-queries.md", "format"))
+        ),
     }
 
 
@@ -203,13 +211,15 @@ def test_each_documented_form_is_placed_beside_its_task() -> None:
     """Each value of ``format`` that the user guide documents stands in the scope in one
     sentence with its task, so the scope says of each whether the package sends it, leaves it
     out or leaves it to an issue: ``JSON``, the Statistics API's one value, the data query's
-    four and the codelist query's two (``api-statistics.md:89``, ``sdmx2-1/data-query.md:23``,
+    four and the codelist query's two, which the dataflow query shares
+    (``api-statistics.md:89``, ``sdmx2-1/data-query.md:23``,
     ``sdmx2-1/structure-queries.md:38``)."""
     documented = forms()
     assert documented == {
         "get_data": {"JSON"},
         "download_dataset": {"SDMX_2.1_STRUCTURED", "SDMX-CSV", "JSON", "TSV"},
         "list_codes": {"JSON", "TSV"},
+        "get_dataset_structure": {"JSON", "TSV"},
     }
     missing = [
         task
