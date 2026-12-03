@@ -1,6 +1,6 @@
 """``scripts/refresh_reference.py``'s declaration on its samples, and the packaged files.
 
-The script declares the nineteen lists in one ``Lists`` and hands it to core's ``run``,
+The script declares the twenty lists in one ``Lists`` and hands it to core's ``run``,
 which fetches and writes the files and the provenance rows, and no ``enums.py``, since no
 list declares an enum (sdk-core ADR-0062): core tests that frame, and these tests hold
 what the script declares and what it writes beside the lists, ``lists.json`` and the
@@ -10,8 +10,9 @@ each one's release, URL, sha256 and fetch time): a folder of the table of conten
 two of its leaves, one of them a dataset with a pre-defined table under it; from a later
 download, a folder with a pre-defined table that prints no number of values; and the
 STATINFO codelist whole. The tests assert the readers' shape, never values or sizes
-(conventions §10). Nothing here sends a request: the refresh's two operations,
-``getTocXml`` and ``codeListQuery``, are served by ``respx`` with those samples, and the
+(conventions §10). Nothing here sends a request: the refresh's operations
+``getTocXml`` and ``codeListQuery`` are served by ``respx`` with those samples, its
+``dataflowQuery`` replays ``tests/fixtures/dataflow_query/comext_all.json``, and the
 live smoke tests in ``tests/test_live.py`` read upstream's current answers with the same
 fetches. The tests that run the script's ``main`` run core's frame on a copy of the
 package's ``reference/`` folder, so that the repository's files stay as committed; the
@@ -33,13 +34,26 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from xippios.core import PackagedList, XippiosError, parse, sync
-from xippios.core.testing import mcp_call, sent_urls
+from xippios.core import InvalidRequestError, PackagedList, XippiosError, parse, sync
+from xippios.core.testing import (
+    ReplayFixture,
+    assert_time_between,
+    load_fixture,
+    mcp_call,
+    sent_urls,
+)
 
 from xippios.eurostat import params
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, client
 from xippios.eurostat.mcp import server
-from xippios.eurostat.models import Code, Codelist, Dataset, LeafType
+from xippios.eurostat.models import (
+    Code,
+    Codelist,
+    Dataflow,
+    DataflowCollection,
+    Dataset,
+    LeafType,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "refresh_reference.py"
@@ -53,6 +67,15 @@ HEADER = "| File | Origin | Fetched |"
 TOC_URL = f"{BASE_URL}/catalogue/toc/xml"
 STATINFO_URL = f"{BASE_URL}/sdmx/2.1/codelist/ESTAT/STATINFO"
 FREQ_URL = f"{BASE_URL}/sdmx/2.1/codelist/ESTAT/FREQ"
+DATAFLOWS = "comext_dataflows"
+DATAFLOWS_URL = f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/all"
+COMEXT_ALL = ROOT / "tests" / "fixtures" / "dataflow_query" / "comext_all.json"
+
+
+def recorded_dataflows() -> dict[str, Any]:
+    """The body of the recorded answer of the Comext base's list of dataflows."""
+    body: dict[str, Any] = json.loads(load_fixture(COMEXT_ALL).response.body)
+    return body
 
 
 def load_script() -> ModuleType:
@@ -149,13 +172,17 @@ def files_of(reference: Path) -> dict[str, bytes]:
 
 
 def test_the_lists_are_the_packaged_lists_in_one_declaration() -> None:
-    """One ``Lists`` of nineteen ``Listed``, the TOC first and the codelists in
-    ``params.CODELISTS``' order, each a finished table of its endpoint and dimension."""
+    """One ``Lists`` of twenty ``Listed``, the TOC first, the codelists in
+    ``params.CODELISTS``' order and the Comext base's list of dataflows last, each a
+    finished table of its endpoint and the parameter it feeds."""
     lists = script.LISTS
     assert lists.package == params.PACKAGE
     assert tuple(lists.packaged) == params.PACKAGED_LISTS
     assert [listed.name for listed in lists.lists] == list(params.PACKAGED_LISTS)
-    assert len(lists.lists) == 19
+    assert len(lists.lists) == 20
+    assert params.PACKAGED_LISTS[-1] == params.COMEXT_DATAFLOWS == DATAFLOWS
+    flows = LISTED[DATAFLOWS]
+    assert (flows.endpoint, flows.param) == (DATAFLOWS_URL, "datasetCode")
     assert lists.client is client
     assert lists.quota_header is None, "Eurostat reports its quota in no header"
     toc = LISTED[params.TOC]
@@ -305,6 +332,30 @@ async def test_list_datasets_tool_serves_an_absent_number_of_values_as_null(
     assert all(set(leaf) == set(Dataset.model_fields) for leaf in served)
 
 
+def test_read_toc_reads_the_link_to_a_leaf_s_explanation() -> None:
+    """A leaf's ``metadata`` element in the ``html`` format, the page that explains the
+    dataset, as printed, and ``None`` where a leaf prints none
+    (https://github.com/xippios/sdk-eurostat/issues/40)."""
+    metadata = script._tag("metadata")
+    linked = 0
+    for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
+        elements = list(ET.parse(sample).getroot().iter(script.LEAF))
+        leaves = script.read_toc(sample).leaves
+        for element, leaf in zip(elements, leaves, strict=True):
+            html = [
+                child.text
+                for child in element.findall(metadata)
+                if child.get("format") == "html" and child.text
+            ]
+            assert leaf.metadata_html == (html[0] if html else None)
+            linked += bool(html)
+    assert linked, "the samples keep leaves with the link"
+    cola = next(leaf for leaf in script.read_toc(TOC_SAMPLE).leaves if leaf.code == "apro_mk_cola")
+    assert (
+        cola.metadata_html == "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
+    )
+
+
 def test_toc_parser_reads_a_stream_in_pieces() -> None:
     data = TOC_SAMPLE.read_bytes()
     root_tag_end = data.index(b">", data.index(b"<nt:tree")) + 1
@@ -343,6 +394,7 @@ def test_toc_list_is_a_packaged_list_of_the_leaves(tmp_path: Path) -> None:
         "dataStart",
         "dataEnd",
         "values",
+        "metadata_html",
     }
     first = written["records"][0]
     assert first["lastUpdate"] == toc.leaves[0].last_update.isoformat(), (
@@ -418,6 +470,103 @@ def test_a_codelist_is_fetched_on_its_base_with_its_dimension(
     assert sent_urls(route) == [f"{url}?format=JSON&lang=en"]
     assert written.endpoint == url
     assert written.param == "indicators"
+
+
+def test_the_dataflow_fetch_packages_the_comext_list_and_keeps_its_record(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The list of the Comext base's dataflows: one request through
+    ``api.sdmx.dataflow_query_json``, its dataflows packaged as Eurostat sent them, under
+    its names, and its record for ``lists.json``, the collection's ``updated`` as printed."""
+    route = replay_fixture("dataflow_query", "comext_all")
+    body = recorded_dataflows()
+    script.RUN.start(samples=False)
+    before = datetime.now(UTC)
+    packaged = sync(LISTED[DATAFLOWS].fetch)()
+    assert sent_urls(route) == [f"{DATAFLOWS_URL}?format=JSON"]
+    assert isinstance(packaged, PackagedList)
+    assert (packaged.endpoint, packaged.param) == (DATAFLOWS_URL, "datasetCode")
+    assert packaged.records == body["link"]["item"], "the dataflows as Eurostat sent them"
+    assert_time_between(packaged.fetched, before, datetime.now(UTC))
+    flows = packaged.parse(Dataflow, source="eurostat")
+    assert [flow.dataset().code for flow in flows][:2] == ["DS-059358", "DS-059359"]
+    info = script.RUN.infos[DATAFLOWS]
+    assert info.dump_upstream() == {
+        "name": DATAFLOWS,
+        "kind": "dataflow",
+        "id": None,
+        "label": None,
+        "version": None,
+        "LAST_UPDATED": None,
+        "creationDate": None,
+        "updated": body["updated"],
+        "count": len(body["link"]["item"]),
+    }
+    assert info.count == 11
+    script.RUN.start(samples=False)
+
+
+def test_only_the_comext_list_writes_its_file_its_record_and_its_row(
+    copied_package: Path, replay_fixture: ReplayFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--only comext_dataflows``, offline: one request, the list's file, its record in
+    ``lists.json`` and its provenance row, every other file, record and row kept."""
+    replay_fixture("dataflow_query", "comext_all")
+    before = files_of(copied_package)
+    index_before = json.loads(before["lists.json"])
+    rows_before = readme_rows(copied_package)
+    assert script.main(["--only", DATAFLOWS]) == 0
+    assert "requests sent: 1; quota left: not reported" in capsys.readouterr().out
+    after = files_of(copied_package)
+    changed = sorted(name for name in after if after[name] != before.get(name))
+    assert changed == ["README.md", f"{DATAFLOWS}.json", "lists.json"]
+    flows = PackagedList.model_validate_json(after[f"{DATAFLOWS}.json"])
+    assert flows.records == recorded_dataflows()["link"]["item"]
+    index = json.loads(after["lists.json"])
+    assert [entry["name"] for entry in index["lists"]] == list(params.PACKAGED_LISTS)
+    collection = parse(
+        DataflowCollection, recorded_dataflows(), source="eurostat", endpoint="dataflowQuery"
+    )
+    for old, new in zip(index_before["lists"], index["lists"], strict=True):
+        if old["name"] == DATAFLOWS:
+            assert new == script.dataflow_info(collection).dump_upstream()
+        else:
+            assert new == old, f"{old['name']} kept as committed"
+    rows = readme_rows(copied_package)
+    assert list(rows) == list(rows_before)
+    assert rows[f"{DATAFLOWS}.json"] == (
+        f"| `{DATAFLOWS}.json` | `{DATAFLOWS_URL}` | {flows.fetched:%Y-%m-%dT%H:%M:%SZ} |"
+    )
+
+
+def test_a_run_sends_one_request_per_list_at_most() -> None:
+    """The maintainer's consent of 2026-12-03 to the refresh: twenty requests, one per list,
+    each sent once, which the frame's single attempt and the script's cap hold."""
+    assert script.MOST_REQUESTS == len(script.LISTS.lists) == 20
+
+
+def test_a_request_past_the_run_s_most_is_refused_before_it_is_sent(
+    copied_package: Path,
+    respx_mock: respx.MockRouter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """With a cap of one request, ``--only toc statinfo`` sends the TOC's and refuses the
+    codelist's before it is sent: the run stops, writes nothing and reports one request,
+    and the client's configuration is back after it."""
+    toc_route = serve_toc(respx_mock)
+    codelist_route = serve_statinfo(respx_mock)
+    monkeypatch.setattr(script, "MOST_REQUESTS", 1)
+    before = files_of(copied_package)
+    configured = client.config
+    with pytest.raises(InvalidRequestError, match=r"A run sends at most 1 requests") as raised:
+        script.main(["--only", "toc", "statinfo"])
+    assert "Nothing was written." in str(raised.value)
+    assert toc_route.call_count == 1
+    assert codelist_route.call_count == 0, "refused before it was sent"
+    assert files_of(copied_package) == before
+    assert "requests sent: 1; quota left: not reported" in capsys.readouterr().out
+    assert client.config is configured
 
 
 def test_samples_are_listed_with_their_provenance() -> None:
@@ -504,6 +653,10 @@ def test_every_packaged_list_is_indexed() -> None:
         assert len(packaged.records) == info.count
         assert packaged.fetched <= index.fetched + timedelta(seconds=5)
     assert {info.id for info in infos.values() if info.kind == "codelist"} == set(params.CODELISTS)
+    flows = infos[params.COMEXT_DATAFLOWS]
+    assert flows.kind == "dataflow"
+    assert flows.updated is not None
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}", flows.updated)
     stems = sorted(path.stem for path in REFERENCE.glob("*.json"))
     assert stems == sorted([params.INDEX, *params.PACKAGED_LISTS])
     readme = (REFERENCE / "README.md").read_text(encoding="utf-8")
@@ -640,8 +793,12 @@ def test_only_refuses_an_unknown_name_before_any_request(
 
 def test_the_trade_codelists_follow_the_prodcom_lists_in_the_index() -> None:
     """The three lists of the trade datasets were added with ``--only``: the index and the
-    README list them after the Prodcom lists, in ``params.CODELISTS``' order."""
+    README list them after the Prodcom lists, in ``params.CODELISTS``' order, and the
+    Comext base's list of dataflows after them, the last added."""
     names = [info.name for info in params.index().lists]
+    assert names[-1] == DATAFLOWS
+    assert list(readme_rows(REFERENCE))[-1] == f"{DATAFLOWS}.json"
+    names, rows = names[:-1], list(readme_rows(REFERENCE))[:-1]
     assert names[-6:] == [
         "cxt_prodcom2_sold",
         "cxt_prodcom2_total",
@@ -650,7 +807,7 @@ def test_the_trade_codelists_follow_the_prodcom_lists_in_the_index() -> None:
         "cxt_free_iso",
         "cxt_eu_flux",
     ]
-    assert list(readme_rows(REFERENCE))[-3:] == [
+    assert rows[-3:] == [
         "cxt_nc.json",
         "cxt_free_iso.json",
         "cxt_eu_flux.json",

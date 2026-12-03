@@ -764,22 +764,163 @@ def toc_date(text: str) -> date:
 
 
 def toc_record(record: dict[str, Any]) -> dict[str, Any]:
-    """A packaged leaf as ``Dataset.dump_upstream`` gives it back: its dates in ISO."""
-    return record | {
-        name: toc_date(record[name]).isoformat() for name in ("lastUpdate", "lastModified")
-    }
+    """A packaged leaf as ``Dataset.dump_upstream`` gives it back: its dates in ISO, and
+    ``metadata_html`` ``None`` where a table of contents packaged before the field holds
+    no such key."""
+    return (
+        {"metadata_html": None}
+        | record
+        | {name: toc_date(record[name]).isoformat() for name in ("lastUpdate", "lastModified")}
+    )
+
+
+DATAFLOWS = "comext_dataflows"
+"""The packaged list of the Comext base's dataflows, ``reference/comext_dataflows.json``."""
+
+MILK = "Milk and milk products"
+"""A folder of the table of contents, the one the samples of ``tests/fixtures/files/toc/``
+keep."""
+
+
+def flow_records() -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = packaged_file(DATAFLOWS)["records"]
+    return records
+
+
+def flow_annotation(record: dict[str, Any], kind: str, member: str) -> str:
+    """The ``member`` of the annotation ``kind`` of a packaged dataflow, as upstream sent it."""
+    annotations = record["extension"]["annotation"]
+    value: str = next(item[member] for item in annotations if item["type"] == kind)
+    return value
+
+
+def list_total() -> int:
+    """The rows of ``list_datasets()``: the table of contents' leaves and the DS- datasets."""
+    return int(index_record("toc")["count"]) + int(index_record(DATAFLOWS)["count"])
+
+
+def folders_of(path: str) -> list[str]:
+    return [part.strip().casefold() for part in path.split(" > ")] if path else []
+
+
+def holds_folders(path: str, wanted: str) -> bool:
+    """Whether the folders of ``path`` hold those of ``wanted`` in a row, each whole."""
+    above, run = folders_of(path), folders_of(wanted)
+    return any(above[i : i + len(run)] == run for i in range(len(above) - len(run) + 1))
 
 
 def test_list_datasets_answers_the_whole_table_of_contents() -> None:
     result = list_datasets()
     raw = packaged_file("toc")
-    assert len(result.data) == len(raw["records"]) == index_record("toc")["count"]
+    leaves = result.data[: len(raw["records"])]
+    assert len(result.data) == list_total()
+    assert len(raw["records"]) == index_record("toc")["count"]
     assert all(isinstance(leaf, Dataset) for leaf in result.data)
-    assert [leaf.dump_upstream() for leaf in result.data[:50]] == [
+    assert [leaf.dump_upstream() for leaf in leaves[:50]] == [
         toc_record(record) for record in raw["records"][:50]
     ]
-    assert {leaf.type for leaf in result.data} == {LeafType.DATASET, LeafType.TABLE}
-    assert all(leaf.path for leaf in result.data), "every leaf sits in a folder"
+    assert {leaf.type for leaf in leaves} == {LeafType.DATASET, LeafType.TABLE}
+    assert all(leaf.path for leaf in leaves), "every leaf sits in a folder"
+
+
+def test_list_datasets_answers_the_comext_datasets_after_the_table_of_contents() -> None:
+    """The DS- datasets of the Comext base, which its table of contents does not hold, come
+    after the leaves, one per dataflow of the packaged list of its dataflows, in its order:
+    each with the title Eurostat gives it, no folder, the times of its last data update and
+    structure change with the zone that Eurostat prints, and the link to its explanation."""
+    result = list_datasets()
+    records = flow_records()
+    ds = result.data[-len(records) :]
+    assert [leaf.code for leaf in ds] == [record["extension"]["id"] for record in records]
+    assert len(records) == index_record(DATAFLOWS)["count"]
+    for leaf, record in zip(ds, records, strict=True):
+        assert leaf.code.startswith("DS-")
+        assert leaf.type == LeafType.DATASET
+        assert leaf.title == record["label"]
+        assert leaf.path == "", "no folder: the table of contents does not hold it"
+        printed = flow_annotation(record, "UPDATE_DATA", "date")
+        assert leaf.last_update == datetime.fromisoformat(printed)
+        assert isinstance(leaf.last_update, datetime)
+        assert leaf.last_update.tzinfo is not None, "the zone Eurostat prints"
+        assert leaf.last_modified == datetime.fromisoformat(
+            flow_annotation(record, "UPDATE_STRUCTURE", "date")
+        )
+        assert leaf.metadata_html == flow_annotation(record, "ESMS_HTML", "href")
+        assert (leaf.data_start, leaf.data_end, leaf.values) == (None, None, None)
+
+
+def test_list_datasets_search_finds_the_comext_trade_dataset() -> None:
+    """``search="DS-"`` finds the Comext and Prodcom datasets, DS-045409 among them."""
+    result = list_datasets(search="DS-")
+    codes = [leaf.code for leaf in result.data]
+    assert "DS-045409" in codes
+    assert {record["extension"]["id"] for record in flow_records()} <= set(codes)
+    trade = next(leaf for leaf in result.data if leaf.code == "DS-045409")
+    assert trade.title == "EU trade since 1988 by HS2-4-6 and CN8"
+    assert trade.metadata_html is not None
+    assert trade.metadata_html.startswith("https://ec.europa.eu/eurostat/cache/metadata/")
+    assert result.meta.request == {"search": "DS-"}
+
+
+def test_list_datasets_carries_the_link_to_a_leaf_s_explanation() -> None:
+    """A leaf keeps the table of contents' ``metadata`` in the ``html`` format, the page that
+    explains the dataset (https://github.com/xippios/sdk-eurostat/issues/40)."""
+    cola = list_datasets(search="apro_mk_cola").data[0]
+    assert (
+        cola.metadata_html == "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
+    )
+
+
+def test_list_datasets_path_answers_the_leaves_below_a_folder() -> None:
+    """``path`` names a folder by its title: the 20 leaves below "Milk and milk products",
+    those in the folders under it too, in the tree's order."""
+    result = list_datasets(path=MILK)
+    expected = [
+        record["code"]
+        for record in packaged_file("toc")["records"]
+        if MILK.casefold() in folders_of(record["path"])
+    ]
+    assert [leaf.code for leaf in result.data] == expected
+    assert len(result.data) == 20
+    assert "apro_mk_cola" in expected
+    assert all(leaf.path for leaf in result.data), "no DS- dataset sits in a folder"
+    assert result.meta.request == {"path": MILK}
+
+
+def test_list_datasets_path_compares_whole_folders_without_case() -> None:
+    """A folder's title matches without case and as a whole: a part of a title matches no
+    folder. Several folders joined with ``" > "`` match where they stand in a row, and a
+    title's surrounding blanks, a no-break space among them, are not compared."""
+    milk = [leaf.code for leaf in list_datasets(path=MILK).data]
+    assert [leaf.code for leaf in list_datasets(path=MILK.upper()).data] == milk
+    assert list_datasets(path="Milk and milk").data == []
+    joined = "Animal production > milk and milk products"
+    expected = [
+        record["code"]
+        for record in packaged_file("toc")["records"]
+        if holds_folders(record["path"], joined)
+    ]
+    assert expected
+    assert [leaf.code for leaf in list_datasets(path=joined).data] == expected
+    assert list_datasets(path="Milk and milk products > Animal production").data == []
+    nuts3 = "Population change - Demographic balance and crude rates at regional level (NUTS 3)"
+    trailing = list_datasets(path=nuts3).data
+    assert trailing
+    assert all(f"{nuts3}\xa0" in leaf.path for leaf in trailing), "Eurostat's no-break space"
+
+
+def test_list_datasets_path_and_search_keep_the_leaves_both_match() -> None:
+    result = list_datasets(search="apro_mk_col", path=MILK)
+    assert [leaf.code for leaf in result.data] == ["apro_mk_cola", "apro_mk_colm"]
+    assert result.meta.request == {"search": "apro_mk_col", "path": MILK}
+
+
+@pytest.mark.parametrize("path", ["", " ", " > ", "Agriculture >  > Milk and milk products"])
+def test_list_datasets_refuses_a_path_without_a_folder(path: str) -> None:
+    """An empty folder in ``path`` names none, and would hold every DS- dataset."""
+    with pytest.raises(InvalidRequestError, match=r"path names an empty folder") as raised:
+        list_datasets(path=path)
+    assert UNSENT in str(raised.value)
 
 
 def test_list_datasets_meta_is_the_packaged_answer() -> None:
@@ -790,7 +931,7 @@ def test_list_datasets_meta_is_the_packaged_answer() -> None:
     created = index_record("toc")["creationDate"]
     assert result.meta.source == "eurostat"
     assert result.meta.endpoint == "catalogue/toc/xml" == packaged_file("toc")["endpoint"]
-    assert result.meta.retrieved_at == fetched("toc")
+    assert result.meta.retrieved_at == min(fetched("toc"), fetched(DATAFLOWS))
     assert result.meta.vintage == created
     assert re.fullmatch(r"\d{8}T\d{4}", created)
     assert result.meta.published_at == datetime.strptime(created, "%Y%m%dT%H%M")
@@ -798,6 +939,26 @@ def test_list_datasets_meta_is_the_packaged_answer() -> None:
     assert result.meta.published_at_naive is True
     assert result.meta.request == {}
     assert result.meta.total is None
+
+
+def test_list_datasets_meta_names_the_second_list_in_a_note() -> None:
+    """The DS- datasets come from a second packaged list: ``meta.retrieved_at`` is the older
+    of the two lists' ``fetched`` (conventions §4), and one note names the second list, its
+    operation, its ``updated`` as printed and its fetch, whatever the answer holds."""
+    flows = packaged_file(DATAFLOWS)
+    updated = index_record(DATAFLOWS)["updated"]
+    note = (
+        "The DS- datasets of the Comext base come from the package's copy of its list of "
+        f"dataflows ({flows['endpoint']}), updated {updated} and fetched "
+        f"{fetched(DATAFLOWS):%Y-%m-%dT%H:%M:%SZ}; the table of contents does not hold them, "
+        "so their path is empty."
+    )
+    assert flows["endpoint"] == (
+        "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all"
+    )
+    for result in (list_datasets(), list_datasets(search="apro_mk_cola"), list_datasets(path=MILK)):
+        assert result.meta.notes == [note]
+        assert result.meta.retrieved_at == min(fetched("toc"), fetched(DATAFLOWS))
 
 
 def test_list_datasets_search_keeps_code_or_title_ignoring_case() -> None:
@@ -834,8 +995,8 @@ def test_list_datasets_reads_the_dates_day_first() -> None:
     samples of the table of contents fix the order (``tests/test_refresh_reference.py``),
     and the packaged table is read in it, or in the ISO form a refresh on this model
     packages."""
-    leaves = list_datasets().data
     records = packaged_file("toc")["records"]
+    leaves = list_datasets().data[: len(records)]
     assert all(isinstance(leaf.last_update, date) for leaf in leaves)
     assert all(isinstance(leaf.last_modified, date) for leaf in leaves)
     assert [leaf.last_update for leaf in leaves] == [toc_date(r["lastUpdate"]) for r in records]
@@ -1257,13 +1418,13 @@ async def test_list_datasets_tool_cuts_the_whole_list_with_its_note() -> None:
     payload = await mcp_call(server, "eurostat_list_datasets", {})
     cap = tasks.MCP_CAPS["list_datasets"]
     shown = len(payload["data"])
-    total = index_record("toc")["count"]
+    total = list_total()
     assert 0 < shown <= cap.max_rows
     assert cap.paged, "a packaged table: a continuation sends upstream no request"
     assert payload["note"] == (
         f"showing {shown} of {total} rows (cap: {cap.max_rows} rows or {cap.max_bytes} bytes); "
-        "pass search, a word of the title or a part of the code (milk, apro_mk), to see the "
-        f"rest; continue with offset={shown}"
+        "pass search, a word of the title or a part of the code (milk, apro_mk, DS-), or path, "
+        f"a folder's title (Milk and milk products), to see the rest; continue with offset={shown}"
     )
     assert payload["meta"]["vintage"] == index_record("toc")["creationDate"]
     assert payload["meta"]["published_at_naive"] is True
@@ -1286,7 +1447,7 @@ async def test_a_list_tool_continues_at_its_offset_without_a_request(
     first = await mcp_call(server, tool, arguments)
     shown = len(first["data"])
     second = await mcp_call(server, tool, {**arguments, "offset": shown})
-    total = index_record(record)["count"]
+    total = list_total() if record == "toc" else index_record(record)["count"]
     assert second["note"].startswith(f"showing rows {shown + 1} to ")
     assert f" of {total}" in second["note"]
     assert second["data"][0] != first["data"][0]
@@ -1328,11 +1489,36 @@ async def test_list_datasets_tool_end_to_end() -> None:
         "data_start",
         "data_end",
         "values",
+        "metadata_html",
     }
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_update"]), "an ISO date"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_modified"])
     assert payload["meta"]["endpoint"] == "catalogue/toc/xml"
     assert payload["meta"]["request"] == {"search": "apro_mk_cola"}
+
+
+@pytest.mark.anyio
+async def test_list_datasets_tool_serves_a_comext_dataset_with_its_times() -> None:
+    """A DS- dataset over MCP: its times as ISO 8601 with the zone Eurostat prints, no folder,
+    and the meta's note on the second list."""
+    payload = await mcp_call(server, "eurostat_list_datasets", {"search": "DS-045409"})
+    (trade,) = payload["data"]
+    record = next(r for r in flow_records() if r["extension"]["id"] == "DS-045409")
+    assert trade["code"] == "DS-045409"
+    assert trade["path"] == ""
+    assert datetime.fromisoformat(trade["last_update"]) == datetime.fromisoformat(
+        flow_annotation(record, "UPDATE_DATA", "date")
+    )
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", trade["last_update"])
+    assert trade["metadata_html"] == flow_annotation(record, "ESMS_HTML", "href")
+    assert len(payload["meta"]["notes"]) == 1
+
+
+@pytest.mark.anyio
+async def test_list_datasets_tool_answers_an_empty_folder_as_text() -> None:
+    text = await mcp_call_text(server, "eurostat_list_datasets", {"path": " > "})
+    assert "path names an empty folder" in text
+    assert UNSENT in text
 
 
 @pytest.mark.anyio
@@ -1733,6 +1919,59 @@ async def test_code_list_query_refuses_a_codelist_the_base_does_not_serve(
     assert sent_urls(route) == [recorded_codelist(case)[0]]
 
 
+DATAFLOW_QUERY = "dataflow_query"
+
+
+@pytest.mark.anyio
+async def test_dataflow_query_json_answers_the_comext_base_s_list_of_dataflows(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``api.sdmx.dataflow_query_json`` sends ``dataflowQuery`` with ``format=JSON``: on the
+    Comext base for ``resourceID`` ``all``, the list of its eleven datasets, each a dataflow
+    with its id, label and annotations as Eurostat sends them."""
+    case = "comext_all"
+    route = replay_fixture(DATAFLOW_QUERY, case)
+    recorded = load_fixture(FIXTURES / DATAFLOW_QUERY / f"{case}.json")
+    answer = await api.sdmx.dataflow_query_json("ESTAT", "all", base_url=COMEXT_BASE_URL)
+    assert sent_urls(route) == [recorded.request.url]
+    assert recorded.request.url == f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/all?format=JSON"
+    assert isinstance(answer, Answer)
+    collection = answer.payload
+    assert isinstance(collection, models.DataflowCollection)
+    body = json.loads(recorded.response.body)
+    assert collection.updated == body["updated"]
+    assert [flow.extension.id for flow in collection.link.item] == [
+        item["extension"]["id"] for item in body["link"]["item"]
+    ]
+    assert "DS-045409" in {flow.extension.id for flow in collection.link.item}
+    assert collection.link.item[0].dump_upstream()["label"] == body["link"]["item"][0]["label"]
+
+
+@pytest.mark.anyio
+async def test_dataflow_query_json_sends_a_ds_code_to_the_comext_base(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """Without ``base_url`` a DS- code goes to the Comext base, every other to the main one,
+    by ``_client.url_for``; ``version`` and ``lang`` are sent as given. NOT RECORDED: the
+    recorded collection served at other paths, where the test asserts only what was sent
+    (conventions §10, kind 3)."""
+    body = load_fixture(FIXTURES / DATAFLOW_QUERY / "comext_all.json").response.body
+    comext = respx_mock.get(f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/DS-045409/1.0").mock(
+        return_value=httpx.Response(200, content=body.encode())
+    )
+    main = respx_mock.get(f"{BASE_URL}/sdmx/2.1/dataflow/ESTAT/APRO_MK_COLA").mock(
+        return_value=httpx.Response(200, content=body.encode())
+    )
+    await api.sdmx.dataflow_query_json("ESTAT", "DS-045409", version="1.0")
+    await api.sdmx.dataflow_query_json("ESTAT", "APRO_MK_COLA", lang="de")
+    assert sent_urls(comext) == [
+        f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/DS-045409/1.0?format=JSON"
+    ]
+    assert sent_urls(main) == [
+        f"{BASE_URL}/sdmx/2.1/dataflow/ESTAT/APRO_MK_COLA?format=JSON&lang=de"
+    ]
+
+
 TASKS = [
     "download_dataset",
     "get_data",
@@ -1787,7 +2026,7 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
         ["start_period", "end_period", "last_n_observations", "dest"],
     ),
     "list_codes": (["codelist"], ["search", "lang", "version"]),
-    "list_datasets": ([], ["search"]),
+    "list_datasets": ([], ["search", "path"]),
     "get_dataset_structure": (["dataset_code"], ["lang"]),
     "list_dataset_codes": (["dataset_code"], ["dimension", "search", "lang"]),
 }

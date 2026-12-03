@@ -37,8 +37,9 @@ SERVED = {
 }
 """Each operation the package serves, by its WADL file and id, and the task that serves it:
 ``get_dataset_structure`` and ``list_dataset_codes`` both send ``dataflowQuery`` and, for a
-``DS-`` dataset, ``contentConstraintQuery``, and the scope names their parameters in
-sentences that name both tasks, held here by one each."""
+``DS-`` dataset, ``contentConstraintQuery``, and ``list_datasets`` serves the Comext base's
+list of its dataflows, a packaged answer of ``dataflowQuery``, beside the table of contents;
+the scope names their parameters in sentences that name each task, held here by one each."""
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-eurostat/issues/\d+")
 TAKES = re.compile(
     r"`(?P<task>\w+)` takes (?:the [^`]*?'s )?(?P<names>`\w+`(?:(?:, |,? and )`\w+`)*)"

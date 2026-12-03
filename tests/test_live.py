@@ -25,9 +25,12 @@ the live parser tests of SDMX-ML on both bases.
 Core's nightly comparison, collected by the star import below, compares each of the
 eighteen packaged codelists, declared in ``LIVE_LISTS``, with the codelist that
 ``codeListQuery`` serves now, through the script's declared fetch (sdk-core ADR-0055); the
-table of contents stands in ``NO_LIVE_LIST`` with its reason.
-The suite asks for 29 answers, eighteen by the comparison, which runs first, and eleven by the
-tests of this module, and sends 28 requests where the client's cache, which keeps an answer
+table of contents stands in ``NO_LIVE_LIST`` with its reason, and so does the Comext base's
+list of its dataflows, which ``test_list_datasets_upstream_comext_list_is_current`` compares
+by the datasets' ids and titles through core's ``assert_list_current``, the comparison's
+assertion.
+The suite asks for 30 answers, eighteen by the comparison, which runs first, and twelve by the
+tests of this module, and sends 29 requests where the client's cache, which keeps an answer
 for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
 requests as ``requests sent by the live run: <n>``, the count that ``live.yml``'s log holds.
 The tests send no key. They assert shape and release metadata, never values, which Eurostat
@@ -44,8 +47,9 @@ from typing import Any
 
 import httpx
 import pytest
-from xippios.core import PackagedCodes, Result
+from xippios.core import PackagedCodes, PackagedList, Result
 from xippios.core.testing.live import *  # noqa: F403
+from xippios.core.testing.live import assert_list_current
 
 from xippios.eurostat import params, tasks
 from xippios.eurostat._client import BASE_URL, config
@@ -105,8 +109,22 @@ NO_LIVE_LIST: dict[str, str] = {
         "comparison of it would fail every night."
     ),
 }
-"""The table of contents, not compared: its start is read by
-``test_list_datasets_upstream_toc_still_reads``."""
+NO_LIVE_LIST[params.COMEXT_DATAFLOWS] = (
+    "Each dataflow nests its dataset's id under extension, which no declared code reaches, "
+    "and carries the times of the dataset's last updates, which change at each update: "
+    "test_list_datasets_upstream_comext_list_is_current compares the ids and titles each "
+    "night."
+)
+"""The table of contents and the Comext base's list of its dataflows, not compared whole:
+the start of the first is read by ``test_list_datasets_upstream_toc_still_reads``, and the
+second compared by its ids and titles in
+``test_list_datasets_upstream_comext_list_is_current``."""
+
+
+def flow_codes(records: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Each packaged dataflow as the comparison reads it: its dataset's id and title."""
+    return [{"id": record["extension"]["id"], "label": record["label"]} for record in records]
+
 
 UPDATED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$")
 """``updated`` as Eurostat prints it, e.g. ``2026-10-05T23:00:00+0200``."""
@@ -238,6 +256,32 @@ async def test_list_datasets_upstream_toc_still_reads() -> None:
     result = await tasks.list_datasets_async(search="apro_mk_cola")
     assert result.data
     assert result.meta.published_at_naive is True
+
+
+async def test_list_datasets_upstream_comext_list_is_current() -> None:
+    """The Comext base's list of its dataflows is the list the package carries, by id and
+    title: a dataset gone, new or renamed fails the test, which names the ids alone.
+
+    One request through the script's ``fetch_dataflows``, the fetch its declaration hands
+    core's frame, compared through core's ``assert_list_current`` on the ids and titles of
+    both sides: the times of the last updates that each dataflow carries change at each
+    update and are not compared.
+    """
+    packaged = params.packaged(params.COMEXT_DATAFLOWS)
+    declared = PackagedList(
+        param=packaged.param,
+        endpoint=packaged.endpoint,
+        fetched=packaged.fetched,
+        records=flow_codes(packaged.records),
+    ).codes("id", "label", list_name=params.COMEXT_DATAFLOWS)
+    script.RUN.start(samples=False)
+    current = await script.fetch_dataflows()
+    info = script.RUN.infos[params.COMEXT_DATAFLOWS]
+    script.RUN.start(samples=False)
+    assert current.endpoint == packaged.endpoint
+    assert info.updated is not None
+    assert UPDATED.fullmatch(info.updated)
+    assert_list_current(declared, flow_codes(current.records))
 
 
 async def test_list_codes_upstream_statinfo_still_reads() -> None:
