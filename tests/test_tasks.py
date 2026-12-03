@@ -2362,6 +2362,29 @@ def test_download_dataset_in_json_stat_refuses_an_updated_it_cannot_read(
     assert (tmp_path / "slice").read_bytes() == body, "the file stays at dest"
 
 
+def test_download_dataset_in_json_stat_asks_for_gzip_by_default(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """``compressed`` defaults to ``True`` in either form: a JSON-stat download that leaves
+    it out sends ``compressed=true``, as the user guide documents the parameter for the data
+    query without naming a form (``data-query.md``). NOT RECORDED: the recorded plain
+    JSON-stat answer served at the URL with ``compressed=true`` added; the test asserts only
+    what was sent (conventions §10, kind 3)."""
+    case = f"{MILK_SLICE}_json"
+    url = f"{recorded_data(case).request.url}&compressed=true"
+    route = replay_fixture(DATA_QUERY, case, url=url)
+    download_dataset(
+        "apro_mk_cola",
+        MILK_KEY,
+        start_period="2022",
+        end_period="2023",
+        format=DataFormat.JSON,
+        dest=tmp_path / "slice",
+    )
+    assert sent_urls(route) == [url]
+    assert url.endswith("?format=JSON&startPeriod=2022&endPeriod=2023&compressed=true")
+
+
 ASYNCHRONOUS_SDMX = "DS-045409_asynchronous"
 TOO_BIG = "DS-045409_too_big_413"
 
