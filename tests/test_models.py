@@ -288,10 +288,14 @@ def test_a_dataflow_reads_as_a_dataset_without_a_folder() -> None:
     assert dataset.type == LeafType.DATASET
     assert dataset.title == trade.label == "EU trade since 1988 by HS2-4-6 and CN8"
     assert dataset.path == ""
-    assert dataset.last_update == datetime.fromisoformat(printed("UPDATE_DATA", "date"))
-    assert isinstance(dataset.last_update, datetime)
-    assert dataset.last_update.utcoffset() is not None
-    assert dataset.last_modified == datetime.fromisoformat(printed("UPDATE_STRUCTURE", "date"))
+    updated = datetime.fromisoformat(printed("UPDATE_DATA", "date"))
+    modified = datetime.fromisoformat(printed("UPDATE_STRUCTURE", "date"))
+    assert dataset.update_data == updated
+    assert dataset.update_data is not None
+    assert dataset.update_data.utcoffset() == updated.utcoffset() is not None
+    assert dataset.update_structure == modified
+    assert (dataset.last_update, dataset.last_modified) == (updated.date(), modified.date())
+    assert type(dataset.last_update) is date
     assert dataset.metadata_html == printed("ESMS_HTML", "href")
     assert trade.annotation("NO_SUCH_ANNOTATION") is None
 
@@ -314,13 +318,13 @@ def test_a_dataflow_dumps_as_eurostat_sent_it() -> None:
     [
         ("02.10.2026", date(2026, 10, 2)),
         ("2026-10-02", date(2026, 10, 2)),
-        ("2026-11-13T11:00:00+0100", datetime.fromisoformat("2026-11-13T11:00:00+01:00")),
-        ("2026-11-13T00:00:00+01:00", datetime.fromisoformat("2026-11-13T00:00:00+01:00")),
+        ("2026-11-13T11:00:00+0100", date(2026, 11, 13)),
+        ("2026-11-13T00:30:00+01:00", date(2026, 11, 13)),
     ],
 )
-def test_a_dataset_keeps_a_date_as_a_date_and_a_time_as_a_time(printed: str, read: date) -> None:
-    """A leaf's day, printed day first or in ISO, stays a ``date``, and a DS- dataset's time
-    a ``datetime`` with its zone, midnight included; each reads back from its dump. The
+def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) -> None:
+    """A leaf's day, printed day first or in ISO, is a ``date``, and so is a DS- dataset's
+    time, the day it prints in its zone, not converted; each reads back from its dump. The
     record in memory is an input of the test, not an answer from Eurostat."""
     dataset = Dataset.model_validate(
         {
@@ -333,7 +337,32 @@ def test_a_dataset_keeps_a_date_as_a_date_and_a_time_as_a_time(printed: str, rea
         }
     )
     assert dataset.last_update == read
-    assert type(dataset.last_update) is type(read)
+    assert type(dataset.last_update) is date
+    assert (dataset.update_data, dataset.update_structure) == (None, None)
     again = Dataset.model_validate(dataset.dump_upstream())
     assert again == dataset
-    assert type(again.last_modified) is type(read)
+    assert type(again.last_modified) is date
+
+
+def test_a_dataset_keeps_a_dataflow_s_times_with_their_zone() -> None:
+    """``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, printed with a zone without a colon, are
+    times with that zone, midnight included, and read back from the dump. The record in
+    memory is an input of the test, not an answer from Eurostat."""
+    dataset = Dataset.model_validate(
+        {
+            "code": "DS-x",
+            "type": "dataset",
+            "title": "x",
+            "path": "",
+            "lastUpdate": "2026-11-13",
+            "lastModified": "2026-11-13",
+            "UPDATE_DATA": "2026-11-13T11:00:00+0100",
+            "UPDATE_STRUCTURE": "2026-11-13T00:00:00+0100",
+        }
+    )
+    assert dataset.update_data == datetime.fromisoformat("2026-11-13T11:00:00+01:00")
+    assert dataset.update_structure == datetime.fromisoformat("2026-11-13T00:00:00+01:00")
+    assert dataset.update_data is not None
+    assert dataset.update_data.utcoffset() is not None
+    again = Dataset.model_validate(dataset.dump_upstream())
+    assert again == dataset

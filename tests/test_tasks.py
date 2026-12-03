@@ -764,11 +764,11 @@ def toc_date(text: str) -> date:
 
 
 def toc_record(record: dict[str, Any]) -> dict[str, Any]:
-    """A packaged leaf as ``Dataset.dump_upstream`` gives it back: its dates in ISO, and
+    """A packaged leaf as ``Dataset.dump_upstream`` gives it back: its dates in ISO,
     ``metadata_html`` ``None`` where a table of contents packaged before the field holds
-    no such key."""
+    no such key, and no time of a dataflow, which a leaf does not print."""
     return (
-        {"metadata_html": None}
+        {"metadata_html": None, "UPDATE_DATA": None, "UPDATE_STRUCTURE": None}
         | record
         | {name: toc_date(record[name]).isoformat() for name in ("lastUpdate", "lastModified")}
     )
@@ -826,8 +826,9 @@ def test_list_datasets_answers_the_whole_table_of_contents() -> None:
 def test_list_datasets_answers_the_comext_datasets_after_the_table_of_contents() -> None:
     """The DS- datasets of the Comext base, which its table of contents does not hold, come
     after the leaves, one per dataflow of the packaged list of its dataflows, in its order:
-    each with the title Eurostat gives it, no folder, the times of its last data update and
-    structure change with the zone that Eurostat prints, and the link to its explanation."""
+    each with the title Eurostat gives it, no folder, the dates of its last data update and
+    structure change as Eurostat prints them, their times with that zone in ``update_data``
+    and ``update_structure``, and the link to its explanation."""
     result = list_datasets()
     records = flow_records()
     ds = result.data[-len(records) :]
@@ -838,13 +839,14 @@ def test_list_datasets_answers_the_comext_datasets_after_the_table_of_contents()
         assert leaf.type == LeafType.DATASET
         assert leaf.title == record["label"]
         assert leaf.path == "", "no folder: the table of contents does not hold it"
-        printed = flow_annotation(record, "UPDATE_DATA", "date")
-        assert leaf.last_update == datetime.fromisoformat(printed)
-        assert isinstance(leaf.last_update, datetime)
-        assert leaf.last_update.tzinfo is not None, "the zone Eurostat prints"
-        assert leaf.last_modified == datetime.fromisoformat(
-            flow_annotation(record, "UPDATE_STRUCTURE", "date")
-        )
+        updated = datetime.fromisoformat(flow_annotation(record, "UPDATE_DATA", "date"))
+        modified = datetime.fromisoformat(flow_annotation(record, "UPDATE_STRUCTURE", "date"))
+        assert updated.tzinfo is not None, "the zone Eurostat prints"
+        assert (leaf.update_data, leaf.update_structure) == (updated, modified)
+        assert leaf.update_data is not None
+        assert leaf.update_data.utcoffset() == updated.utcoffset(), "the zone kept"
+        assert (leaf.last_update, leaf.last_modified) == (updated.date(), modified.date())
+        assert not isinstance(leaf.last_update, datetime), "a date, as every row's"
         assert leaf.metadata_html == flow_annotation(record, "ESMS_HTML", "href")
         assert (leaf.data_start, leaf.data_end, leaf.values) == (None, None, None)
 
@@ -986,6 +988,20 @@ def test_list_datasets_search_by_code() -> None:
     )
     assert cola.last_update == toc_date(record["lastUpdate"])
     assert cola.last_modified == toc_date(record["lastModified"])
+
+
+def test_list_datasets_sorts_its_rows_by_their_last_update() -> None:
+    """Every row's ``last_update`` and ``last_modified`` is a ``date``, a DS- dataset's too,
+    so the rows of both lists sort by it, as the leaves alone did before the DS- rows came;
+    a leaf of the table of contents, which prints a day alone, has no time."""
+    rows = list_datasets().data
+    assert all(type(row.last_update) is date for row in rows)
+    assert all(type(row.last_modified) is date for row in rows)
+    newest = sorted(rows, key=lambda row: row.last_update)[-1]
+    assert newest.last_update == max(row.last_update for row in rows)
+    records = packaged_file("toc")["records"]
+    leaves = rows[: len(records)]
+    assert all(leaf.update_data is None and leaf.update_structure is None for leaf in leaves)
 
 
 def test_list_datasets_reads_the_dates_day_first() -> None:
@@ -1490,7 +1506,10 @@ async def test_list_datasets_tool_end_to_end() -> None:
         "data_end",
         "values",
         "metadata_html",
+        "update_data",
+        "update_structure",
     }
+    assert payload["data"][0]["update_data"] is None, "a leaf prints a day alone"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_update"]), "an ISO date"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_modified"])
     assert payload["meta"]["endpoint"] == "catalogue/toc/xml"
@@ -1499,17 +1518,17 @@ async def test_list_datasets_tool_end_to_end() -> None:
 
 @pytest.mark.anyio
 async def test_list_datasets_tool_serves_a_comext_dataset_with_its_times() -> None:
-    """A DS- dataset over MCP: its times as ISO 8601 with the zone Eurostat prints, no folder,
-    and the meta's note on the second list."""
+    """A DS- dataset over MCP: its dates as ISO dates, as a leaf's, its times as ISO 8601 with
+    the zone Eurostat prints, no folder, and the meta's note on the second list."""
     payload = await mcp_call(server, "eurostat_list_datasets", {"search": "DS-045409"})
     (trade,) = payload["data"]
     record = next(r for r in flow_records() if r["extension"]["id"] == "DS-045409")
     assert trade["code"] == "DS-045409"
     assert trade["path"] == ""
-    assert datetime.fromisoformat(trade["last_update"]) == datetime.fromisoformat(
-        flow_annotation(record, "UPDATE_DATA", "date")
-    )
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", trade["last_update"])
+    updated = datetime.fromisoformat(flow_annotation(record, "UPDATE_DATA", "date"))
+    assert datetime.fromisoformat(trade["update_data"]) == updated
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", trade["update_data"])
+    assert trade["last_update"] == updated.date().isoformat()
     assert trade["metadata_html"] == flow_annotation(record, "ESMS_HTML", "href")
     assert len(payload["meta"]["notes"]) == 1
 
