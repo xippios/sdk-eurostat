@@ -1,0 +1,41 @@
+{
+  "recorded_at": "2026-12-03T13:28:11.248330Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT?format=SDMX-CSV&startPeriod=2022&endPeriod=2023&detail=serieskeysonly"
+  },
+  "response": {
+    "body": "DATAFLOW,LAST UPDATE,freq,milkitem,dairyprod,unit,geo\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D1110D,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D1200DME,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D2100,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D2200V,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D3100_X_3113,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D3113,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D3200,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D4100,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D6000,THS_T,AT\r\nESTAT:APRO_MK_COLA(1.0),05/11/26 11:00:00,A,PRD,D7121,THS_T,AT\r\n",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 13:28:10 GMT"
+      ],
+      [
+        "content-type",
+        "application/vnd.sdmx.data+csv;version=1.0.0"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=\"estat_apro_mk_cola_filtered_en.csv\""
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}

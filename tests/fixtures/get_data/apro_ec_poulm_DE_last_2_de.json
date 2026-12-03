@@ -1,0 +1,37 @@
+{
+  "recorded_at": "2026-12-03T13:28:38.508957Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/apro_ec_poulm?format=JSON&lang=DE&geo=DE&lastTimePeriod=2"
+  },
+  "response": {
+    "body": "{\"version\":\"2.0\",\"class\":\"dataset\",\"label\":\"Gefl\u00fcgel - monatliche Daten\",\"source\":\"ESTAT\",\"updated\":\"2026-11-05T11:00:00+0100\",\"value\":{\"8\":0,\"9\":0,\"0\":1607.95,\"1\":2032.53,\"2\":0,\"3\":0,\"4\":58635.01,\"5\":57771.96,\"10\":143.42,\"11\":288.78,\"14\":66.6,\"15\":11.62,\"16\":3614.44,\"17\":4507.77,\"18\":0,\"19\":0,\"28\":0,\"29\":0,\"20\":3766.38,\"21\":5833.73,\"22\":0,\"23\":0,\"24\":67359.4,\"25\":64506.54,\"34\":24.39,\"35\":0,\"36\":4369.03,\"37\":4953.57,\"38\":0,\"39\":0},\"status\":{\"8\":\"p\",\"9\":\"p\",\"0\":\"p\",\"1\":\"p\",\"2\":\"p\",\"3\":\"p\",\"4\":\"p\",\"5\":\"p\",\"6\":\"|C\",\"7\":\"|C\",\"10\":\"p\",\"11\":\"p\",\"12\":\"|C\",\"13\":\"|C\",\"14\":\"p\",\"15\":\"p\",\"16\":\"p\",\"17\":\"p\",\"18\":\"p\",\"19\":\"p\",\"28\":\"p\",\"29\":\"p\",\"20\":\"p\",\"21\":\"p\",\"22\":\"p\",\"23\":\"p\",\"24\":\"p\",\"25\":\"p\",\"26\":\"|C\",\"27\":\"|C\",\"32\":\"|C\",\"33\":\"|C\",\"34\":\"p\",\"35\":\"p\",\"36\":\"p\",\"37\":\"p\",\"38\":\"p\",\"39\":\"p\"},\"id\":[\"freq\",\"hatchitm\",\"animals\",\"unit\",\"geo\",\"time\"],\"size\":[1,8,10,1,1,2],\"dimension\":{\"freq\":{\"label\":\"Zeitliche Frequenz\",\"category\":{\"index\":{\"M\":0},\"label\":{\"M\":\"Monatlich\"}}},\"hatchitm\":{\"label\":\"Brutbetriebe\",\"category\":{\"index\":{\"CU\":0,\"EPI\":1,\"EXP\":2,\"EXP_IEU\":3,\"EXP_XEU\":4,\"IMP\":5,\"IMP_IEU\":6,\"IMP_XEU\":7},\"label\":{\"CU\":\"K\u00fcken zum Benutzen\",\"EPI\":\"Eingelegte Bruteier\",\"EXP\":\"Ausfuhren\",\"EXP_IEU\":\"Intra-EU-Ausfuhren\",\"EXP_XEU\":\"Extra-EU-Ausfuhren\",\"IMP\":\"Einfuhren\",\"IMP_IEU\":\"Intra-EU-Einfuhren\",\"IMP_XEU\":\"Extra-EU-Einfuhren\"}}},\"animals\":{\"label\":\"Gesamt Lebende Tiere\",\"category\":{\"index\":{\"A5130O\":0,\"A5130ON\":1,\"A5130P\":2,\"A5130PN\":3,\"A5130M\":4,\"A5131P\":5,\"A5211P\":6,\"A5221P\":7,\"A5231P\":8,\"A5241P\":9},\"label\":{\"A5130O\":\"K\u00fcken von Legehhennenrassen Eierproduktion)\",\"A5130ON\":\"K\u00fcken von Legehennenrassen (Selektion)\",\"A5130P\":\"K\u00fcken von Masth\u00fchnerrassen (Mast)\",\"A5130PN\":\"K\u00fcken on Masth\u00fchnerrassen (Selektion)\",\"A5130M\":\"K\u00fcken von Fleisch-und Legehennenkreuzungen\",\"A5131P\":\"H\u00e4hnchen durch Sexen\",\"A5211P\":\"Entenk\u00fcken (Mast)\",\"A5221P\":\"G\u00e4nsek\u00fcken (Mast)\",\"A5231P\":\"Truthahnk\u00fcken (Mast)\",\"A5241P\":\"Perlh\u00fchnerk\u00fcken (Mast)\"}}},\"unit\":{\"label\":\"Ma\u00dfeinheit\",\"category\":{\"index\":{\"THS\":0},\"label\":{\"THS\":\"Tausend\"}}},\"geo\":{\"label\":\"Geopolitische Meldeeinheit\",\"category\":{\"index\":{\"DE\":0},\"label\":{\"DE\":\"Deutschland\"}}},\"time\":{\"label\":\"Zeit\",\"category\":{\"index\":{\"2026-08\":0,\"2026-09\":1},\"label\":{\"2026-08\":\"2026-08\",\"2026-09\":\"2026-09\"}}}},\"extension\":{\"lang\":\"DE\",\"id\":\"APRO_EC_POULM\",\"agencyId\":\"ESTAT\",\"version\":\"1.0\",\"datastructure\":{\"id\":\"APRO_EC_POULM\",\"agencyId\":\"ESTAT\",\"version\":\"113.0\"},\"annotation\":[{\"type\":\"CREATED\",\"date\":\"2025-02-24T13:05:32+0100\"},{\"type\":\"DISSEMINATION_DOI_XML\",\"title\":\"<adms:identifier xmlns:adms=\\\"http://www.w3.org/ns/adms#\\\" xmlns:skos=\\\"http://www.w3.org/2004/02/skos/core.html\\\" xmlns:dct=\\\"http://purl.org/dc/terms/\\\" xmlns:rdf=\\\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\\\"><adms:Identifier rdf:about=\\\"https://doi.org/10.2908/APRO_EC_POULM\\\"><skos:notation rdf:datatype=\\\"http://purl.org/spar/datacite/doi\\\">10.2908/APRO_EC_POULM</skos:notation><dct:creator rdf:resource=\\\"http://publications.europa.eu/resource/authority/corporate-body/ESTAT\\\"/><dct:issued rdf:datatype=\\\"http://www.w3.org/2001/XMLSchema#date\\\">2023-01-19</dct:issued></adms:Identifier></adms:identifier>\"},{\"type\":\"DISSEMINATION_OBJECT_TYPE\",\"title\":\"DATASET\"},{\"type\":\"DISSEMINATION_TIMESTAMP_DATA\",\"date\":\"2026-11-05T11:00:00+0100\"},{\"type\":\"DISSEMINATION_TIMESTAMP_GLOBAL\",\"date\":\"2026-11-05T11:00:00+0100\"},{\"type\":\"DISSEMINATION_TIMESTAMP_PLANNED\",\"date\":\"2026-11-05T11:00:00+0100\"},{\"type\":\"ESMS_HTML\",\"title\":\"Explanatory texts (metadata)\",\"href\":\"https://ec.europa.eu/eurostat/cache/metadata/en/apro_ec_poulm_sims.htm\"},{\"type\":\"ESMS_SDMX\",\"title\":\"Explanatory texts (metadata)\",\"href\":\"https://ec.europa.eu/eurostat/api/dissemination/files?file=metadata/apro_ec_poulm_sims.sdmx.zip\"},{\"type\":\"OBS_COUNT\",\"title\":\"625956\"},{\"type\":\"OBS_PERIOD_OVERALL_LATEST\",\"title\":\"2026-09\"},{\"type\":\"OBS_PERIOD_OVERALL_OLDEST\",\"title\":\"1967-01\"},{\"type\":\"SOURCE_INSTITUTIONS\",\"text\":\"Eurostat\"},{\"type\":\"UPDATE_DATA\",\"date\":\"2026-11-05T11:00:00+0100\"},{\"type\":\"UPDATE_STRUCTURE\",\"date\":\"2026-10-21T23:00:00+0200\"}],\"status\":{\"label\":{\"p\":\"vorl\u00e4ufig\",\"|C\":\"|confidential\"}},\"positions-with-no-data\":{\"freq\":[],\"hatchitm\":[2,3,4,5,6,7],\"animals\":[],\"unit\":[],\"geo\":[],\"time\":[]}}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 13:28:34 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}
