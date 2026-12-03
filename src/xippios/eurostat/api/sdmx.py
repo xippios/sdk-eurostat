@@ -7,24 +7,25 @@ main one's but for its ``resources base`` (``comext/dissemination/sdmx/2.1/``):
 ``data_query`` requests a ``DS-`` flow there, every other on the main base
 (``_client.url_for``;
 ``docs/upstream/user-guide/api-detailed-guidelines/prefixed-datasets.md``), and
-``code_list_query`` takes the base as ``base_url``, since a codelist's id says nothing
-of the base that serves it.
+``code_list_query`` takes the base as ``base_url``, since no page of the guide says which
+base serves a codelist (``_client.codelist_bases`` orders the two for ``list_codes``).
 
-``GET sdmx/2.1/codelist/{agencyID}/{resourceID}``: the resource
-``codelist/{agencyID}/{resourceID}``, method ``GET`` with the id ``codeListQuery``, whose
-query takes ``format``, ``lang``, ``compressed``, ``detail``, ``completestub`` and
-``references``. The request's grammar is
+``GET sdmx/2.1/codelist/{agencyID}/{resourceID}`` and the same with ``/{version}``: the
+resources ``codelist/{agencyID}/{resourceID}`` and
+``codelist/{agencyID}/{resourceID}/{version}``, method ``GET`` with the id
+``codeListQuery`` on both, whose query takes ``format``, ``lang``, ``compressed``,
+``detail``, ``completestub`` and ``references``. The request's grammar is
 ``docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/structure-queries.md``:
 ``format`` "JSON for JSON-stat" (supported for codelists and dataflows only) and ``lang``
 ``en``, ``fr`` or ``de`` "Used for JSON or TSV response format", ``en`` by default; the
 version, a path segment, is "latest" when left out. This wrapper sends ``format=JSON``
-always, since the package reads no SDMX-ML (decision D1 of
-https://github.com/xippios/sdk-eurostat/pull/6), and leaves the version out, for the
-latest: the guide's other sentence, that a query without a version returns "all existing
-versions", is not what a JSON-stat answer does, which carries one version
+always, the one form the package reads a codelist in (decision D1 of
+https://github.com/xippios/sdk-eurostat/pull/6), and without a version leaves the segment
+out, for the latest: the guide's other sentence, that a query without a version returns
+"all existing versions", is not what a JSON-stat answer does, which carries one version
 (``docs/upstream/OBSERVED.md``, "A codelist in JSON-stat carries one version"). The answer
-is one JSON-stat dimension (``models.Codelist``). Only ``scripts/refresh_reference.py``
-calls this operation; ``list_codes`` answers from the packaged codelists.
+is one JSON-stat dimension (``models.Codelist``). ``list_codes`` calls this operation for
+what the package carries no copy of, and ``scripts/refresh_reference.py`` for the copies.
 
 ``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}`` and
 ``data/{flowRef}/{key}``, method ``GET`` with the id ``dataQuery`` on both, whose query
@@ -87,22 +88,32 @@ DATA_FORMAT = "SDMX-CSV"
 """The ``format`` ``data_query`` sends: "SDMX-CSV for SDMX-CSV 1.0 flat format"."""
 
 
-def codelist_path(agency_id: str, resource_id: str) -> str:
+def codelist_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
     """The path of one codelist under either base URL, e.g. ``"sdmx/2.1/codelist/ESTAT/GEO"``.
 
-    A packaged codelist's ``endpoint``.
+    A packaged codelist's ``endpoint``; with a version, its segment follows, e.g.
+    ``"sdmx/2.1/codelist/ESTAT/GEO/29.0"``. An empty id or version, and one that is a dot
+    segment (``"."``, ``".."``), is a caller's to refuse: the path would be another one's.
     """
-    return f"sdmx/2.1/codelist/{quote(agency_id, safe='')}/{quote(resource_id, safe='')}"
+    path = f"sdmx/2.1/codelist/{quote(agency_id, safe='')}/{quote(resource_id, safe='')}"
+    return path if version is None else f"{path}/{quote(version, safe='')}"
 
 
 async def code_list_query(
-    agency_id: str, resource_id: str, *, lang: str | None = None, base_url: str = BASE_URL
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    lang: str | None = None,
+    base_url: str = BASE_URL,
 ) -> Answer[Codelist]:
-    """Call ``codeListQuery``: the latest version of one codelist as JSON-stat.
+    """Call ``codeListQuery``: one version of one codelist as JSON-stat, the latest by default.
 
     Args:
         agency_id: ``agencyID``, the maintaining agency, e.g. ``"ESTAT"``.
         resource_id: ``resourceID``, the codelist's id, e.g. ``"GEO"``.
+        version: ``version``, e.g. ``"29.0"``, or the guide's keyword ``"latest"``;
+            ``None`` leaves the segment out, for the latest.
         lang: ``lang``, the labels' language, e.g. ``"en"``; ``None`` leaves it out
             (upstream: ``en``).
         base_url: The base that serves the codelist: ``_client.BASE_URL``, the default,
@@ -115,14 +126,17 @@ async def code_list_query(
         the answer arrived.
 
     Raises:
-        XippiosError: The taxonomy error for a refusal (an unknown codelist, say).
+        NotFoundError: Eurostat says that the base has no such codelist (HTTP 404 with a
+            fault), and by assumption that it has none in this version, an answer that is
+            not recorded.
+        XippiosError: The taxonomy error for another refusal.
         ValidationError: The answer is not a JSON-stat dimension.
     """
     params: dict[str, str] = {"format": "JSON"}
     if lang is not None:
         params["lang"] = lang
     return await client.get_answer(
-        f"{base_url}/{codelist_path(agency_id, resource_id)}",
+        f"{base_url}/{codelist_path(agency_id, resource_id, version)}",
         params=params,
         parse=Codelist,
         endpoint=CODELIST_ENDPOINT,

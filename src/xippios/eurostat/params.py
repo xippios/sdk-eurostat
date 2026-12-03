@@ -2,9 +2,9 @@
 
 ``/refresh-reference-data`` writes them; ``PackagedList.load(PACKAGE, name)`` reads one.
 
-The table of contents and eighteen codelists ship inside the package under ``reference/``
-so that ``list_datasets`` and ``list_codes`` need no request, with an index of their
-release identifiers beside them; ``scripts/refresh_reference.py``
+The table of contents and eighteen codelists with English labels ship inside the package
+under ``reference/`` so that ``list_datasets``, and ``list_codes`` for these codelists, need
+no request, with an index of their release identifiers beside them; ``scripts/refresh_reference.py``
 writes the twenty JSON files, never by hand (sdk-core ADR-0041). The nineteen lists are
 packaged-list files that
 ``PackagedList.load`` reads (``{"param", "endpoint", "fetched", "records"}`` and an
@@ -30,7 +30,7 @@ optional ``note``); the index is plain JSON:
   codelist's ``version`` and ``LAST_UPDATED``. It is
   derived from the nineteen answers the packaged lists come from and names no upstream
   operation. The list tasks read their ``vintage`` and ``published_at`` from it, and
-  ``list_codes`` the codelists it knows.
+  ``list_codes`` the codelists that the package carries.
 
 No enum is generated from them (too large for one,
 https://github.com/xippios/sdk-eurostat/pull/6), so the package holds no ``enums.py``.

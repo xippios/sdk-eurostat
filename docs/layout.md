@@ -14,16 +14,17 @@ instead, named after the service, and this file says so (conventions §2).
 ```
 src/xippios/eurostat/
   _client.py       the one client of both base URLs, url_for, which sends a DS- code to the
-                   Comext base, and classify, which maps EXTRACTION_TOO_BIG to core's
-                   QueryTooLarge
+                   Comext base, codelist_bases, the order in which the two are asked for a
+                   codelist, and classify, which maps EXTRACTION_TOO_BIG to core's
+                   QueryTooLarge and a codelist's 404 without a fault to its UpstreamError
   errors.py        the Statistics API's fault model and its parsing, for classify
   models.py        Cube, the JSON-stat 2.0 dataset, Codelist, Code, Dataset and SdmxCsvRow,
                    and the value sets written by hand, Lang, GeoLevel and LeafType
   api/
     statistics.py  getData, statistics/1.0/data/{datasetCode}: the cube with its updated
                    as printed, a PrintedCube
-    sdmx.py        codeListQuery, one codelist, and dataQuery, a data query streamed as
-                   SDMX-CSV to a file
+    sdmx.py        codeListQuery, one codelist in one version and language, and dataQuery,
+                   a data query streamed as SDMX-CSV to a file
     catalogue.py   getTocXml, the table of contents streamed to a file, which the reference
                    script alone reads
   parse/
@@ -48,7 +49,8 @@ tests/
                    holds a gzip body, stored base64
   fixtures/files/  a sample of each file kind the parsers and the reference script read,
                    <kind>/<case>.*: toc/, codelist/ and sdmx-csv/
-  test_client.py   classify against the recorded refusals and the documented ones
+  test_client.py   classify against the recorded refusals and the documented ones, and the
+                   order of the two bases for a codelist
   test_models.py   Cube against the recorded answers, and Lang, GeoLevel and LeafType
                    against the snapshot's pages
   test_observed.py docs/upstream/OBSERVED.md as committed: each note's probe and sample,

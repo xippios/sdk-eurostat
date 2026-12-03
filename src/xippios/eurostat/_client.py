@@ -17,16 +17,16 @@ filter on a dimension the dataset lacks is a semantic error on the main base and
 extraction too large on the Comext base (``docs/upstream/OBSERVED.md``, "The Comext base
 reads a filter on a dimension the dataset lacks as none"). Answers of HTTP 200 are cached in
 core's ``MemoryCache`` with its default lifetime of five minutes for every path, up to
-core's ``cache_max_bytes`` of 8 MiB a body
-and 64 MiB of bodies in all, an expired answer dropped (sdk-core ADR-0040 decision 3), so a
-larger cube is returned and fetched again the next time; a file streamed to disk with
-``download`` never touches the cache.
+``CACHE_MAX_BYTES`` a body and 64 MiB of bodies in all, an expired answer dropped (sdk-core
+ADR-0040 decision 3), so a larger cube is returned and fetched again the next time; a file
+streamed to disk with ``download`` never touches the cache.
 """
 
 import re
 
 import httpx
 from xippios.core import (
+    BODY_LIMIT,
     AsyncClient,
     ClientConfig,
     EnvVar,
@@ -34,6 +34,7 @@ from xippios.core import (
     NotFoundError,
     QueryTooLarge,
     RateLimit,
+    UpstreamError,
     XippiosError,
     request_description,
 )
@@ -65,11 +66,27 @@ COMEXT_PREFIX = "DS-"
 """How the code of a Comext or Prodcom dataset begins, as upstream writes it: "Comext and
 Prodcom datasets (DS- prefixed dataset code, i.e DS-057555) are separated"
 (``prefixed-datasets.md``)."""
+COMEXT_CODELIST_PREFIX = "CXT_"
+"""How the id of a codelist of the Comext base begins: each codelist that the data structures
+of its datasets name for a dimension, CXT_FREQ among them, which the main base does not serve
+(``docs/upstream/OBSERVED.md``, "The Comext base's datasets take these codelists" and "The
+main base does not serve the Comext base's CXT_FREQ"), and none of the main base's that the
+package carries."""
+CACHE_MAX_BYTES = 16 * 1024 * 1024
+"""The largest body the cache stores, 16 MiB, twice core's bound: CXT_NC, the products of
+Comext's trade datasets, is about 6 MB with English labels, and in French, whose labels are
+longer, it may pass core's 8 MiB. ``list_codes`` is paged over MCP, and each page after the
+first has to come from the cache (conventions §8; sdk-core ADR-0061 decision 9)."""
 SDMX_DATA_PATHS = tuple(
     f"{httpx.URL(base).path}/sdmx/2.1/data/" for base in (BASE_URL, COMEXT_BASE_URL)
 )
 """Where the SDMX 2.1 API's data queries go (``api.sdmx.data_query``) on either base, as a
 request path begins."""
+SDMX_CODELIST_PATHS = tuple(
+    f"{httpx.URL(base).path}/sdmx/2.1/codelist/" for base in (BASE_URL, COMEXT_BASE_URL)
+)
+"""Where the SDMX 2.1 API's codelist queries go (``api.sdmx.code_list_query``) on either
+base, as a request path begins."""
 SDMX_CSV = "application/vnd.sdmx.data+csv"
 """The media type of an SDMX-CSV answer, plain or ``compressed=true``, with
 ``version=1.0.0`` as its parameter (``docs/upstream/OBSERVED.md``, "A data query answers
@@ -121,6 +138,28 @@ def url_for(code: str, path: str) -> str:
     return f"{COMEXT_BASE_URL}{path}" if code.startswith(COMEXT_PREFIX) else path
 
 
+def codelist_bases(resource_id: str) -> tuple[str, str]:
+    """The two base URLs in the order in which ``list_codes`` asks them for a codelist.
+
+    No page of the user guide says which base serves a codelist. An id that starts with
+    ``COMEXT_CODELIST_PREFIX`` is asked on ``COMEXT_BASE_URL`` first and any other on
+    ``BASE_URL``, as each packaged codelist was fetched (``params.CODELISTS``); the other
+    base follows for a codelist that the rule misses.
+
+    Args:
+        resource_id: The codelist's id in capitals, e.g. ``"NA_ITEM"`` or ``"CXT_FREQ"``.
+    """
+    if resource_id.startswith(COMEXT_CODELIST_PREFIX):
+        return COMEXT_BASE_URL, BASE_URL
+    return BASE_URL, COMEXT_BASE_URL
+
+
+def _media_type(response: httpx.Response) -> str:
+    """The answer's media type without its parameters, or ``"no content type"``."""
+    media = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    return media or "no content type"
+
+
 def _not_sdmx_csv(response: httpx.Response) -> str | None:
     """The media type of a 2xx data query answer that is no SDMX-CSV, else ``None``.
 
@@ -130,8 +169,8 @@ def _not_sdmx_csv(response: httpx.Response) -> str | None:
     """
     if not response.is_success or not response.request.url.path.startswith(SDMX_DATA_PATHS):
         return None
-    media = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-    return None if media == SDMX_CSV else media or "no content type"
+    media = _media_type(response)
+    return None if media == SDMX_CSV else media
 
 
 def _too_large(response: httpx.Response, text: str) -> QueryTooLarge:
@@ -185,7 +224,11 @@ def classify(response: httpx.Response) -> XippiosError | None:
       Checked before the HTTP 413 refusal below, which an ``EXTRACTION_TOO_BIG`` label
       takes.
     - HTTP 404 with an ``error`` member: ``NotFoundError`` with upstream's label
-      (recorded for an unknown dataset, fault 100).
+      (recorded for an unknown dataset and for an unknown codelist, fault 100).
+    - HTTP 404 without one to a codelist query (``sdmx/2.1/codelist/`` on either base):
+      ``UpstreamError``, since a page that is not the API's says nothing of the codelist,
+      and ``list_codes`` reads a ``NotFoundError`` as Eurostat saying that the base has no
+      such codelist. No such answer is recorded.
     - HTTP 400 with an ``error`` member whose faults are all 100, "No results found: The
       result from the query is empty" (the fault table): ``NotFoundError``, upstream
       signalling absence (conventions §5). Documented, not recorded.
@@ -241,6 +284,15 @@ def classify(response: httpx.Response) -> XippiosError | None:
                 f"Eurostat refused the query {where} with HTTP 400 ({described}).",
                 source=SOURCE,
             )
+    if status == 404 and response.request.url.path.startswith(SDMX_CODELIST_PATHS):
+        return UpstreamError(
+            f"Eurostat answered {where} with HTTP 404 and no fault that names the codelist as "
+            f"missing ({_media_type(response)}): whether Eurostat has it stays open, so send the "
+            "request again later.",
+            status=status,
+            body=response.text[:BODY_LIMIT],
+            source=SOURCE,
+        )
     if status == 413:
         text = "; ".join(item.label for item in faults) or soap_faultstring(response) or ""
         return _too_large(response, text)
@@ -254,6 +306,7 @@ config = ClientConfig(
     rate_limit=RATE_LIMIT,
     classify=classify,
     cache=MemoryCache(),
+    cache_max_bytes=CACHE_MAX_BYTES,
 )
 
 # A source with a documented hourly or daily quota installs a QuotaPolicy of its own on
@@ -263,16 +316,20 @@ client = AsyncClient(config)
 
 __all__ = [
     "BASE_URL",
+    "CACHE_MAX_BYTES",
     "COMEXT_BASE_URL",
+    "COMEXT_CODELIST_PREFIX",
     "COMEXT_PREFIX",
     "ENV_VARS",
     "EXTRACTION_LIMIT",
     "RATE_LIMIT",
+    "SDMX_CODELIST_PATHS",
     "SDMX_CSV",
     "SDMX_DATA_PATHS",
     "SOURCE",
     "classify",
     "client",
+    "codelist_bases",
     "config",
     "url_for",
 ]

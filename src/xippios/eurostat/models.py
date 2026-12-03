@@ -12,15 +12,15 @@ order (``dimension``), and one cell for every combination of codes; ``value`` an
 cell read out of a cube with its codes and labels (``Cube.observations``); nothing in it
 is computed beyond that reading. No dataframe type (sdk-core ADR-0002, sdk-core ADR-0028).
 
-The packaged lists have models of their own. ``Dataset`` is one leaf of the Catalogue
+The lists have models of their own. ``Dataset`` is one leaf of the Catalogue
 API's table of contents (``catalogue/toc/xml``,
 ``docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md``), ``Code`` one
 code of an SDMX codelist; both are what ``scripts/refresh_reference.py`` packages and the
 list tasks return. ``Codelist`` mirrors the SDMX 2.1 API's codelist answer in JSON-stat
 (``sdmx/2.1/codelist/{agencyID}/{resourceID}?format=JSON``,
 ``docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/structure-queries.md``), which
-only the refresh script reads; the TOC's XML is parsed in that script alone (decision D1
-of https://github.com/xippios/sdk-eurostat/pull/6).
+``list_codes`` and the refresh script read; the TOC's XML is parsed in that script alone
+(decision D1 of https://github.com/xippios/sdk-eurostat/pull/6).
 
 ``SdmxCsvRow`` is one row of an SDMX-CSV 1.0 file, the SDMX 2.1 API's
 ``format=SDMX-CSV`` answer that ``download_dataset`` writes to disk and
@@ -375,11 +375,12 @@ class Dataset(UpstreamModel):
 
 
 class Code(UpstreamModel):
-    """One code of a codelist with its English label.
+    """One code of a codelist with its label.
 
     Attributes:
         code: The code, as a dimension filter takes it, e.g. ``"AT"``.
-        label: Its English label, e.g. ``"Austria"``; ``None`` when upstream gives none.
+        label: Its label in the language asked for, English by default, e.g. ``"Austria"``;
+            ``None`` when upstream gives none.
     """
 
     code: str
@@ -450,6 +451,22 @@ class Codelist(UpstreamModel):
     label: str | None = None
     category: CodelistCategory
     extension: CodelistExtension
+
+    @model_validator(mode="after")
+    def _last_updated_reads(self) -> Self:
+        """Refuse a ``LAST_UPDATED`` that is no time, so that core's parse says so."""
+        _ = self.last_updated
+        return self
+
+    @property
+    def last_updated(self) -> datetime | None:
+        """The ``LAST_UPDATED`` annotation as a time, with the zone Eurostat prints.
+
+        E.g. 2026-11-25 23:00 +01:00 for ``"2026-11-25T23:00:00+0100"``; ``None`` for a
+        codelist without one (CXT_EU_FLUX).
+        """
+        text = self.annotation("LAST_UPDATED")
+        return None if text is None else datetime.fromisoformat(text)
 
     def codes(self) -> list[Code]:
         """The codes in the codelist's order, each with its label."""

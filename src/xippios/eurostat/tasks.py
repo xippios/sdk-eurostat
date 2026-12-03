@@ -31,11 +31,12 @@ packaged list, and names them in ``meta.names``; a cube without a cell, a code t
 does not use or a period not yet released, raises ``NotFoundError`` (conventions §5;
 sdk-core ADR-0061, decision 6). Every refusal before a request says ``Nothing was sent.``
 after its first sentence, and a refusal of an answer names the request that was sent
-(conventions §5). No task sends more than one request, so none states a ceiling of its
-own.
+(conventions §5). Every task sends one request at most but ``list_codes``, which sends two,
+and its description says so (sdk-core ADR-0061, decision 8).
 
-The list tasks, ``list_datasets`` and ``list_codes``, answer from the packaged lists
-(``params``) without a request, by sdk-core ADR-0041 decision 1: ``meta.retrieved_at``
+``list_datasets``, and ``list_codes`` for a packaged codelist in English and without a
+version, answer from the packaged lists (``params``) without a request, by sdk-core
+ADR-0041 decision 1: ``meta.retrieved_at``
 is the list's ``fetched``, ``meta.endpoint`` the operation it was fetched from
 (``catalogue/toc/xml``, ``sdmx/2.1/codelist/ESTAT/<ID>``, or for a codelist of the
 Comext base its full URL), ``meta.total`` ``None``. Their release metadata (decision D4
@@ -46,6 +47,15 @@ for the table of contents
 decision 2); for a codelist ``meta.vintage`` is its version (``"29.0"``) and
 ``meta.published_at`` its ``LAST_UPDATED`` annotation with the zone Eurostat prints, or
 ``None`` for a codelist without one (CXT_EU_FLUX).
+
+``list_codes`` asks Eurostat for any other codelist, for French or German labels and for a
+version (``api.sdmx.code_list_query``), on the two bases in the order of
+``_client.codelist_bases``, the second only after the first had no such codelist. The
+answer's ``meta`` reads as a packaged one's: ``endpoint`` is the path asked, or its full URL
+on the Comext base, so that it says which base answered, ``vintage`` the codelist's version
+and ``published_at`` its ``LAST_UPDATED``, and ``retrieved_at`` is the time of the request.
+A codelist that neither base has is ``NotFoundError``, raised after both were asked
+(conventions §5; https://github.com/xippios/sdk-eurostat/issues/35).
 
 ``download_dataset`` is the bulk task, named in ``BULK_TASKS`` and so Python-only: the
 adapters skip it, no tool or route returns a file path (sdk-core ADR-0040 decision 4). It
@@ -71,18 +81,25 @@ from xippios.core import (
     InvalidRequestError,
     NotFoundError,
     PackagedCodes,
-    PackagedList,
     Result,
     ResultCap,
     ResultMeta,
+    closest,
     matches,
     sync,
 )
+from xippios.core.client import Answer
 
 from xippios.eurostat import api, params
-from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, COMEXT_PREFIX, SOURCE
+from xippios.eurostat._client import (
+    BASE_URL,
+    COMEXT_BASE_URL,
+    COMEXT_PREFIX,
+    SOURCE,
+    codelist_bases,
+)
 from xippios.eurostat.api.statistics import ENDPOINT
-from xippios.eurostat.models import Code, Cube, Dataset, GeoLevel, Lang
+from xippios.eurostat.models import Code, Codelist, Cube, Dataset, GeoLevel, Lang
 from xippios.eurostat.parse import parse_sdmx_csv
 from xippios.eurostat.parse.sdmx_csv import last_update_as_printed
 
@@ -97,9 +114,9 @@ MCP_INSTRUCTIONS = (
     "Eurostat dissemination API via xippios. "
     "Tools are read-only. "
     "eurostat_list_datasets finds a dataset's code in the table of contents, and "
-    "eurostat_list_codes lists the codes of eighteen codelists, the values of the "
-    "dimensions they feed; for any other dimension, the cube of eurostat_get_data lists "
-    "the codes it answers with."
+    "eurostat_list_codes lists the codes of any of Eurostat's codelists, the values of the "
+    "dimensions they feed; for a dimension whose codelist you do not know, the cube of "
+    "eurostat_get_data lists the codes it answers with."
 )
 """The server's instructions, which core's ``ToolSet.from_tasks`` reads from this module
 (sdk-core ADR-0063, decision 7)."""
@@ -153,7 +170,11 @@ whole, are about 57 KB as compact JSON.
 
 Both caps are paged, ``ResultCap(paged=True)``, so their tools take ``offset`` and a cut
 answer's note names the offset to continue with: the next page runs the task again and
-sends nothing, since both tasks read packaged tables (sdk-core ADR-0047, as amended).
+sends nothing, since both tasks read packaged tables (sdk-core ADR-0047, as amended), and a
+codelist that ``list_codes`` asked Eurostat for comes from the client's cache, which holds
+bodies up to ``_client.CACHE_MAX_BYTES`` for five minutes (sdk-core ADR-0061, decision 9).
+A codelist that only the second base asked has, of which none is known, costs the first
+base's refusal again for each page, since the cache holds no refusal.
 """
 
 
@@ -495,38 +516,35 @@ async def list_datasets_async(*, search: str | None = None) -> Result[list[Datas
 list_datasets = sync(list_datasets_async)
 
 
-UNPACKAGED_CODELIST = (
-    "The package carries the codelists of the dimensions of apro_cpnh1, apro_mk_cola and "
-    "ef_m_farmleg, of the product and indicators dimensions of the Prodcom datasets "
-    "DS-059358 and DS-059359, and of the product, reporter and partner, and flow dimensions "
-    "of the Comext trade datasets DS-045409 and DS-059341, only; for any other dataset, "
-    "the cube of get_data (over MCP, the tool eurostat_get_data) lists the codes it "
-    "answers with on each dimension, with their labels."
+CODES_OF_A_DATASET = (
+    "For a dimension whose codelist you do not know, the cube of get_data (over MCP, the tool "
+    "eurostat_get_data) lists the codes it answers with, with their labels."
 )
-"""Why ``list_codes`` refuses a codelist the package does not carry."""
+"""What closes the refusal of a codelist that Eurostat does not hold."""
+
+EVERY_CODELIST = "ALL"
+"""Eurostat's wildcard for every codelist of an agency, in capitals as an id is sent: "The
+keyword 'all' can be used as a wildcard with the agencyID or resourceID parameter"
+(``sdmx2-1/structure-queries.md``)."""
+
+LATEST = "latest"
+"""Eurostat's keyword for a codelist's newest version, its default
+(``sdmx2-1/structure-queries.md``)."""
+
+DOT_SEGMENTS = frozenset({".", ".."})
+"""Texts a URL resolves away as a path segment before sending."""
 
 
-@cache
-def _codelists() -> PackagedCodes:
-    """The packaged codelists by id and label, as core's check reads them (conventions §5).
-
-    One record per codelist of ``reference/lists.json``, its id as ``codeListQuery``
-    answered it, compared without case, as ``list_codes`` takes a codelist's name.
-    """
-    listed = PackagedList(
-        param="codelist",
-        endpoint=api.sdmx.CODELIST_ENDPOINT,
-        fetched=params.index().fetched,
-        records=[
-            {"id": info.id, "label": info.label}
-            for info in params.list_info().values()
-            if info.kind == "codelist"
-        ],
-    )
-    return listed.codes("id", "label", fold_case=True, source=SOURCE)
+def _packaged_codelists() -> dict[str, params.ListInfo]:
+    """The packaged codelists' records in ``reference/lists.json``, by the codelist's id."""
+    return {
+        info.id: info
+        for info in params.list_info().values()
+        if info.kind == "codelist" and info.id is not None
+    }
 
 
-def _codelist_answer(
+def _packaged_codelist(
     info: params.ListInfo,
     search: str | None,
     request: Mapping[str, Any],
@@ -550,50 +568,158 @@ def _codelist_answer(
     return Result(data=found, meta=meta)
 
 
-async def list_codes_async(codelist: str, *, search: str | None = None) -> Result[list[Code]]:
+def _check_codelist(resource_id: str, codelist: str, version: str | None) -> None:
+    """Refuse a codelist or a version whose path would ask for something else.
+
+    An empty text and a dot segment leave the path of every codelist of the agency, as the
+    wildcard ``all`` asks for it, or of every version.
+
+    Raises:
+        InvalidRequestError: ``codelist`` or ``version`` is one of these.
+    """
+    nothing = {"", EVERY_CODELIST, *DOT_SEGMENTS}
+    if resource_id in nothing:
+        raise InvalidRequestError(
+            f"codelist={codelist!r} names no codelist: give the id of one, e.g. 'geo' or "
+            f"'na_item'. {NOTHING_SENT}",
+            source=SOURCE,
+        )
+    if version is not None and version.strip().upper() in nothing:
+        raise InvalidRequestError(
+            f"version={version!r} names no version: give one, e.g. '29.0', or {LATEST!r} for "
+            f"Eurostat's newest. {NOTHING_SENT}",
+            source=SOURCE,
+        )
+
+
+def _no_codelist(resource_id: str, codelist: str, lang: Lang, version: str | None) -> NotFoundError:
+    """The refusal of a codelist that neither base has as asked.
+
+    Raised after both bases were asked, so it says so (conventions §5). For a packaged id it
+    names the package's copy and how to get it, and for any other the closest packaged ones.
+    """
+    asked = {"codelist": codelist}
+    if lang is not Lang.EN:
+        asked["lang"] = lang.value
+    if version is not None:
+        asked["version"] = version
+    packaged = _packaged_codelists()
+    if resource_id in packaged:
+        left_out = " and ".join(name for name in asked if name != "codelist")
+        hint = (
+            f"The package carries {resource_id} {packaged[resource_id].version} with English "
+            f"labels: leave {left_out} out for its copy"
+        )
+        if version is not None and version.strip().lower() != LATEST:
+            hint += f", or give version={LATEST!r} for Eurostat's newest"
+        hint += "."
+    else:
+        names = {id_: info.label or id_ for id_, info in packaged.items()}
+        close = ", ".join(f"{id_} ({label})" for id_, label in closest(resource_id, names))
+        hints = [f"Did you mean {close}?"] if close else []
+        if version is not None:
+            hints.append("Leave version out for a codelist's latest version.")
+        hint = " ".join([*hints, CODES_OF_A_DATASET])
+    call = ", ".join(f"{name}={value!r}" for name, value in asked.items())
+    return NotFoundError(
+        f"Eurostat holds no codelist for list_codes({call}): its main base and its Comext base "
+        f"were asked, and neither has it. {hint}",
+        source=SOURCE,
+    )
+
+
+async def _live_codelist(
+    resource_id: str, *, lang: Lang, version: str | None
+) -> tuple[str, Answer[Codelist]] | None:
+    """The codelist as Eurostat serves it now, with the base that answered; ``None`` for none.
+
+    One request, and a second on the other base where the first says that it has no such
+    codelist; any other refusal stands.
+    """
+    for base_url in codelist_bases(resource_id):
+        try:
+            answer = await api.sdmx.code_list_query(
+                params.AGENCY,
+                resource_id,
+                version=version,
+                lang=lang.value.lower(),
+                base_url=base_url,
+            )
+        except NotFoundError:
+            continue
+        return base_url, answer
+    return None
+
+
+async def list_codes_async(
+    codelist: str,
+    *,
+    search: str | None = None,
+    lang: Lang = Lang.EN,
+    version: str | None = None,
+) -> Result[list[Code]]:
     """List the codes of one Eurostat codelist, the values a dimension filter takes.
 
-    Answers from the package's copies of eighteen SDMX codelists
-    (``sdmx/2.1/codelist/ESTAT/<ID>``, English labels), without a request: twelve of
-    Eurostat's main base, the codelists of the dimensions of apro_cpnh1, apro_mk_cola and
-    ef_m_farmleg, each named as its dimension is, and six of the Comext base, the codes of
-    the Prodcom datasets DS-059358 and DS-059359 and of the trade datasets DS-045409 and
-    DS-059341. A codelist holds every code Eurostat defines in it, more than any one
-    dataset uses: GEO has thousands. A dimension's filter takes its codes, e.g.
-    ``get_data("apro_mk_cola", filters={"geo": "AT"})``. A codelist the package does not
-    carry raises ``UnknownCode`` naming the closest it does. ``meta.vintage`` is the codelist's
+    Any of Eurostat's codelists by its id. The package carries eighteen with English labels
+    and answers them without a request; ``meta.retrieved_at`` is when its copy was fetched.
+    Any other codelist, French or German labels and a ``version`` are asked of Eurostat
+    (``codeListQuery``) and kept for five minutes: one request, and a second where the first
+    of Eurostat's two bases has no such codelist, so eight at most with the client's retries.
+    A codelist holds every code Eurostat defines in it, more than any one dataset uses: GEO
+    has thousands. A dimension's filter takes its codes, e.g. ``get_data("apro_mk_cola",
+    filters={"geo": "AT"})``. A codelist that Eurostat does not hold raises
+    ``NotFoundError`` naming the closest packaged ones. ``meta.vintage`` is the codelist's
     version (``"29.0"``) and ``meta.published_at`` its last update, or ``None`` where it
-    names none; a code Eurostat added since is missing until the package is refreshed.
+    names none.
 
     Args:
-        codelist: The codelist, case-insensitive: of the main base ``"freq"``,
+        codelist: The codelist's id, case-insensitive, mostly the dimension's own name, e.g.
+            ``"na_item"`` or ``"nace_r2"``. Packaged of the main base: ``"freq"``,
             ``"geo"``, ``"unit"``, ``"crops"``, ``"strucpro"``, ``"milkitem"``,
             ``"dairyprod"``, ``"statinfo"``, ``"leg_form"``, ``"farmtype"``,
-            ``"so_eur"`` or ``"uaarea"``; of the Comext base ``"cxt_prodcom2_sold"``,
+            ``"so_eur"`` and ``"uaarea"``; of the Comext base ``"cxt_prodcom2_sold"``,
             the ``product`` codes of DS-059358 (sold production, exports and imports),
             ``"cxt_prodcom2_total"``, those of DS-059359 (total production),
             ``"cxt_indicators"``, the ``indicators`` codes of both, ``"cxt_nc"``, the
             ``product`` codes of DS-045409 and DS-059341, ``"cxt_free_iso"``, their
-            ``reporter`` and ``partner`` codes and the Prodcom datasets' reporters, or
+            ``reporter`` and ``partner`` codes and the Prodcom datasets' reporters, and
             ``"cxt_eu_flux"``, their ``flow`` codes.
-        search: Text to look for in the code or the English label, ignoring case, e.g.
+        search: Text to look for in the code or the label, ignoring case, e.g.
             ``"austria"``, ``"AT"``, ``"wheat"`` or ``"fertilisers"``; ``None`` lists
             every code.
+        lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``; a label
+            that Eurostat has not translated comes in English.
+        version: One version of the codelist, e.g. ``"3.0"``, which may hold codes that a
+            later one dropped, or ``"latest"``, which asks Eurostat for the newest even where
+            the package carries a copy. ``None`` takes the package's copy, or the newest.
     """
-    name = _codelists().check("codelist", codelist.strip(), reason=UNPACKAGED_CODELIST)
-    info = next(
-        info
-        for info in params.list_info().values()
-        if info.kind == "codelist" and info.id is not None and info.id == name.upper()
+    lang = _member(Lang, lang, "lang")
+    resource_id = codelist.strip().upper()
+    request = {"codelist": codelist, "search": search, "lang": lang.value, "version": version}
+    packaged = _packaged_codelists().get(resource_id)
+    if packaged is not None and lang is Lang.EN and version is None:
+        return _packaged_codelist(packaged, search, request)
+    _check_codelist(resource_id, codelist, version)
+    live = await _live_codelist(resource_id, lang=lang, version=version)
+    if live is None:
+        raise _no_codelist(resource_id, codelist, lang, version)
+    base_url, answer = live
+    path = api.sdmx.codelist_path(params.AGENCY, resource_id, version)
+    published = answer.payload.last_updated
+    meta = ResultMeta(
+        source=SOURCE,
+        endpoint=path if base_url == BASE_URL else f"{base_url}/{path}",
+        retrieved_at=answer.retrieved_at,
+        published_at=published,
+        published_at_naive=published is not None and published.tzinfo is None,
+        vintage=answer.payload.extension.version,
+        request=request,
     )
-    return _codelist_answer(info, search, {"codelist": codelist, "search": search})
+    found = [entry for entry in answer.payload.codes() if matches(search, entry.code, entry.label)]
+    return Result(data=found, meta=meta)
 
 
 list_codes = sync(list_codes_async)
-
-
-DOT_SEGMENTS = frozenset({".", ".."})
-"""Keys a URL resolves away as a path segment before sending."""
 
 
 async def _download(

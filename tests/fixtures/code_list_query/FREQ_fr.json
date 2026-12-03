@@ -1,0 +1,45 @@
+{
+  "recorded_at": "2026-12-03T09:38:09.232544Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/FREQ?format=JSON&lang=fr"
+  },
+  "response": {
+    "body": "{\"version\":\"2.0\",\"class\":\"dimension\",\"source\":\"ESTAT\",\"category\":{\"label\":{\"P\":\"Pluri-annuel\",\"A\":\"Annuel\",\"S\":\"Semestriel\",\"Q\":\"Trimestriel\",\"M\":\"Mensuel\",\"W\":\"Hebdomadaire\",\"B\":\"Jours ouvrable\",\"D\":\"Journalier\",\"H\":\"Horaire\",\"I\":\"Irr\u00e9gulier / Non p\u00e9riodique\",\"NAP\":\"Non applicable\",\"A3\":\"Triannual\"},\"index\":[\"P\",\"A\",\"S\",\"Q\",\"M\",\"W\",\"B\",\"D\",\"H\",\"I\",\"NAP\",\"A3\"]},\"label\":\"Fr\u00e9quence (relative au temps)\",\"extension\":{\"lang\":\"FR\",\"id\":\"FREQ\",\"version\":\"3.9\",\"annotation\":[{\"type\":\"LAST_UPDATED\",\"title\":\"2025-11-07T23:00:00+0100\"},{\"type\":\"IS_STANDARD_CODE_LIST\",\"title\":\"Y\",\"text\":\"Standard code list\"},{\"type\":\"ARTEFACT_SOURCE\",\"text\":\"Eurostat Standard Code Lists\"},{\"type\":\"DERIVED\",\"title\":\"N\",\"text\":\"Not derived\"}],\"code-annotation\":{\"P\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"A\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"S\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"Q\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"M\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"W\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"B\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"D\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"H\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"I\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"NAP\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"Y\",\"text\":\"Standard code, follows Eurostat Standard Code List Guidelines\"}],\"A3\":[{\"type\":\"IS_STANDARD_CODE\",\"title\":\"M\",\"text\":\"Code not associated with the concept of the code list, but following Eurostat Standard Code List Guidelines\"}]}}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 09:38:08 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=\"ESTAT_FREQ_3.9_FR.json\""
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "x-oracle-dms-rid",
+        "0"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ]
+    ],
+    "status": 200
+  }
+}
