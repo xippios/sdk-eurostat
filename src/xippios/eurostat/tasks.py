@@ -173,6 +173,8 @@ answer's note names the offset to continue with: the next page runs the task aga
 sends nothing, since both tasks read packaged tables (sdk-core ADR-0047, as amended), and a
 codelist that ``list_codes`` asked Eurostat for comes from the client's cache, which holds
 bodies up to ``_client.CACHE_MAX_BYTES`` for five minutes (sdk-core ADR-0061, decision 9).
+A codelist that only the second base asked has, of which none is known, costs the first
+base's refusal again for each page, since the cache holds no refusal.
 """
 
 
@@ -525,15 +527,12 @@ EVERY_CODELIST = "ALL"
 keyword 'all' can be used as a wildcard with the agencyID or resourceID parameter"
 (``sdmx2-1/structure-queries.md``)."""
 
+LATEST = "latest"
+"""Eurostat's keyword for a codelist's newest version, its default
+(``sdmx2-1/structure-queries.md``)."""
+
 DOT_SEGMENTS = frozenset({".", ".."})
 """Texts a URL resolves away as a path segment before sending."""
-
-_ANSWERED_ON: dict[str, str] = {}
-"""The base that answered each codelist asked for in this process, by the codelist's id.
-
-It is asked first from then on. Where ``codelist_bases`` names the other one first, a later
-page of the tool would otherwise send the request that found nothing again, since the cache
-holds no HTTP 404 (conventions §8)."""
 
 
 def _packaged_codelists() -> dict[str, params.ListInfo]:
@@ -587,25 +586,41 @@ def _check_codelist(resource_id: str, codelist: str, version: str | None) -> Non
         )
     if version is not None and version.strip().upper() in nothing:
         raise InvalidRequestError(
-            f"version={version!r} names no version: give one, e.g. '29.0', or leave it out for "
-            f"the latest. {NOTHING_SENT}",
+            f"version={version!r} names no version: give one, e.g. '29.0', or {LATEST!r} for "
+            f"Eurostat's newest. {NOTHING_SENT}",
             source=SOURCE,
         )
 
 
-def _no_codelist(resource_id: str, codelist: str, version: str | None) -> NotFoundError:
-    """The refusal of a codelist that neither base has, naming the closest packaged ones.
+def _no_codelist(resource_id: str, codelist: str, lang: Lang, version: str | None) -> NotFoundError:
+    """The refusal of a codelist that neither base has as asked.
 
-    Raised after both bases were asked, so it says so (conventions §5).
+    Raised after both bases were asked, so it says so (conventions §5). For a packaged id it
+    names the package's copy and how to get it, and for any other the closest packaged ones.
     """
-    call = f"codelist={codelist!r}"
+    asked = {"codelist": codelist}
+    if lang is not Lang.EN:
+        asked["lang"] = lang.value
     if version is not None:
-        call += f", version={version!r}"
-        hint = "Leave version out for the codelist's latest version."
+        asked["version"] = version
+    packaged = _packaged_codelists()
+    if resource_id in packaged:
+        left_out = " and ".join(name for name in asked if name != "codelist")
+        hint = (
+            f"The package carries {resource_id} {packaged[resource_id].version} with English "
+            f"labels: leave {left_out} out for its copy"
+        )
+        if version is not None and version.strip().lower() != LATEST:
+            hint += f", or give version={LATEST!r} for Eurostat's newest"
+        hint += "."
     else:
-        names = {id_: info.label or id_ for id_, info in _packaged_codelists().items()}
+        names = {id_: info.label or id_ for id_, info in packaged.items()}
         close = ", ".join(f"{id_} ({label})" for id_, label in closest(resource_id, names))
-        hint = f"Did you mean {close}? {CODES_OF_A_DATASET}" if close else CODES_OF_A_DATASET
+        hints = [f"Did you mean {close}?"] if close else []
+        if version is not None:
+            hints.append("Leave version out for a codelist's latest version.")
+        hint = " ".join([*hints, CODES_OF_A_DATASET])
+    call = ", ".join(f"{name}={value!r}" for name, value in asked.items())
     return NotFoundError(
         f"Eurostat holds no codelist for list_codes({call}): its main base and its Comext base "
         f"were asked, and neither has it. {hint}",
@@ -618,11 +633,10 @@ async def _live_codelist(
 ) -> tuple[str, Answer[Codelist]] | None:
     """The codelist as Eurostat serves it now, with the base that answered; ``None`` for none.
 
-    One request, and a second on the other base where the first had no such codelist. The
-    base that answered it before in this process is asked first.
+    One request, and a second on the other base where the first says that it has no such
+    codelist; any other refusal stands.
     """
-    answered_on = _ANSWERED_ON.get(resource_id)
-    for base_url in sorted(codelist_bases(resource_id), key=lambda base: base != answered_on):
+    for base_url in codelist_bases(resource_id):
         try:
             answer = await api.sdmx.code_list_query(
                 params.AGENCY,
@@ -633,7 +647,6 @@ async def _live_codelist(
             )
         except NotFoundError:
             continue
-        _ANSWERED_ON[resource_id] = base_url
         return base_url, answer
     return None
 
@@ -689,7 +702,7 @@ async def list_codes_async(
     _check_codelist(resource_id, codelist, version)
     live = await _live_codelist(resource_id, lang=lang, version=version)
     if live is None:
-        raise _no_codelist(resource_id, codelist, version)
+        raise _no_codelist(resource_id, codelist, lang, version)
     base_url, answer = live
     path = api.sdmx.codelist_path(params.AGENCY, resource_id, version)
     published = answer.payload.last_updated

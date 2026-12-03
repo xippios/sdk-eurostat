@@ -144,10 +144,11 @@ translated them (`docs/upstream/OBSERVED.md`, "A codelist in French or German ho
 English labels too"), or with a `version`: `"3.0"` for one that Eurostat published
 before, which may hold codes that a later one dropped, or `"latest"` for the newest
 where the package's copy may be older. An id that starts with `CXT_` is asked on the
-Comext base and every other on the main base, and after HTTP 404 on the other one, so a
-call sends two requests at most, eight with the client's retries. The answer is cached
-for five minutes. A codelist that neither base has raises `NotFoundError`, which names
-the closest packaged codelists.
+Comext base and every other on the main base, and on the other one where the first says
+that it has no such codelist, so a call sends two requests at most, eight with the
+client's retries. The answer is cached for five minutes. A codelist that neither base has
+raises `NotFoundError`, which names the closest packaged codelists, or for one of the
+eighteen the arguments to leave out for the package's copy.
 
 `meta.vintage` is the codelist's version and `meta.published_at` its last update, `None`
 for one that names none, such as CXT_EU_FLUX; `meta.endpoint` is the codelist's path,
@@ -157,7 +158,9 @@ keeps the family's cap and `eurostat_list_codes` takes up to 1,000 codes within 
 family's 64 KB, so every packaged codelist but GEO, the two PRODCOM product lists and
 CXT_NC comes whole. Both tools take `offset`, the rows already shown, and the note of a
 cut answer names `search` and the `offset` to continue with; the next page sends no
-request, since a codelist asked of Eurostat comes from the cache.
+request, since a codelist asked of Eurostat comes from the cache. A codelist that only the
+second base asked has, of which none is known, costs the first base's refusal again for each
+page.
 
 ### Bulk download
 

@@ -126,7 +126,9 @@ async def code_list_query(
         the answer arrived.
 
     Raises:
-        NotFoundError: The base has no such codelist, or not in this version (HTTP 404).
+        NotFoundError: Eurostat says that the base has no such codelist (HTTP 404 with a
+            fault), and by assumption that it has none in this version, an answer that is
+            not recorded.
         XippiosError: The taxonomy error for another refusal.
         ValidationError: The answer is not a JSON-stat dimension.
     """

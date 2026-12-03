@@ -16,7 +16,7 @@ src/xippios/eurostat/
   _client.py       the one client of both base URLs, url_for, which sends a DS- code to the
                    Comext base, codelist_bases, the order in which the two are asked for a
                    codelist, and classify, which maps EXTRACTION_TOO_BIG to core's
-                   QueryTooLarge
+                   QueryTooLarge and a codelist's 404 without a fault to its UpstreamError
   errors.py        the Statistics API's fault model and its parsing, for classify
   models.py        Cube, the JSON-stat 2.0 dataset, Codelist, Code, Dataset and SdmxCsvRow,
                    and the value sets written by hand, Lang, GeoLevel and LeafType
