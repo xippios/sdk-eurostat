@@ -139,8 +139,8 @@ one form that holds it (ADR-0001), through `api.sdmx.dataflow_query` and
 the dataset uses. A `DS-` dataset's dataflow with its codelists could be tens of MB, so the
 Comext base is asked for the dataflow with `references=children` and for the content
 constraint, the codes it holds, and their labels come from `list_codes`, which reads its
-packaged copies in English without a request ("A dataflow of the Comext base names no
-concept and counts no values"). Core caches no answer in SDMX-ML, so neither tool is paged
+packaged copies in English without a request ("A dataflow of the Comext base carries none of
+the `OBS_` annotations"). Core caches no answer in SDMX-ML, so neither tool is paged
 and each description states the most requests one call sends. `classify` reads a SOAP fault
 at HTTP 404 as `NotFoundError` on any path, a codelist's too ("A structure query answers an
 unknown dataflow with a SOAP fault").

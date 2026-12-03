@@ -567,8 +567,8 @@ list_datasets = sync(list_datasets_async)
 
 
 CODES_OF_A_DATASET = (
-    "For a dimension whose codelist you do not know, the cube of get_data (over MCP, the tool "
-    "eurostat_get_data) lists the codes it answers with, with their labels."
+    "For a dimension whose codelist you do not know, list_dataset_codes (over MCP, the tool "
+    "eurostat_list_dataset_codes) lists the codes a dataset holds, with their labels."
 )
 """What closes the refusal of a codelist that Eurostat does not hold."""
 
@@ -803,8 +803,8 @@ FIND_A_DATASET = (
 
 COMEXT_COUNTS = (
     "The numbers of codes are those of the dataset's content constraint "
-    "(contentConstraintQuery), the codes it holds; Eurostat names no concept of a DS- "
-    "dataset's dimensions, so none has a label."
+    "(contentConstraintQuery), the codes it holds; the dataflow is asked with "
+    "references=children, which leaves out the concept scheme, so no dimension has a label."
 )
 """The note of ``get_dataset_structure`` on a ``DS-`` dataset."""
 
@@ -816,8 +816,9 @@ COMEXT_LABELS = (
 """The note of ``list_dataset_codes`` on a ``DS-`` dataset."""
 
 NO_PERIODS = (
-    "Eurostat's structure of a dataset of the main base lists no periods: "
-    "get_dataset_structure gives its first and last."
+    "The dataflow asked of the main base, with detail=referencepartial, lists no periods; "
+    "its content constraint (contentConstraintQuery) would, a request more that this tool "
+    "does not send: get_dataset_structure gives the first and last period."
 )
 """The note of ``list_dataset_codes`` on the main base's time dimension."""
 
@@ -963,9 +964,21 @@ def _codelist(structure: SdmxStructure, dimension: SdmxDimension) -> SdmxCodelis
 
 
 def _release(dataflow: SdmxDataflow) -> tuple[str | None, datetime | None]:
-    """``UPDATE_DATA`` as printed, the dataset's release, and read."""
+    """``UPDATE_DATA`` as printed, the dataset's release, and read.
+
+    Raises:
+        ValidationError: ``UPDATE_DATA`` is no ISO 8601 time, which the error names, never
+            the text.
+    """
     printed = dataflow.annotation("UPDATE_DATA")
-    return printed, _release_time(printed)
+    try:
+        return printed, _release_time(printed)
+    except ValueError:
+        raise ValidationError(
+            f"{SOURCE} {api.sdmx.DATAFLOW_ENDPOINT}: UPDATE_DATA is no ISO 8601 time",
+            raw=dataflow,
+            source=SOURCE,
+        ) from None
 
 
 async def get_dataset_structure_async(
@@ -1102,7 +1115,9 @@ async def list_dataset_codes_async(
     more at most for each codelist that the package carries no copy of in the language
     asked, CXT_FREQ among them, so twelve for a trade dataset in French, 48 with the
     client's retries; not cached. ``dimension`` keeps one dimension, and costs those of the
-    others' codelists no request. ``meta.vintage`` is the dataset's last update as printed.
+    others' codelists no request; ``"time"`` lists no period on the main base, whose
+    dataflow holds none, and ``get_dataset_structure`` gives the first and last.
+    ``meta.vintage`` is the dataset's last update as printed.
 
     Args:
         dataset_code: The dataset's code, case-insensitive, e.g. ``"apro_mk_cola"`` or
@@ -1238,9 +1253,9 @@ async def download_dataset_async(
     ``meta.published_at`` the same time, which Eurostat prints without a zone
     (``meta.published_at_naive``); both are ``None`` when the file holds no row. ``key``
     is Eurostat's own: the dataset's dimensions but time, in structure order,
-    dot-separated, empty for every code of a dimension, ``+`` between codes, as the
-    dataset's SDMX-CSV columns before ``TIME_PERIOD`` or ``get_data``'s cube (``id``,
-    without its last, ``time``) list them; it is sent as given, never looked up. A
+    dot-separated, empty for every code of a dimension, ``+`` between codes, as
+    ``get_dataset_structure`` lists them, and ``list_dataset_codes`` the codes each
+    takes; it is sent as given, never looked up. A
     Comext trade dataset is not served whole, only filtered (the user guide's Comext
     page; Prodcom's datasets are the exception). A query Eurostat would answer
     asynchronously raises ``InvalidRequestError``, and one it refuses as too large

@@ -219,16 +219,18 @@ Probe: 2026-12-03, `dataflowQuery`, APRO_MK_XXXX with `references=descendants` a
 `detail=referencepartial` on the main base,
 `tests/fixtures/dataflow_query/unknown_dataset.json`.
 
-### A dataflow of the Comext base names no concept and counts no values
+### A dataflow of the Comext base carries none of the `OBS_` annotations
 
 The user guide's dataflow of ISOC_CI_ID_H carries the annotations `OBS_COUNT`,
 `OBS_PERIOD_OVERALL_OLDEST` and `OBS_PERIOD_OVERALL_LATEST`
 (`docs/upstream/user-guide/api-getting-started/sdmx2.1.md`), as apro_mk_cola's on the main
 base does. The Comext base's dataflows of DS-059358 and DS-045409 carry `UPDATE_DATA` and
-`UPDATE_STRUCTURE` and none of the three, and with `references=children` their data
-structures name concepts by a `Ref` whose concept scheme the answer does not hold, so
-`get_dataset_structure` gives a `DS-` dataset no number of values, no first or last period
-and no label of a dimension, and counts its codes in its content constraint.
+`UPDATE_STRUCTURE` and none of the three, so `get_dataset_structure` gives a `DS-` dataset no
+number of values and no first or last period, and counts its codes in its content
+constraint. Asked with `references=children`, which leaves out the codelists and concept
+schemes (`docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/structure-queries.md`),
+the answers name each dimension's concept by a `Ref` into a concept scheme they do not hold,
+so no dimension has a label.
 
 Probe: 2026-12-03, `dataflowQuery` with `references=children` on the Comext base,
 `tests/fixtures/dataflow_query/DS-059358.json` and

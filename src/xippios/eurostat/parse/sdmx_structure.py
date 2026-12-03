@@ -22,13 +22,19 @@ elements read, by SDMX-ML's names:
   ``s:CubeRegion`` elements that include them (``include`` true, its default).
 
 Every other element is left unread. The answer is data from outside the package, so a
-document that declares a document type is refused at that declaration, before ElementTree
-reads further: no entity is declared or expanded, and no external DTD or entity is read.
-Eurostat's answers declare none. The refusals are core's ``ValidationError`` naming the
-operation, never a value of the answer, which stays on ``raw``.
+document that declares a document type is refused where its declaration starts, before
+ElementTree sees it: a first pass of the standard library's ``xml.parsers.expat`` reads the
+prolog alone and stops at ``<!DOCTYPE`` or at the root element, whichever comes first, so no
+entity is declared or expanded, no external DTD or entity is read, and the pass takes the time
+of the prolog. A document without a declaration holds no entity but XML's own, so ElementTree
+reads it in a time that grows with its bytes alone, and expat's limit on amplification bounds
+nothing the package relies on. Eurostat's answers declare none. The refusals are core's
+``ValidationError`` naming the operation, never a value of the answer, which stays on
+``raw``.
 """
 
 import xml.etree.ElementTree as ElementTree
+import xml.parsers.expat as expat
 from typing import Any
 
 from xippios.core import ValidationError, parse
@@ -54,16 +60,53 @@ class _DocumentType(Exception):
     """The document declares a document type, which the parser refuses."""
 
 
-class _Builder(ElementTree.TreeBuilder):
-    """ElementTree's tree builder, refusing a document type declaration where it starts."""
+class _RootElement(Exception):
+    """The root element starts: no document type can be declared after it."""
 
-    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
-        """Refuse the declaration before its internal subset or anything external is read."""
-        raise _DocumentType
+
+def _declared(*_: object) -> None:
+    raise _DocumentType
+
+
+def _rooted(*_: object) -> None:
+    raise _RootElement
 
 
 def _refused(endpoint: str, reason: str, content: bytes) -> ValidationError:
     return ValidationError(f"{SOURCE} {endpoint}: {reason}", raw=content, source=SOURCE)
+
+
+def _not_well_formed(endpoint: str, error: Exception, content: bytes) -> ValidationError:
+    return _refused(endpoint, f"the answer is not well-formed XML ({error})", content)
+
+
+def _prolog(content: bytes, endpoint: str) -> None:
+    """Read the document's prolog alone, refusing a document type where it is declared.
+
+    expat calls the handler of a declaration at ``<!DOCTYPE``, its name and external
+    identifier read and its internal subset not yet, and the handler of an element at its
+    start tag; a handler's exception stops expat there, before it reads on.
+
+    Raises:
+        ValidationError: The document declares a document type, or its prolog is not
+            well-formed.
+    """
+    parser = expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = _declared
+    parser.StartElementHandler = _rooted
+    try:
+        parser.Parse(content, True)
+    except _RootElement:
+        return
+    except _DocumentType:
+        raise _refused(
+            endpoint,
+            "the answer declares a document type, which the package refuses: it expands no "
+            "entity and reads nothing outside the answer",
+            content,
+        ) from None
+    except expat.ExpatError as exc:
+        raise _not_well_formed(endpoint, exc, content) from None
 
 
 def _root(content: bytes, endpoint: str) -> ElementTree.Element:
@@ -72,20 +115,11 @@ def _root(content: bytes, endpoint: str) -> ElementTree.Element:
     Raises:
         ValidationError: The document declares a document type or is not well-formed.
     """
-    parser = ElementTree.XMLParser(target=_Builder())
+    _prolog(content, endpoint)
     try:
-        parser.feed(content)
-        root: ElementTree.Element = parser.close()
-    except _DocumentType:
-        raise _refused(
-            endpoint,
-            "the answer declares a document type, which the package refuses: it expands no "
-            "entity and reads nothing outside the answer",
-            content,
-        ) from None
+        return ElementTree.fromstring(content)
     except ElementTree.ParseError as exc:
-        raise _refused(endpoint, f"the answer is not well-formed XML ({exc})", content) from None
-    return root
+        raise _not_well_formed(endpoint, exc, content) from None
 
 
 def _names(element: ElementTree.Element) -> dict[str, str]:

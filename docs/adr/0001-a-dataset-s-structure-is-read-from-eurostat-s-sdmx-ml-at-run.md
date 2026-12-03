@@ -11,8 +11,11 @@ than any one dataset uses, and the table of contents names no dimension.
 
 Eurostat gives a dataset's structure by the SDMX 2.1 structure queries alone, the dataflow
 with its data structure, its codelists and its concepts, and the content constraint of the
-codes the dataset holds, and it gives them as SDMX-ML: the guide in `docs/upstream/` documents
-no JSON form of them (`sdmx2-1/structure-queries.md`). Until now the package parsed XML in its
+codes the dataset holds, and it gives them as SDMX-ML: the guide in `docs/upstream/` gives
+`format`, JSON among its values, for the resources `codelist` and `dataflow` alone
+(`sdmx2-1/structure-queries.md`), not for the data structure or the content constraint
+that hold the dimensions and the codes, and what a dataflow with its references answers
+with `format=JSON` was not asked. Until now the package parsed XML in its
 refresh script alone, the table of contents, and read every answer at run time as JSON or
 SDMX-CSV (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6).
 
@@ -32,8 +35,10 @@ dataflow with every codelist it references could be tens of MB.
    `parse/sdmx_structure.py` parses them (sdk-core ADR-0020, decision 3).
 2. **The standard library's parser, no DOCTYPE.** The parser is `xml.etree.ElementTree`, with
    no new dependency. An answer is data from outside, so a document with a document type
-   declaration is refused before any of it is read further: no entity is declared or
-   expanded and no external resource is read. Eurostat's answers carry none.
+   declaration is refused where the declaration starts, by a first pass of
+   `xml.parsers.expat` over the prolog alone, before ElementTree reads it: no entity is
+   declared or expanded and no external resource is read, and the refusal takes the time
+   of the prolog, whatever the declaration holds. Eurostat's answers carry none.
 3. **One request on the main base, two on the Comext base.** On the main base the dataflow
    with `references=descendants&detail=referencepartial` answers the data structure, the
    concepts and the codelists cut to the codes the dataset uses, in one request. On the

@@ -751,8 +751,9 @@ class DatasetDimension(UpstreamModel):
             ``download_dataset``'s ``key``; the time dimension comes last and is no part
             of the key.
         label: The name of its concept in the language asked, e.g. ``"Geopolitical
-            entity (reporting)"``; ``None`` where Eurostat names none, as for every
-            dimension of a ``DS-`` dataset.
+            entity (reporting)"``; ``None`` where the answer holds no concept scheme, as
+            for every dimension of a ``DS-`` dataset, whose dataflow is asked with
+            ``references=children``.
         codelist: The id of its codelist, as ``list_codes`` takes it, e.g. ``"GEO"``;
             ``None`` for the time dimension.
         codelist_version: The codelist's version that the data structure names, e.g.
