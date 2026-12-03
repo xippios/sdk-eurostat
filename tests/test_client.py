@@ -763,6 +763,34 @@ def test_an_sdmx_csv_answer_is_no_error(case: str) -> None:
     assert classify(downloaded(case)) is None
 
 
+@pytest.mark.parametrize(
+    ("asked", "content_type", "refused"),
+    [
+        ("JSON", "application/json", False),
+        ("JSON", "application/json;charset=UTF-8", False),
+        ("JSON", "application/vnd.sdmx.data+csv;version=1.0.0", True),
+        ("JSON", "application/xml", True),
+        ("SDMX-CSV", "application/json", True),
+    ],
+)
+def test_a_data_query_answer_is_judged_by_the_format_it_asked_for(
+    asked: str, content_type: str, refused: bool
+) -> None:
+    """A data query asks for SDMX-CSV or, with ``format=JSON``, JSON-stat, and an answer in
+    another form is the envelope that queues it. NOT RECORDED: headers composed from the
+    WADL's representations of ``dataQuery``, ``application/json``,
+    ``application/vnd.sdmx.data+csv;version=1.0.0`` and ``application/xml``, at a data
+    query's URL, a body that ``classify`` does not read (conventions §10, kind 2)."""
+    url = f"{BASE_URL}/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT?format={asked}"
+    error = classify(unread(200, "", content_type, url))
+    if not refused:
+        assert error is None
+        return
+    assert isinstance(error, AsynchronousResponse)
+    media = content_type.split(";", 1)[0]
+    assert f" with {media}, not {asked}: " in str(error)
+
+
 def test_the_content_type_rule_reads_sdmx_data_queries_only() -> None:
     """NOT RECORDED as such: the recorded envelope served from the Statistics API at HTTP
     200, and JSON from the SDMX codelist query, are not data queries; neither is a 4xx's

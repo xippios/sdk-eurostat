@@ -27,15 +27,40 @@ from xippios.eurostat import tasks
 from xippios.eurostat.models import (
     Cube,
     DataflowCollection,
+    DataFormat,
     Dataset,
+    Detail,
     GeoLevel,
+    Label,
     Lang,
     LeafType,
     Observation,
+    ReturnData,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "get_data"
 GUIDE = Path(__file__).parents[1] / "docs" / "upstream" / "user-guide" / "api-detailed-guidelines"
+OPEN_API = Path(__file__).parents[1] / "docs" / "upstream" / "api" / "sdmx-rest.yaml"
+
+
+def data_query_row(parameter: str) -> str:
+    """The row of ``parameter`` in the table of sdmx2-1/data-query.md, as one line."""
+    page = (GUIDE / "sdmx2-1" / "data-query.md").read_text(encoding="utf-8")
+    return next(line for line in page.splitlines() if line.startswith(f"| {parameter} |"))
+
+
+def open_api_values(parameter: str) -> list[str]:
+    """The values of the Open API document's parameter ``parameter``, in its order."""
+    text = OPEN_API.read_text(encoding="utf-8")
+    block = re.search(rf"^    {parameter}:\n((?:      .*\n|\s*\n)*)", text, flags=re.MULTILINE)
+    assert block is not None, parameter
+    inline = re.search(r"enum: \[(.*)\]", block[1])
+    if inline is not None:
+        return [value.strip() for value in inline[1].split(",")]
+    listed = block[1].split("enum:\n", 1)[1]
+    return re.findall(r"^\s+- (\S+)$", listed, flags=re.MULTILINE)
+
+
 PRODCOM = "DS-059358_AT_10411200_2022_2023"
 CUBES = [
     "apro_mk_cola_AT_2022_2023",
@@ -463,3 +488,38 @@ def test_a_dataset_keeps_a_dataflow_s_times_with_their_zone() -> None:
     assert dataset.update_data.utcoffset() is not None
     again = Dataset.model_validate(dataset.dump_upstream())
     assert again == dataset
+
+
+def test_data_format_holds_two_forms_of_the_user_guide() -> None:
+    """``DataFormat``, written by hand, holds the two forms of data-query.md's row "format"
+    that ``download_dataset`` takes, in its order: "SDMX-CSV for SDMX-CSV 1.0 flat format"
+    and "JSON for JSON-stat"; the SDMX-ML forms and TSV are left out (README, "Scope").
+    ``download_dataset`` takes SDMX-CSV by default, the form it sent before it took one
+    (sdk-core ADR-0061, decision 12)."""
+    documented = re.findall(r"\*\*([\w.-]+)\*\* for ", data_query_row("format"))
+    assert documented == ["SDMX_2.1_STRUCTURED", "SDMX-CSV", "JSON", "TSV"]
+    assert [member.value for member in DataFormat] == ["SDMX-CSV", "JSON"]
+    assert inspect.signature(tasks.download_dataset).parameters["format"].default == "SDMX-CSV"
+
+
+def test_detail_holds_the_values_of_the_open_api_document() -> None:
+    """``Detail``, written by hand, holds the values of the data query's ``detail`` in the
+    Open API document, in its order, its default ``full`` among them, and data-query.md's
+    table lists the others (sdk-core ADR-0061, decision 12)."""
+    assert [member.value for member in Detail] == open_api_values("detail")
+    documented = re.findall(r"\*\*(\w+)\*\* for each series", data_query_row("detail"))
+    assert documented == [member.value for member in Detail if member is not Detail.FULL]
+
+
+def test_return_data_holds_the_values_of_the_user_guide() -> None:
+    """``ReturnData``, written by hand, holds the values of data-query.md's row
+    "returnData", in its order (sdk-core ADR-0061, decision 12)."""
+    documented = re.findall(r"<br>([A-Z_]+) ", data_query_row("returnData"))
+    assert [member.value for member in ReturnData] == documented
+
+
+def test_label_holds_the_values_of_the_open_api_document() -> None:
+    """``Label``, written by hand, holds the values that the Open API document gives the
+    data query's ``labels``, in its order, for the parameter that the SDMX 2.1 WADL names
+    ``label`` (sdk-core ADR-0061, decision 12)."""
+    assert [member.value for member in Label] == open_api_values("labels")

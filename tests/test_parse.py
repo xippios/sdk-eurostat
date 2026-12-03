@@ -12,9 +12,11 @@ tests assert the parser's shape against the sample's own text, read here with th
 standard library's ``csv``, never values or sizes typed into a test (conventions §10).
 ``test_documented_shape_*`` read the user guide's SDMX-CSV examples verbatim from the
 snapshot at test time, neither recorded nor hand-written: a dataset whose attributes
-differ from apro_mk_cola's. A sample changed in memory to show a refusal, handed straight
-to the parser, is an input of the test, and its test's docstring says so in conventions
-§10's sentence (sdk-core ADR-0064).
+differ from apro_mk_cola's, and its series without observations, as ``detail`` makes them.
+A sample changed in memory to show a refusal, handed straight to the parser, is an input of
+the test, and its test's docstring says so in conventions §10's sentence (sdk-core
+ADR-0064). ``parse_json_stat`` reads a recorded JSON-stat answer written to a file, an
+input of the test too.
 """
 
 import csv
@@ -22,6 +24,7 @@ import gzip
 import hashlib
 import inspect
 import io
+import json
 import re
 from datetime import datetime
 from decimal import Decimal
@@ -32,8 +35,9 @@ from xippios.core import ValidationError
 from xippios.core.client import decode_csv
 from xippios.core.testing import load_fixture
 
-from xippios.eurostat.models import SdmxCsvRow
-from xippios.eurostat.parse import parse_sdmx_csv, sdmx_csv
+from xippios.eurostat.models import Cube, SdmxCsvRow
+from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv, sdmx_csv
+from xippios.eurostat.parse.json_stat import updated_as_printed
 
 TESTS = Path(__file__).parent
 FIXTURES = TESTS / "fixtures"
@@ -211,7 +215,7 @@ def test_parse_sdmx_csv_reads_comext_trade_rows(sample: Path) -> None:
             ]
         )
         assert list(row.dimensions.values()) == cells[2:time]
-        assert re.fullmatch(r"\d{4}-\d{2}", row.time_period), "a monthly period as printed"
+        assert re.fullmatch(r"\d{4}-\d{2}", row.time_period or ""), "a monthly period as printed"
         assert row.time_period == record["TIME_PERIOD"]
         assert row.obs_value == record["OBS_VALUE"]
         assert isinstance(row.obs_value_number, Decimal)
@@ -269,6 +273,40 @@ def test_documented_shape_attributes_are_kept_by_their_headers(
         }
     if heading == "Request FULL":
         assert list(rows[0].attributes) == ["LTAA_FLAG", "LTAA"]
+        assert any(row.attributes["LTAA"] for row in rows), "a series attribute with a value"
+
+
+@pytest.mark.parametrize(
+    ("heading", "attributes"),
+    [("Request NoData", ["LTAA_FLAG", "LTAA"]), ("Request SeriesKeysOnly", [])],
+)
+def test_documented_shape_a_series_without_observations(
+    tmp_path: Path, heading: str, attributes: list[str]
+) -> None:
+    """Documented shape, read verbatim from the snapshot at test time; neither recorded nor
+    hand-written: ENV_WAT_RES with ``detail=nodata``, one row per series with its
+    attributes, and with ``detail=seriesKeysOnly``, its key alone; neither has
+    ``TIME_PERIOD`` nor ``OBS_VALUE``, and the dimensions, in lower case, end before the
+    first column in capitals."""
+    text = documented_lines(heading)
+    header, table = table_of(text)
+    assert "TIME_PERIOD" not in header
+    assert "OBS_VALUE" not in header
+    path = tmp_path / "env_wat_res.csv"
+    path.write_text(text, encoding="utf-8", newline="")
+    rows = list(parse_sdmx_csv(path))
+    assert len(rows) == len(table)
+    for row, cells in zip(rows, table, strict=True):
+        record = dict(zip(header, cells, strict=True))
+        assert list(row.dimensions) == ["freq", "wat_proc", "unit", "geo"]
+        assert row.dimensions == {name: record[name] for name in row.dimensions}
+        assert row.time_period is None
+        assert row.obs_value is None
+        assert row.obs_value_number is None
+        assert row.obs_flag is None
+        assert row.last_update == datetime.strptime(record["LAST UPDATE"], PRINTED)
+        assert row.attributes == {name: record[name] or None for name in attributes}
+    if attributes:
         assert any(row.attributes["LTAA"] for row in rows), "a series attribute with a value"
 
 
@@ -352,8 +390,25 @@ def test_parse_sdmx_csv_refuses_a_header_only_file_of_another_layout(
         list(parse_sdmx_csv(path))
     assert str(refused.value).startswith(
         "eurostat: swapped.csv does not have SDMX-CSV's columns: DATAFLOW, LAST UPDATE, the "
-        "dimensions, TIME_PERIOD, OBS_VALUE, the attributes; its header is DATAFLOW, "
+        "dimensions, TIME_PERIOD, OBS_VALUE, the attributes, or without TIME_PERIOD and "
+        "OBS_VALUE the series' attributes alone; its header is DATAFLOW, "
     )
+
+
+@pytest.mark.parametrize("cut", [b"TIME_PERIOD,", b",OBS_VALUE"], ids=["value", "period"])
+def test_parse_sdmx_csv_refuses_a_value_without_a_period_or_a_period_without_a_value(
+    tmp_path: Path, cut: bytes
+) -> None:
+    """``detail`` drops both columns or neither (data-query.md, "Detail parameter -
+    examples"), so a header with one alone is no SDMX-CSV the parser reads. The plain
+    sample's header line with TIME_PERIOD, or OBS_VALUE, cut in memory is an input of the
+    test, not an answer from Eurostat."""
+    header = PLAIN.read_bytes().split(b"\r\n", 1)[0]
+    assert cut in header
+    path = tmp_path / "alone.csv"
+    path.write_bytes(header.replace(cut, b"", 1) + b"\r\n")
+    with pytest.raises(ValidationError, match="does not have SDMX-CSV's columns"):
+        list(parse_sdmx_csv(path))
 
 
 @pytest.mark.parametrize("packed", [False, True], ids=["plain", "gzip"])
@@ -389,3 +444,42 @@ def test_parse_sdmx_csv_refuses_csv_the_csv_module_cannot_read(
         "eurostat: wide.csv is not CSV the csv module reads: field larger than field limit "
         f"({csv.field_size_limit()})"
     )
+
+
+CUBE = FIXTURES / "get_data" / "apro_mk_cola_AT_2022_2023.json"
+"""A recorded JSON-stat answer of the Statistics API, the dataset ``parse_json_stat`` reads."""
+
+
+@pytest.mark.parametrize("packed", [False, True], ids=["plain", "gzip"])
+def test_parse_json_stat_reads_the_dataset_whole(tmp_path: Path, packed: bool) -> None:
+    """The file is told gzip or plain by its first bytes, and read as one ``Cube``, its
+    ``updated`` as printed beside it. The recorded JSON-stat answer of the Statistics API,
+    written to a file as it came, and gzip-compressed for the second case, is an input of
+    the test, not an answer from Eurostat."""
+    body = load_fixture(CUBE).response.content
+    path = write(tmp_path / "cube", body, packed=packed)
+    cube = parse_json_stat(path)
+    assert cube == Cube.model_validate_json(body)
+    printed = json.loads(body)["updated"]
+    assert updated_as_printed(path) == printed
+    assert cube.updated == datetime.fromisoformat(printed)
+    assert parse_json_stat(str(path)) == cube, "a path as text works too"
+
+
+def test_parse_json_stat_refuses_what_is_no_json_stat_dataset(tmp_path: Path) -> None:
+    """An SDMX-CSV file is no JSON, a cut gzip file no whole file, and a codelist no
+    dataset: each refused with ``ValidationError`` naming the file or the kind. The
+    samples, the recorded answer cut to its first half in memory and gzip-compressed, are
+    inputs of the test, not answers from Eurostat."""
+    with pytest.raises(ValidationError, match=rf"^eurostat: {re.escape(PLAIN.name)} is not JSON: "):
+        parse_json_stat(PLAIN)
+    with pytest.raises(ValidationError, match=r"is not JSON: "):
+        updated_as_printed(PLAIN)
+    packed = gzip.compress(load_fixture(CUBE).response.content)
+    cut = write(tmp_path / "cut.json.gz", packed[: len(packed) // 2], packed=False)
+    with pytest.raises(ValidationError, match=r"cut\.json\.gz is not a whole gzip file"):
+        parse_json_stat(cut)
+    codelist = FIXTURES / "files" / "codelist" / "statinfo.json"
+    with pytest.raises(ValidationError, match=r"^eurostat json-stat: "):
+        parse_json_stat(codelist)
+    assert updated_as_printed(codelist) is None, "a document without updated"

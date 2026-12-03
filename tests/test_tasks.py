@@ -2005,6 +2005,64 @@ def test_download_dataset_refuses_a_directory_or_a_missing_one(
     assert not respx_mock.calls, "refused before any request"
 
 
+def test_download_dataset_sends_todays_request_by_default() -> None:
+    """Each setting of the data query defaults to the request ``download_dataset`` sent
+    before it took one: SDMX-CSV, gzip-compressed, and no other parameter, so a call of
+    the released signature sends what it sent (https://github.com/xippios/sdk-eurostat/issues/39)."""
+    parameters = inspect.signature(download_dataset).parameters
+    assert parameters["format"].default == api.sdmx.DATA_FORMAT == "SDMX-CSV"
+    assert parameters["compressed"].default is True
+    added = [
+        "provider_ref",
+        "first_n_observations",
+        "detail",
+        "return_data",
+        "lang",
+        "label",
+    ]
+    assert all(parameters[name].default is None for name in added)
+
+
+@pytest.mark.parametrize(
+    ("key", "provider_ref"),
+    [("", "ESTAT"), (MILK_KEY, ""), (MILK_KEY, "."), (MILK_KEY, "..")],
+    ids=["no-key", "empty", "dot", "dots"],
+)
+def test_download_dataset_refuses_a_provider_without_a_key(
+    respx_mock: respx.MockRouter, tmp_path: Path, key: str, provider_ref: str
+) -> None:
+    """``providerRef`` is the path's segment after the key (``data/{flowRef}/{key}/
+    {providerRef}``, the WADL), so it takes a key, and a provider that a URL keeps."""
+    with pytest.raises(InvalidRequestError, match="providerRef is the path's segment") as refused:
+        download_dataset("apro_mk_cola", key, provider_ref=provider_ref, dest=tmp_path / "f")
+    assert str(refused.value).endswith(f"no dot segment. {UNSENT}")
+    assert not respx_mock.calls, "refused before any request"
+
+
+@pytest.mark.parametrize(
+    ("argument", "value"),
+    [
+        ("format", "TSV"),
+        ("format", "CSV"),
+        ("detail", "keys"),
+        ("return_data", "all"),
+        ("lang", "fr"),
+        ("label", "code"),
+    ],
+)
+def test_download_dataset_refuses_a_value_outside_its_value_set(
+    respx_mock: respx.MockRouter, tmp_path: Path, argument: str, value: str
+) -> None:
+    """A plain string is taken where it is one of the value set's, as for ``get_data``, and
+    any other refused before the request, naming the values."""
+    with pytest.raises(InvalidRequestError, match=f"{argument}={value!r} is not one of") as refused:
+        download_dataset(
+            "apro_mk_cola", MILK_KEY, dest=tmp_path / "f", **{argument: cast(Any, value)}
+        )
+    assert str(refused.value).endswith(f"'. {UNSENT}")
+    assert not respx_mock.calls, "refused before any request"
+
+
 ASYNCHRONOUS_SDMX = "DS-045409_asynchronous"
 TOO_BIG = "DS-045409_too_big_413"
 
@@ -2291,7 +2349,20 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
     ),
     "download_dataset": (
         ["flow_ref", "key"],
-        ["start_period", "end_period", "last_n_observations", "dest"],
+        [
+            "provider_ref",
+            "start_period",
+            "end_period",
+            "first_n_observations",
+            "last_n_observations",
+            "detail",
+            "return_data",
+            "lang",
+            "label",
+            "format",
+            "compressed",
+            "dest",
+        ],
     ),
     "list_codes": (["codelist"], ["search", "lang", "version"]),
     "list_datasets": ([], ["search", "path"]),
