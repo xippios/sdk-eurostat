@@ -70,20 +70,45 @@ their query not recorded, kept no answer (2026-10-27); on the Comext base DS-059
 HS2-4-6, answered so the CN8 product `15071090` with the reporter `AT` and the partner `DE`,
 `tests/fixtures/get_data/DS-059341_AT_DE_15071090_cn8_on_hs_flow.json` (2026-10-28).
 
-### The Comext base reads a filter on a dimension the dataset lacks as none
+### The Comext base judges a query's size before its dimensions
 
-On the main base a filter on a dimension the dataset lacks is refused with HTTP 400 and the
-fault 150, "INVALID_QUERY_DIMENSION: Query is invalid as per its structure's definition".
-On the Comext base `geo=AT` on DS-059358, whose dimensions are `freq`, `reporter`,
-`product`, `indicators` and `time`, was refused with HTTP 413 and `EXTRACTION_TOO_BIG`,
-"estimated 151971120 rows, max authorised is 5000000": the estimate of an unfiltered query,
-so the filter seems to be ignored. `classify` maps the first to `InvalidRequestError` and
-the second to core's `QueryTooLarge`.
+On both bases a filter on a dimension the dataset lacks is refused with HTTP 400 and the
+fault 150, "INVALID_QUERY_DIMENSION: Query is invalid as per its structure's definition",
+which names the dimension in capitals, `Dimension "GEO" is not defined`. On the Comext base
+a query over Eurostat's limit is refused as too large first: `geo=AT` alone on DS-059358,
+whose dimensions are `freq`, `reporter`, `product`, `indicators` and `time`, was refused with
+HTTP 413 and `EXTRACTION_TOO_BIG`, "estimated 151971120 rows, max authorised is 5000000",
+the product of the numbers of codes that its content constraint holds, 1, 46, 4,788, 23 and
+30, so an estimate of the whole dataset that leaves the filter out; with `reporter=AT`,
+`product=10411200` and two years beside it, a slice of 46 cells, the same filter was
+refused with the fault 150. Eurostat does not ignore the filter. `classify` maps the fault
+to `InvalidRequestError` and the refusal as too large to core's `QueryTooLarge`, and
+`get_data` reads the dataflow of a `DS-` dataset after such a refusal, or after a queued
+answer, to name a filter that is none of its dimensions.
 
-Probe: 2026-10-27 and 2026-10-28, `getData`: `nosuchdim=AT` on apro_mk_cola on the main
-base, `tests/fixtures/get_data/unknown_dimension.json` (2026-10-27), and `geo=AT` on
+Probe: 2026-10-27, 2026-10-28 and 2026-12-03, `getData`: `nosuchdim=AT` on apro_mk_cola on
+the main base, `tests/fixtures/get_data/unknown_dimension.json` (2026-10-27); `geo=AT` on
 DS-059358 on the Comext base,
-`tests/fixtures/get_data/DS-059358_unknown_dimension_too_big.json` (2026-10-28).
+`tests/fixtures/get_data/DS-059358_unknown_dimension_too_big.json` (2026-10-28), and beside
+the reporter, the product and 2022 to 2023,
+`tests/fixtures/get_data/DS-059358_AT_10411200_geo.json` (2026-12-03); its content
+constraint, `contentConstraintQuery`,
+`tests/fixtures/content_constraint_query/DS-059358.json` (2026-12-03).
+
+### A URL too long is answered with a page of Eurostat's network
+
+The user guide says that Eurostat's network appliance may refuse a request with HTTP 400,
+mainly a URL longer than it takes, and states no length (`docs/upstream/user-guide/api-faq.md`,
+"Case 1 : Invalid request"). The main base answered a `getData` URL of 15,130 characters,
+demo_r_gind3 with 1,500 `geo` codes, with its cube, and one of 25,170 characters, with
+2,504 codes, with HTTP 400 and an HTML page, `text/html`, "Request Error
+(invalid_request)", which is no fault of the API: the limit lies between the two lengths.
+`classify` refuses such a page with `InvalidRequestError`, naming the length of the URL sent.
+
+Probe: 2026-12-03, `getData`, demo_r_gind3 for `freq=A`, `indic_de=JAN` and `time=2022` with
+the first five-character codes of the packaged GEO,
+`tests/fixtures/get_data/demo_r_gind3_1500_geo.json` and
+`tests/fixtures/get_data/demo_r_gind3_2504_geo.json`.
 
 ## SDMX 2.1 API
 
@@ -116,6 +141,23 @@ package does not poll.
 
 Probe: 2026-10-28, `dataQuery`, DS-045409's whole monthly flow, the key `M.....`,
 compressed, on the Comext base, `tests/fixtures/data_query/DS-045409_asynchronous.json`.
+
+### A queued data query sent again later is answered with the file
+
+The user guide follows a queued data query by its id, through the asynchronous API's status
+and data requests (`docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md`,
+"How to implement asynchronous requests?"), and says that an extraction it has cached is
+answered at once, without saying whether a query it queued is cached once ready. The same data query, sent
+again 171 seconds after Eurostat answered it with the envelope that queued it, was answered
+with HTTP 200 and the file, SDMX-CSV compressed, 1,897,124 bytes holding 327,048 rows. The
+refusal of the envelope says to send the same request again later before it says to narrow
+it, since the package does not poll.
+
+Probe: 2026-12-03, `dataQuery`, DS-045409's key `A.AT.CZ..2.QUANTITY_IN_100KG`, compressed,
+on the Comext base: the envelope, `tests/fixtures/data_query/DS-045409_queued.json`; the
+same request 171 seconds later,
+`GET https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/data/DS-045409/A.AT.CZ..2.QUANTITY_IN_100KG?format=SDMX-CSV&compressed=true`,
+its status, headers and size read and its body not kept.
 
 ### A data query without a key answered a whole dataset at once
 

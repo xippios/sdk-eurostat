@@ -12,11 +12,11 @@ are those of a client with one base.
 
 ``classify`` maps the Statistics API's documented refusals, and the SDMX 2.1 data API's
 answers that are no SDMX-CSV, onto the family's taxonomy once (sdk-core ADR-0031); ``errors``
-reads them. Both bases answer in the same shapes, though not always to the same request: a
-filter on a dimension the dataset lacks is a semantic error on the main base and an
-extraction too large on the Comext base (``docs/upstream/OBSERVED.md``, "The Comext base
-reads a filter on a dimension the dataset lacks as none"). Answers of HTTP 200 are cached in
-core's ``MemoryCache`` with its default lifetime of five minutes for every path, up to
+reads them. Both bases answer in the same shapes: a filter on a dimension the dataset lacks
+is a semantic error on both, and the Comext base judges a query too large before it reads
+the dimensions (``docs/upstream/OBSERVED.md``, "The Comext base judges a query's size before
+its dimensions"), which ``tasks.get_data`` reads after the refusal. Answers of HTTP 200 are
+cached in core's ``MemoryCache`` with its default lifetime of five minutes for every path, up to
 ``CACHE_MAX_BYTES`` a body and 64 MiB of bodies in all, an expired answer dropped (sdk-core
 ADR-0040 decision 3), so a larger cube is returned and fetched again the next time; a file
 streamed to disk with ``download`` never touches the cache.
@@ -45,6 +45,7 @@ from xippios.eurostat.errors import (
     AGAIN_LATER,
     NARROW_HINT,
     NO_RESULTS,
+    AsynchronousResponse,
     Fault,
     asynchronous_fault,
     error_faults,
@@ -105,6 +106,37 @@ TOO_LARGE_NARROW = (
     f"Eurostat estimates an extraction in cells and refuses one over its limit: {NARROW_HINT}."
 )
 """What closes the refusal of a query too large, after core's count and limit."""
+SDMX_AGAIN_LATER = (
+    "the SDMX API prepares the file meanwhile and answers the same request with it once it is "
+    "ready, and it queues a query of any size while a caller is over its fair-use thresholds, "
+    "so send the same request again later"
+)
+"""The route for a queued data query, before ``NARROW_HINT``: the same request sent again
+later is answered with the file (``docs/upstream/OBSERVED.md``, "A queued data query sent
+again later is answered with the file"), and Eurostat queues any extraction of a caller over
+the thresholds of its fair use, whatever its size (``asynchronous-api.md``, "Fair use of the
+service"), where narrowing it changes nothing."""
+URL_REFUSED = (
+    "Eurostat's network refuses a URL over a length that its user guide does not state: send "
+    "fewer codes in one request, or leave a dimension unfiltered and keep the codes wanted "
+    "from the answer"
+)
+"""What closes the refusal of a page at HTTP 400, after the length of the URL sent. The FAQ
+names a URL over what Eurostat's network appliance takes as the main cause of its "Invalid
+request" page, and advises to leave such a dimension unfiltered (``api-faq.md``, "Case 1 :
+Invalid request"); the limit lies between the two lengths of ``docs/upstream/OBSERVED.md``,
+"A URL too long is answered with a page of Eurostat's network"."""
+NETWORK_PAGE = "text/html"
+"""The media type of the page of Eurostat's network that refuses a URL too long, which no
+answer of its API takes."""
+NETWORK_REFUSAL = "invalid_request"
+"""What the page of Eurostat's network names, "Request Error (invalid_request)", as the FAQ's
+picture of it is named (``api-faq.md``, "Case 1 : Invalid request")."""
+READ_TIMEOUT = 120.0
+"""Seconds the client waits for the next bytes of an answer, twice core's 60: the user guide
+says that a large cube "can take up to one minute" (``api.md``, "Dimension metadata : index
+and label"), the family's whole read timeout, so a slow answer would be cut off at it
+(https://github.com/xippios/sdk-eurostat/issues/48)."""
 _ESTIMATED = re.compile(r"estimated (\d+) rows")
 _AUTHORISED = re.compile(r"max authorised is (\d+)")
 # A self-imposed pace: upstream documents no rate in numbers, only a fair-use rule
@@ -174,6 +206,20 @@ def _not_sdmx_csv(response: httpx.Response) -> str | None:
     return None if media == SDMX_CSV else media
 
 
+def _network_page(response: httpx.Response) -> bool:
+    """Whether a 400 is the page of Eurostat's network that refuses a request, no API's answer.
+
+    HTML that names ``NETWORK_REFUSAL``, as recorded for a URL too long; any other 400
+    without a fault is left to core.
+    """
+    if response.status_code != 400 or _media_type(response) != NETWORK_PAGE:
+        return False
+    try:
+        return NETWORK_REFUSAL in response.text
+    except (httpx.ResponseNotRead, UnicodeDecodeError):
+        return False
+
+
 def _too_large(response: httpx.Response, text: str) -> QueryTooLarge:
     """Eurostat's refusal of an extraction as too large, as core's ``QueryTooLarge``.
 
@@ -203,16 +249,19 @@ def classify(response: httpx.Response) -> XippiosError | None:
     bases apart, never its host or query (conventions §5).
 
     - A 2xx answer to an SDMX 2.1 data query (``sdmx/2.1/data/`` on either base) whose
-      ``Content-Type`` is not SDMX-CSV's: ``InvalidRequestError`` naming how to narrow the
-      query (decision B3 of https://github.com/xippios/sdk-eurostat/pull/7). The package
-      asks for SDMX-CSV only, and a request the service will treat asynchronously is
-      answered with an XML envelope that queues it, status ``SUBMITTED``
-      (``asynchronous-api.md``, "Step 1: Initial request"), which this package does not
-      poll (https://github.com/xippios/sdk-eurostat/pull/12); the guide names no HTTP
-      status for it, so any 2xx is read. Recorded on the Comext base for ``DS-045409``, the whole
-      monthly flow: HTTP 200, ``application/xml``, the SOAP envelope with ``SUBMITTED``
-      (``tests/fixtures/data_query/DS-045409_asynchronous.json``). Judged by the headers
-      alone, since a download's body goes to the file unread.
+      ``Content-Type`` is not SDMX-CSV's: ``AsynchronousResponse`` saying to send the same
+      request again later, or to narrow the query (decision B3 of
+      https://github.com/xippios/sdk-eurostat/pull/7;
+      https://github.com/xippios/sdk-eurostat/issues/45). The package asks for SDMX-CSV
+      only, and a request the service will treat asynchronously is answered with an XML
+      envelope that queues it, status ``SUBMITTED`` (``asynchronous-api.md``, "Step 1:
+      Initial request"), which this package does not poll
+      (https://github.com/xippios/sdk-eurostat/pull/12); the guide names no HTTP status for
+      it, so any 2xx is read. Recorded on the Comext base for ``DS-045409``: HTTP 200,
+      ``application/xml``, the SOAP envelope with ``SUBMITTED``
+      (``tests/fixtures/data_query/DS-045409_asynchronous.json`` and
+      ``tests/fixtures/data_query/DS-045409_queued.json``). Judged by the headers alone,
+      since a download's body goes to the file unread.
     - The Statistics API's asynchronous answer, at any HTTP status, 413 included: a
       ``warning`` whose status is 413 or whose label starts ``ASYNCHRONOUS_RESPONSE``, as
       the user guide documents it, or a fault of an ``error`` member whose label starts
@@ -220,15 +269,15 @@ def classify(response: httpx.Response) -> XippiosError | None:
       DS-059341's answer to a CN8 code the dataset does not serve
       (``tests/fixtures/get_data/DS-059341_AT_DE_15071090_cn8_on_hs_flow.json``). The
       service will treat the request asynchronously, which this package does not poll
-      (https://github.com/xippios/sdk-eurostat/pull/12): ``InvalidRequestError`` saying to
+      (https://github.com/xippios/sdk-eurostat/pull/12): ``AsynchronousResponse`` saying to
       send the request again later, the Statistics API's own route, or to narrow it.
       Checked before the HTTP 413 refusal below, which an ``EXTRACTION_TOO_BIG`` label
       takes.
-    - HTTP 404 with an ``error`` member: ``NotFoundError`` with upstream's label
-      (recorded for an unknown dataset and for an unknown codelist, fault 100).
-    - HTTP 404 with a SOAP fault, on any path: ``NotFoundError`` with its ``faultstring``,
-      as the ``error`` member above (recorded for a structure query on a dataflow that
-      Eurostat does not hold, fault 100, ``tests/fixtures/dataflow_query/unknown_dataset.json``;
+    - HTTP 404 with an ``error`` member, or else with a SOAP fault, on any path:
+      ``NotFoundError`` with upstream's label or ``faultstring`` (recorded for an unknown
+      dataset and for an unknown codelist, fault 100, and for a structure query on a
+      dataflow that Eurostat does not hold, fault 100 in the SOAP form,
+      ``tests/fixtures/dataflow_query/unknown_dataset.json``;
       ``docs/upstream/OBSERVED.md``, "A structure query answers an unknown dataflow with a
       SOAP fault"). A codelist query that Eurostat answered so would read as the base
       saying that it has no such codelist, and ``list_codes`` asks the other base.
@@ -236,19 +285,30 @@ def classify(response: httpx.Response) -> XippiosError | None:
       ``UpstreamError``, since a page that is not the API's says nothing of the codelist,
       and ``list_codes`` reads a ``NotFoundError`` as Eurostat saying that the base has no
       such codelist. No such answer is recorded.
-    - HTTP 400 with an ``error`` member whose faults are all 100, "No results found: The
-      result from the query is empty" (the fault table): ``NotFoundError``, upstream
-      signalling absence (conventions §5). Documented, not recorded.
-    - HTTP 400 with any other ``error`` member, an array or one object:
+    - HTTP 400 with an ``error`` member, or else with a SOAP fault, whose faults are all
+      100, "No results found: The result from the query is empty" (the fault table):
+      ``NotFoundError``, upstream signalling absence (conventions §5). Documented, not
+      recorded.
+    - HTTP 400 with any other ``error`` member, an array or one object, or SOAP fault:
       ``InvalidRequestError`` with upstream's label (recorded for an unknown dimension,
-      fault 150, and for ``geo`` with ``geoLevel``; the fault table's 140 alike).
+      fault 150, on both bases, and for ``geo`` with ``geoLevel``; the fault table's 140
+      alike), the SOAP fault 150 that the FAQ shows for a data query whose code the dataset
+      does not hold among them (``api-faq.md``, "Case 2: Invalid query"), which core's
+      status mapping would make an ``UpstreamError``.
+    - HTTP 400 with no fault, HTML that names ``invalid_request``: the page of Eurostat's
+      network that refuses a URL too long (``api-faq.md``, "Case 1 : Invalid request"), as
+      ``InvalidRequestError`` that names the length of the URL sent, never the URL
+      (recorded for demo_r_gind3 with 2,504 ``geo`` codes,
+      ``tests/fixtures/get_data/demo_r_gind3_2504_geo.json``; ``docs/upstream/OBSERVED.md``,
+      "A URL too long is answered with a page of Eurostat's network"). A 400 of any other
+      shape stays core's.
     - HTTP 413 otherwise: core's ``QueryTooLarge`` (conventions §5), its count and its
       limit read from upstream's text, the labels of an ``error`` member or else the
       ``faultstring`` of a SOAP fault, and naming how to narrow the query. On the Comext
-      base: the Statistics API's ``error`` array with id 413, ``EXTRACTION_TOO_BIG``, its
-      answer to a filter on a dimension the dataset lacks
-      (``tests/fixtures/get_data/DS-059358_unknown_dimension_too_big.json``), and the SOAP
-      fault ``EXTRACTION_TOO_BIG`` the user guide documents for the SDMX APIs (an
+      base: the Statistics API's ``error`` array with id 413, ``EXTRACTION_TOO_BIG``, which
+      it answers before it checks the dimensions, to a filter on a dimension the dataset
+      lacks too (``tests/fixtures/get_data/DS-059358_unknown_dimension_too_big.json``), and
+      the SOAP fault ``EXTRACTION_TOO_BIG`` the user guide documents for the SDMX APIs (an
       extraction over 5,000,000 cells;
       ``tests/fixtures/data_query/DS-045409_too_big_413.json``).
 
@@ -261,10 +321,11 @@ def classify(response: httpx.Response) -> XippiosError | None:
     where = request_description(response)
     media = _not_sdmx_csv(response)
     if media is not None:
-        return InvalidRequestError(
+        return AsynchronousResponse(
             f"Eurostat answered {where} with {media}, not SDMX-CSV: a data "
             "query the SDMX API will treat asynchronously is answered with an XML envelope "
-            f"that queues it, and this package does not poll asynchronous answers: {NARROW_HINT}.",
+            "that queues it, and this package does not poll asynchronous answers: "
+            f"{SDMX_AGAIN_LATER}, or {NARROW_HINT}.",
             source=SOURCE,
         )
     status = response.status_code
@@ -273,30 +334,34 @@ def classify(response: httpx.Response) -> XippiosError | None:
     if payload is not None:
         queued = asynchronous_fault(payload)
         if queued is not None:
-            return InvalidRequestError(
+            return AsynchronousResponse(
                 f"Eurostat will answer {where} asynchronously "
                 f"({queued.label}), and this package does not poll asynchronous answers: "
                 f"{AGAIN_LATER}, or {NARROW_HINT}.",
                 source=SOURCE,
             )
         faults = error_faults(payload)
-        if faults and status in (400, 404):
-            described = "; ".join(fault.describe() for fault in faults)
-            if status == 404 or all(fault.id == NO_RESULTS for fault in faults):
-                return NotFoundError(
-                    f"Eurostat answered {where} with HTTP {status} ({described}).",
-                    source=SOURCE,
-                )
-            return InvalidRequestError(
-                f"Eurostat refused the query {where} with HTTP 400 ({described}).",
+    if not faults and status in (400, 404):
+        soap = soap_fault(response)
+        faults = [] if soap is None else [soap]
+    if faults and status in (400, 404):
+        described = "; ".join(fault.describe() for fault in faults)
+        if status == 404 or all(fault.id == NO_RESULTS for fault in faults):
+            return NotFoundError(
+                f"Eurostat answered {where} with HTTP {status} ({described}).",
                 source=SOURCE,
             )
-    if status == 404 and not faults:
-        soap = soap_fault(response)
-        if soap is not None:
-            return NotFoundError(
-                f"Eurostat answered {where} with HTTP 404 ({soap.describe()}).", source=SOURCE
-            )
+        return InvalidRequestError(
+            f"Eurostat refused the query {where} with HTTP 400 ({described}).",
+            source=SOURCE,
+        )
+    if _network_page(response):
+        return InvalidRequestError(
+            f"Eurostat answered {where} with HTTP 400 and a page that is no answer of its API "
+            f"({NETWORK_PAGE}): the URL sent was {len(str(response.request.url)):,} characters "
+            f"long, and {URL_REFUSED}.",
+            source=SOURCE,
+        )
     if status == 404 and response.request.url.path.startswith(SDMX_CODELIST_PATHS):
         return UpstreamError(
             f"Eurostat answered {where} with HTTP 404 and no fault that names the codelist as "
@@ -316,6 +381,7 @@ config = ClientConfig(
     source=SOURCE,
     version=__version__,
     base_url=BASE_URL,
+    read_timeout=READ_TIMEOUT,
     rate_limit=RATE_LIMIT,
     classify=classify,
     cache=MemoryCache(),
@@ -336,6 +402,7 @@ __all__ = [
     "ENV_VARS",
     "EXTRACTION_LIMIT",
     "RATE_LIMIT",
+    "READ_TIMEOUT",
     "SDMX_CODELIST_PATHS",
     "SDMX_CSV",
     "SDMX_DATA_PATHS",

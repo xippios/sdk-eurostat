@@ -173,13 +173,20 @@ class Category(UpstreamModel):
 
     Attributes:
         index: Each code's position in the dimension, from 0, e.g.
-            ``{"PTEN": 0, "PRD": 1, "FAT": 2}``.
+            ``{"PTEN": 0, "PRD": 1, "FAT": 2}``, as Eurostat sends it; JSON-stat's other
+            form, the codes in order (``["PTEN", "PRD", "FAT"]``), is read too and kept as
+            sent (https://json-stat.org/format/, "index").
         label: Each code's label, e.g. ``{"PRD": "Product obtained"}``; ``None`` when
             upstream sends none.
     """
 
-    index: dict[str, int]
+    index: dict[str, int] | list[str]
     label: dict[str, str] | None = None
+
+    def codes(self) -> list[str]:
+        """The codes in the order of their positions, from either form of ``index``."""
+        index = self.index
+        return list(index) if isinstance(index, list) else sorted(index, key=index.__getitem__)
 
 
 class Dimension(UpstreamModel):
@@ -223,6 +230,17 @@ class Observation(UpstreamModel):
     status: str | None
 
 
+def _cells[T](cells: Mapping[str, T | None] | list[T | None]) -> dict[int, T]:
+    """The cells of ``value`` or ``status`` that hold something, by their index.
+
+    From the sparse object, keyed by the index as printed, or from the dense array, one
+    entry per cell; ``None`` is a JSON-stat null in either.
+    """
+    if isinstance(cells, list):
+        return {cell: item for cell, item in enumerate(cells) if item is not None}
+    return {int(key): item for key, item in cells.items() if item is not None}
+
+
 class Cube(UpstreamModel):
     """A JSON-stat 2.0 dataset as the Statistics API serves it.
 
@@ -249,7 +267,9 @@ class Cube(UpstreamModel):
             dimension carries units and flags among its measures; JSON-stat's dense form,
             one entry per cell with ``None`` for a null, is read too.
         status: The cells that have a status, by cell index, e.g. ``{"64": "|C"}``;
-            ``None`` when upstream sends no ``status`` member (the empty cube).
+            ``None`` when upstream sends no ``status`` member (the empty cube). JSON-stat's
+            dense form, one entry per cell with ``None`` where a cell has none, is read
+            too and kept as sent (https://json-stat.org/format/, "status").
         id: The dimension codes in order, e.g. ``["freq", "milkitem", "dairyprod",
             "unit", "geo", "time"]``.
         size: The number of codes of each dimension, in the same order, e.g.
@@ -267,7 +287,7 @@ class Cube(UpstreamModel):
     source: str | None = None
     updated: datetime | None = None
     value: dict[str, int | float | str | None] | list[int | float | str | None]
-    status: dict[str, str] | None = None
+    status: dict[str, str] | list[str | None] | None = None
     id: list[str]
     size: list[int]
     dimension: dict[str, Dimension]
@@ -282,19 +302,23 @@ class Cube(UpstreamModel):
             dimension = self.dimension.get(code)
             if dimension is None:
                 raise ValueError(f"dimension {code!r} is named in id but not described")
-            if sorted(dimension.category.index.values()) != list(range(count)):
+            index = dimension.category.index
+            if isinstance(index, list) and len(set(index)) != len(index):
+                raise ValueError(f"dimension {code!r}: category.index lists a code twice")
+            positions = list(range(len(index))) if isinstance(index, list) else index.values()
+            if sorted(positions) != list(range(count)):
                 raise ValueError(
                     f"dimension {code!r}: category.index does not hold the positions 0 to "
                     f"{count - 1} that size gives"
                 )
         cells = math.prod(self.size)
-        if isinstance(self.value, list):
-            if len(self.value) != cells:
-                raise ValueError(f"value lists {len(self.value)} cells, size gives {cells}")
-            keys: set[str] = set()
-        else:
-            keys = set(self.value)
-        keys |= set(self.status or {})
+        keys: set[str] = set()
+        for member, cell_map in (("value", self.value), ("status", self.status)):
+            if isinstance(cell_map, list):
+                if len(cell_map) != cells:
+                    raise ValueError(f"{member} lists {len(cell_map)} cells, size gives {cells}")
+            elif cell_map is not None:
+                keys |= set(cell_map)
         for key in keys:
             if not (key.isascii() and key.isdigit()) or int(key) >= cells:
                 raise ValueError(f"cell index {key!r} is not one of the {cells} cells")
@@ -307,17 +331,13 @@ class Cube(UpstreamModel):
         yielded; a cell with a status and no value is, with ``value`` ``None``. The
         cube keeps everything, so nothing is lost.
         """
-        if isinstance(self.value, list):
-            valued = {i: v for i, v in enumerate(self.value) if v is not None}
-        else:
-            valued = {int(key): v for key, v in self.value.items() if v is not None}
-        flagged = {int(key): text for key, text in (self.status or {}).items()}
+        valued: dict[int, int | float | str] = _cells(self.value)
+        flagged: dict[int, str] = {} if self.status is None else _cells(self.status)
         codes: list[list[str]] = []
         labels: list[dict[str, str]] = []
         for name in self.id:
             category = self.dimension[name].category
-            ordered = sorted(category.index, key=category.index.__getitem__)
-            codes.append(ordered)
+            codes.append(category.codes())
             labels.append(category.label or {})
         strides = [math.prod(self.size[k + 1 :]) for k in range(len(self.size))]
         for cell in sorted(valued.keys() | flagged.keys()):
