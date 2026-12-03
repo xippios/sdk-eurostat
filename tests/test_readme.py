@@ -247,10 +247,9 @@ def test_each_documented_form_is_placed_beside_its_task() -> None:
 def test_each_sentence_on_what_a_caller_cannot_set_cites_its_issue() -> None:
     """A documented parameter that a caller cannot set yet stands while the scope names it
     with its public issue (sdk-core ADR-0060, decision 8;
-    https://github.com/xippios/sdk-core/issues/611)."""
-    sentences = cannot()
-    assert sentences, "the scope says what a caller cannot set"
-    assert [sentence for sentence in sentences if not ISSUE.search(sentence)] == []
+    https://github.com/xippios/sdk-core/issues/611); a scope that leaves no such parameter
+    has no such sentence."""
+    assert [sentence for sentence in cannot() if not ISSUE.search(sentence)] == []
 
 
 def test_the_two_country_lists_hold_the_codes_the_texts_name() -> None:
