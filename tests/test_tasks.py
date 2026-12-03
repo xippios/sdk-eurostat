@@ -2176,11 +2176,11 @@ SETTINGS: list[tuple[str, dict[str, Any], str]] = [
     ("provider_ESTAT", {"provider_ref": "ESTAT"}, ""),
     ("json", {"format": DataFormat.JSON}, ""),
 ]
-"""Each setting of the data query that run B recorded alone on apro_mk_cola's slice, sent
-without ``compressed``: the case, the call's argument and what it adds to the query."""
+"""Each setting of the data query, each recorded alone on apro_mk_cola's slice, sent without
+``compressed``: the case, the call's argument and what it adds to the query."""
 SAME_SLICE = f"{MILK_SLICE}_provider_ESTAT"
-"""The slice recorded in the same run with ``providerRef`` ESTAT, the agency of every
-dataflow, whose file the other settings are compared with."""
+"""The slice recorded with ``providerRef`` ESTAT, the agency of every dataflow, whose file
+the other settings are compared with."""
 
 
 def download_slice(tmp_path: Path, **settings: Any) -> tuple[Path, Any]:

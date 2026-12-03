@@ -1,7 +1,7 @@
 """Public API: ``__version__`` and the task functions re-exported here (conventions §2).
 
-Upstream: Eurostat dissemination API. ``parse.parse_sdmx_csv`` reads the files the bulk
-task ``download_dataset`` writes.
+Upstream: Eurostat dissemination API. ``parse.parse_sdmx_csv`` and ``parse.parse_json_stat``
+read the files the bulk task ``download_dataset`` writes, SDMX-CSV and JSON-stat.
 """
 
 from xippios.eurostat._version import __version__

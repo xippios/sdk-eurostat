@@ -48,9 +48,9 @@ src/xippios/eurostat/
                    as detail writes it, and last_update_as_printed, the first row's LAST
                    UPDATE as printed, download_dataset's meta.vintage
     json_stat.py   parse_json_stat, the JSON-stat file that download_dataset writes with
-                   format JSON, gzip or plain, read whole into a Cube, and
-                   updated_as_printed, its updated as printed, download_dataset's
-                   meta.vintage
+                   format JSON, gzip or plain, read whole into a list of one Cube, and
+                   read_updated, its updated as printed and as read from one read,
+                   download_dataset's meta.vintage and meta.published_at
     sdmx_structure.py  parse_sdmx_structure, an SDMX-ML 2.1 structure message read with
                    ElementTree into SdmxStructure, a document type refused (ADR-0001)
   params.py        CODELISTS, each codelist's base and dimension, which get_data's check of a
@@ -75,7 +75,7 @@ tests/
                    holds a gzip body, stored base64, and content_constraint_query/DS-045409.json
                    a sample of its answer, cut by whole elements
   fixtures/files/  a sample of each file kind the parsers and the reference script read,
-                   <kind>/<case>.*: toc/, codelist/ and sdmx-csv/
+                   <kind>/<case>.*: toc/, codelist/, sdmx-csv/ and json-stat/
   test_client.py   classify against the recorded refusals and the documented ones, and the
                    order of the two bases for a codelist
   test_models.py   Cube against the recorded answers and JSON-stat's array forms built
@@ -86,8 +86,8 @@ tests/
                    no dated note of what Eurostat answered outside it, and each citation
                    of a note by its heading
   test_parse.py    parse_sdmx_csv on the samples under tests/fixtures/files/sdmx-csv/ and
-                   the guide's layouts, and parse_json_stat on the recorded data query in
-                   JSON-stat
+                   the guide's layouts, and parse_json_stat and read_updated on the sample
+                   under tests/fixtures/files/json-stat/
   test_readme.py   README.md's scope against the snapshot's WADL files and guide pages:
                    each documented operation once, each parameter and each form of format
                    that a task takes or the scope places beside it, and the two country

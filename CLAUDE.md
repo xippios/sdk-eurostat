@@ -18,7 +18,7 @@ this file.
 | Credentials | none; the API is open |
 | Rate limit | 30 requests per minute, burst 1; a self-imposed pace, upstream documents no rate in numbers (sdk-core ADR-0033); the user guide states a fair-use rule without a number: past thresholds it does not give on concurrent requests, requests and extraction cost per day, 7 and 30 days, requests are answered asynchronously (`docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md`, "Fair use of the service"); enforced client-side in `_client.py` |
 | Write tools | no, this package is read-only |
-| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes, gzip-compressed by default (`compressed=true`) and plain with `compressed=False`, the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, with `TIME_PERIOD` and `OBS_VALUE` or without them, as `detail="serieskeysonly"` or `"nodata"` writes it; the JSON-stat dataset that it writes with `format="JSON"`, the file kind `json-stat`, gzip or plain, read whole into a `Cube` by `parse/json_stat.py`; the parser tests read the samples under `tests/fixtures/files/`, those of `sdmx-csv` and of two of the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020), and the data query recorded in JSON-stat under `tests/fixtures/data_query/`; the script's third answer, the Comext base's list of its dataflows in JSON, is read by `models.DataflowCollection`, its recording under `tests/fixtures/dataflow_query/`; and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's structure queries, read by `parse/sdmx_structure.py` with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
+| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes, gzip-compressed by default (`compressed=true`) and plain with `compressed=False`, the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, with `TIME_PERIOD` and `OBS_VALUE` or without them, as `detail="serieskeysonly"` or `"nodata"` writes it; the JSON-stat dataset that it writes with `format="JSON"`, the file kind `json-stat`, gzip or plain, read whole into a list of one `Cube` by `parse/json_stat.py`; the parser tests read the samples under `tests/fixtures/files/`, those of `sdmx-csv/` and `json-stat/`, the bodies of recorded data queries, and of two of the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020); the script's third answer, the Comext base's list of its dataflows in JSON, is read by `models.DataflowCollection`, its recording under `tests/fixtures/dataflow_query/`; and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's structure queries, read by `parse/sdmx_structure.py` with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API.
@@ -93,10 +93,12 @@ for a code that matches nothing, the shapes of its refusals and of its asynchron
 answers, how the Comext base judges a query's size before its dimensions, the page that
 refuses a URL too long, SDMX-CSV's media type, the file that a queued query is answered
 with later, a whole dataset without a key, the cell that `label=both` writes, a codelist's
-one version, the codelists that the Comext base's data structures name, the SOAP fault of
-a structure query, what a Comext dataflow lacks and the Comext base's list of its
-dataflows in JSON. This section holds what the package does with it and cites a note by
-its heading.
+one version, the main base's refusal of CXT_FREQ, the English labels of a codelist in
+French or German, the codelists that the Comext base's data structures name, the SOAP
+fault of a structure query, what a Comext dataflow lacks, the Comext base's list of its
+dataflows in JSON, a leaf's empty number of values, the Comext base's HTTP 404 for the
+table of contents and the website's request budget. This section holds what the package
+does with it and cites a note by its heading.
 
 `get_data` checks before its request the codes of each filter whose dimension exactly one
 packaged codelist of the dataset's base feeds (`tasks.CHECKED_FILTERS`): a code the
@@ -157,13 +159,17 @@ at HTTP 400 stays core's `UpstreamError`.
 `download_dataset` takes each setting of the data query by the name that the user guide,
 the WADL or the Open API document gives it, in snake case, and each left at its default
 sends what it sent before it took one. `lang` takes `Lang`'s capitals, as `get_data` does,
-and sends the data query's small letters; `compressed=False` leaves the parameter out,
-since the guide documents `compressed=true` alone; `provider_ref` is the path's segment
-after the key and takes a key. The release comes from the file through the parser of its
-form: an SDMX-CSV file's first `LAST UPDATE`, which Eurostat prints without a zone, and a
-JSON-stat dataset's `updated`, with its zone. With `label="both"` each cell of a dimension
-holds its code and its name, which `parse_sdmx_csv` reads as written ("A data query with
-`label=both` writes a code and its name in one column").
+and sends the data query's small letters; `compressed=True` asks for either form
+gzip-compressed, since the guide documents the parameter for the data query without
+naming a form, as it names SDMX-CSV and TSV for `returnData`, and `compressed=False`
+leaves it out, since the guide documents `compressed=true` alone; `provider_ref` is the
+path's segment after the key and takes a key. The release comes from the file through
+the parser module of its form: an SDMX-CSV file's first `LAST UPDATE`, which Eurostat
+prints without a zone, read with the header and that row alone, and a JSON-stat
+dataset's `updated`, with its zone, by `parse.json_stat.read_updated`, which reads the
+file whole once, as JSON is read, without the cube. With `label="both"` each cell of a
+dimension holds its code and its name, which `parse_sdmx_csv` reads as written ("A data
+query with `label=both` writes a code and its name in one column").
 
 `get_dataset_structure` and `list_dataset_codes` read a dataset's structure in SDMX-ML, the
 one form that holds it (ADR-0001), through `api.sdmx.dataflow_query` and
@@ -190,8 +196,8 @@ checks.
 
 `tests/fixtures/files/<kind>/<case>.*` are the parser tests' samples, never written by
 hand: `toc/` and `codelist/` of the answers `scripts/refresh_reference.py` reads, cut by
-its `--samples` run from the answers it packaged; `sdmx-csv/` the response bodies of the
-recorded `tests/fixtures/data_query/` exchanges, byte for byte.
+its `--samples` run from the answers it packaged; `sdmx-csv/` and `json-stat/` the
+response bodies of the recorded `tests/fixtures/data_query/` exchanges, byte for byte.
 `tests/fixtures/files/README.md` gives each one's release, URL, sha256 and fetch time
 (sdk-core ADR-0020 decision 6).
 

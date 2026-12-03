@@ -259,8 +259,10 @@ end_period=None, first_n_observations=None, last_n_observations=None, detail=Non
 return_data=None, lang=None, label=None, format="SDMX-CSV", compressed=True, dest)` sends
 one SDMX 2.1 data query (`dataQuery`, `sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), by
 default with `format=SDMX-CSV` and `compressed=true`, and streams the answer to `dest`,
-never holding it in memory or caching it; it returns core's `Downloaded` (path, size, content type,
-Eurostat's file name, retrieval time). It is a bulk task: Python only, so the MCP server
+never holding it in memory or caching it; it returns core's `Downloaded` (path, size,
+content type, Eurostat's file name, retrieval time). The release is then read from the
+file: an SDMX-CSV file's header and first row alone, a JSON-stat file whole, once, as JSON
+is read. It is a bulk task: Python only, so the MCP server
 and the router skip it and no agent is handed a file path. `key` is Eurostat's series
 key, the dimensions but time in the dataset's order, dot-separated, empty for every code
 of a dimension, `+` between codes (`"A...THS_T.AT+DE"`); `""` downloads the whole
@@ -278,12 +280,15 @@ any other is refused before the request. With `label="both"` Eurostat writes a
 dimension's code and its name in one cell, `"AT:Austria"` (`docs/upstream/OBSERVED.md`,
 "A data query with `label=both` writes a code and its name in one column"). `format`,
 `DataFormat`, is `"SDMX-CSV"` or `"JSON"`, a JSON-stat dataset, which
-`parse_json_stat(path)` reads whole into a `Cube`, gzip-compressed or plain;
+`parse_json_stat(path)` reads whole into a list of one `Cube`, telling a gzip file from a
+plain one by its first bytes. `compressed=True` asks for either form gzip-compressed, as
+the user guide documents the parameter for the data query without naming a form;
 `compressed=False` leaves the parameter out, and Eurostat answers the plain file. A
 setting left at its default sends what `download_dataset` sent before it took one.
 `meta.vintage` is the file's release as printed and `meta.published_at` the same time: an
 SDMX-CSV file's `LAST UPDATE`, which Eurostat prints without a zone, and a JSON-stat
-dataset's `updated`, with its zone; both are `None` for an SDMX-CSV file without a row. A query Eurostat would answer asynchronously raises
+dataset's `updated`, with its zone; both are `None` for an SDMX-CSV file without a row.
+A query Eurostat would answer asynchronously raises
 `AsynchronousResponse`, an `InvalidRequestError`, which says to send the same request again
 later, when Eurostat answers it with the file it prepared meanwhile, or to narrow it; one it
 refuses as too large raises `QueryTooLarge`, naming how to narrow it, and a code that the

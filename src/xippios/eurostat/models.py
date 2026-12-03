@@ -231,7 +231,10 @@ class Label(StrEnum):
     NAME = "name"
     """One column for each dimension or attribute, holding the localized name."""
     BOTH = "both"
-    """Two columns for each dimension or attribute, the code and the localized name."""
+    """The code and the localized name, which the Open API document puts in two columns:
+    Eurostat writes them in one cell of each dimension, joined by a colon, and an attribute
+    as its code (``docs/upstream/OBSERVED.md``, "A data query with `label=both` writes a code
+    and its name in one column")."""
 
 
 class Category(UpstreamModel):

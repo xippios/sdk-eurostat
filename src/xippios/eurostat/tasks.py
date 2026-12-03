@@ -152,8 +152,8 @@ from xippios.eurostat.models import (
     SdmxDimension,
     SdmxStructure,
 )
-from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv
-from xippios.eurostat.parse.json_stat import updated_as_printed
+from xippios.eurostat.parse import parse_sdmx_csv
+from xippios.eurostat.parse.json_stat import read_updated
 from xippios.eurostat.parse.sdmx_csv import last_update_as_printed
 
 __all__ = [
@@ -1321,19 +1321,20 @@ list_dataset_codes = sync(list_dataset_codes_async)
 
 
 def _file_release(path: Path, form: DataFormat) -> tuple[str | None, datetime | None]:
-    """The file's release as printed and as read, through the parser of its form.
+    """The file's release as printed and as read, through the parser module of its form.
 
-    SDMX-CSV's first row's ``LAST UPDATE``, a naive time, or JSON-stat's ``updated``, with
-    Eurostat's zone; ``(None, None)`` for an SDMX-CSV file without a row and a JSON-stat
-    one without ``updated``.
+    SDMX-CSV's first row's ``LAST UPDATE``, a naive time, read with the header and that row
+    alone, or JSON-stat's ``updated``, with Eurostat's zone, read with ``read_updated`` from
+    the document, which JSON holds whole once; ``(None, None)`` for an SDMX-CSV file
+    without a row and a JSON-stat one without ``updated``.
 
     Raises:
-        ValidationError: The file is not of its form as the parser reads it: for SDMX-CSV
+        ValidationError: The file is not of its form as its module reads it: for SDMX-CSV
             its header or first row, a ``LAST UPDATE`` printed in another form among them,
-            for JSON-stat the whole dataset.
+            for JSON-stat a file that is no JSON or an ``updated`` that is no ISO 8601 time.
     """
     if form is DataFormat.JSON:
-        return updated_as_printed(path), parse_json_stat(path).updated
+        return read_updated(path)
     with closing(parse_sdmx_csv(path)) as rows:
         first = next(rows, None)
     if first is None:
@@ -1421,10 +1422,12 @@ async def download_dataset_async(
     (``sdmx/2.1/data/{flowRef}/{key}?format=SDMX-CSV&compressed=true`` by default), on
     Eurostat's Comext base for a ``DS-`` dataset (Comext trade, Prodcom production, e.g.
     ``"DS-059358"``) and on the main base for any other, streamed to ``dest``, never held
-    in memory or cached; the file holds the answer as Eurostat sends
-    it, gzip-compressed whatever ``dest``'s name unless ``compressed`` is ``False``, and
+    in memory or cached; the file holds the answer as Eurostat sends it, gzip-compressed
+    whatever ``dest``'s name unless ``compressed`` is ``False``, and
     ``parse_sdmx_csv(result.data.path)`` from ``xippios.eurostat.parse`` reads an SDMX-CSV
-    file row by row, ``parse_json_stat`` a JSON-stat one whole. ``result.data`` is core's
+    file row by row, ``parse_json_stat`` a JSON-stat one whole. The release is read from
+    the written file: an SDMX-CSV file's header and first row alone, a JSON-stat file whole,
+    once, as JSON is read, for its ``updated``. ``result.data`` is core's
     ``Downloaded``: the path, its size, the content type and Eurostat's file name
     (``"estat_apro_mk_cola_filtered_en.csv.gz"``). For SDMX-CSV ``meta.vintage`` is the
     first row's ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``, day first) and
@@ -1487,7 +1490,9 @@ async def download_dataset_async(
         format: The file's form: ``"SDMX-CSV"``, the default, or ``"JSON"``, JSON-stat;
             Eurostat's ``format``.
         compressed: ``True``, the default, asks for the file gzip-compressed
-            (``compressed=true``); ``False`` sends nothing, for the plain file.
+            (``compressed=true``), in either form, as the user guide documents the
+            parameter for the data query without naming a form; ``False`` sends nothing,
+            for the plain file.
         dest: The file to write, e.g. ``"apro_mk_cola.csv.gz"`` or
             ``Path("data") / "ef_m_farmleg.csv.gz"``, in a directory that exists; a file
             there is replaced once the download is complete.
