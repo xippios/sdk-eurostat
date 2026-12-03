@@ -2336,12 +2336,30 @@ def test_download_dataset_in_json_stat_reads_its_release_from_updated(
     dest, result = download_slice(tmp_path, format="JSON")
     assert result.data.content_type == "application/json"
     assert result.data.filename == "estat_apro_mk_cola_filtered_en.json"
-    cube = parse_json_stat(dest)
-    assert cube == Cube.model_validate_json(recorded_data(case).response.content)
+    assert parse_json_stat(dest) == [Cube.model_validate_json(recorded_data(case).response.content)]
     printed = json.loads(recorded_data(case).response.body)["updated"]
     assert result.meta.vintage == printed
-    assert result.meta.published_at == datetime.fromisoformat(printed) == cube.updated
+    assert result.meta.published_at == datetime.fromisoformat(printed)
     assert result.meta.published_at_naive is False
+
+
+def test_download_dataset_in_json_stat_refuses_an_updated_it_cannot_read(
+    respx_mock: respx.MockRouter, tmp_path: Path
+) -> None:
+    """NOT RECORDED: the recorded JSON-stat answer with its ``updated`` printed day first in
+    memory, served with its recorded headers (conventions §10, kind 4). The file is written
+    and stays at ``dest``; the refusal names the file and the member, never the text."""
+    recorded = recorded_data(f"{MILK_SLICE}_json")
+    document = json.loads(recorded.response.body)
+    document["updated"] = "05.11.2026 11:00"
+    body = json.dumps(document).encode()
+    respx_mock.route(method="GET", host="ec.europa.eu").mock(
+        return_value=httpx.Response(200, headers=recorded.response.headers, content=body)
+    )
+    with pytest.raises(ValidationError) as refused:
+        download_slice(tmp_path, format="JSON")
+    assert str(refused.value) == "eurostat: slice has an updated that is not an ISO 8601 time"
+    assert (tmp_path / "slice").read_bytes() == body, "the file stays at dest"
 
 
 ASYNCHRONOUS_SDMX = "DS-045409_asynchronous"

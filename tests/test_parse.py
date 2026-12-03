@@ -1,4 +1,5 @@
-"""``parse_sdmx_csv`` on the SDMX-CSV samples and on the user guide's documented layouts.
+"""``parse_sdmx_csv`` on the SDMX-CSV samples and on the user guide's documented layouts, and
+``parse_json_stat`` on the JSON-stat sample.
 
 The samples under ``tests/fixtures/files/sdmx-csv/`` are the response bodies of the
 recorded ``dataQuery`` exchanges (``tests/fixtures/data_query/``), plain and
@@ -6,8 +7,10 @@ recorded ``dataQuery`` exchanges (``tests/fixtures/data_query/``), plain and
 base; Prodcom's DS-059358 on the Comext base, whose ``OBS_VALUE`` is text where the
 indicator is a unit or a flag (``KG``, ``:E``) and which has no attribute column; and
 Comext trade's DS-045409 on the same base, monthly, with ``partner`` and ``flow`` among
-its dimensions and no attribute column either; ``tests/fixtures/files/README.md`` gives
-their provenance (sdk-core ADR-0020 decision 6). The
+its dimensions and no attribute column either. The sample under
+``tests/fixtures/files/json-stat/`` is the body of the data query recorded with
+``format=JSON``, byte for byte, apro_mk_cola's slice as one JSON-stat dataset.
+``tests/fixtures/files/README.md`` gives their provenance (sdk-core ADR-0020 decision 6). The
 tests assert the parser's shape against the sample's own text, read here with the
 standard library's ``csv``, never values or sizes typed into a test (conventions §10).
 ``test_documented_shape_*`` read the user guide's SDMX-CSV examples verbatim from the
@@ -15,8 +18,7 @@ snapshot at test time, neither recorded nor hand-written: a dataset whose attrib
 differ from apro_mk_cola's, and its series without observations, as ``detail`` makes them.
 A sample changed in memory to show a refusal, handed straight to the parser, is an input of
 the test, and its test's docstring says so in conventions §10's sentence (sdk-core
-ADR-0064). ``parse_json_stat`` reads the data query recorded with ``format=JSON`` written to
-a file, an input of the test too.
+ADR-0064); so is the JSON-stat sample gzip-compressed or cut in memory.
 """
 
 import csv
@@ -37,7 +39,7 @@ from xippios.core.testing import load_fixture
 
 from xippios.eurostat.models import Cube, SdmxCsvRow
 from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv, sdmx_csv
-from xippios.eurostat.parse.json_stat import updated_as_printed
+from xippios.eurostat.parse.json_stat import read_updated
 
 TESTS = Path(__file__).parent
 FIXTURES = TESTS / "fixtures"
@@ -48,6 +50,9 @@ PRODCOM_PLAIN = SAMPLES / "DS-059358_A_AT_10411200_2022_2023.csv"
 PRODCOM_PACKED = SAMPLES / "DS-059358_A_AT_10411200_2022_2023.csv.gz"
 TRADE_PLAIN = SAMPLES / "DS-045409_M_AT_DE_15071090_2023.csv"
 TRADE_PACKED = SAMPLES / "DS-045409_M_AT_DE_15071090_2023.csv.gz"
+CUBE = FIXTURES / "files" / "json-stat" / "apro_mk_cola_AT_THS_T_2022_2023.json"
+"""The sample of the file kind ``json-stat``, the JSON-stat file that ``download_dataset``
+writes with ``format="JSON"`` and ``parse_json_stat`` reads."""
 RECORDED = {
     PLAIN: FIXTURES / "data_query" / "apro_mk_cola_AT_THS_T_2022_2023.json",
     PACKED: FIXTURES / "data_query" / "apro_mk_cola_AT_THS_T_2022_2023_compressed.json",
@@ -55,6 +60,7 @@ RECORDED = {
     PRODCOM_PACKED: FIXTURES / "data_query" / "DS-059358_A_AT_10411200_2022_2023_compressed.json",
     TRADE_PLAIN: FIXTURES / "data_query" / "DS-045409_M_AT_DE_15071090_2023.json",
     TRADE_PACKED: FIXTURES / "data_query" / "DS-045409_M_AT_DE_15071090_2023_compressed.json",
+    CUBE: FIXTURES / "data_query" / "apro_mk_cola_AT_THS_T_2022_2023_json.json",
 }
 PAIRS = [(PLAIN, PACKED), (PRODCOM_PLAIN, PRODCOM_PACKED), (TRADE_PLAIN, TRADE_PACKED)]
 DATA_QUERY = TESTS.parents[0] / "docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1"
@@ -446,25 +452,36 @@ def test_parse_sdmx_csv_refuses_csv_the_csv_module_cannot_read(
     )
 
 
-CUBE = FIXTURES / "data_query" / "apro_mk_cola_AT_THS_T_2022_2023_json.json"
-"""The data query recorded with ``format=JSON``, the JSON-stat file that ``download_dataset``
-writes and ``parse_json_stat`` reads."""
-
-
 @pytest.mark.parametrize("packed", [False, True], ids=["plain", "gzip"])
 def test_parse_json_stat_reads_the_dataset_whole(tmp_path: Path, packed: bool) -> None:
-    """The file is told gzip or plain by its first bytes, and read as one ``Cube``, its
-    ``updated`` as printed beside it. The recorded JSON-stat answer of the data query,
-    written to a file as it came, and gzip-compressed for the second case, is an input of
-    the test, not an answer from Eurostat."""
-    body = load_fixture(CUBE).response.content
+    """The file is told gzip or plain by its first bytes, and read whole as a list of one
+    ``Cube``, the dataset, the form of a parser of conventions §2; ``read_updated`` gives
+    its ``updated`` as printed and as read, from one read of the file, without the cube.
+    The sample, and the sample gzip-compressed for the second case, is an input of the
+    test, not an answer from Eurostat."""
+    body = CUBE.read_bytes()
     path = write(tmp_path / "cube", body, packed=packed)
-    cube = parse_json_stat(path)
-    assert cube == Cube.model_validate_json(body)
+    cubes = parse_json_stat(path)
+    assert cubes == [Cube.model_validate_json(body)]
     printed = json.loads(body)["updated"]
-    assert updated_as_printed(path) == printed
-    assert cube.updated == datetime.fromisoformat(printed)
-    assert parse_json_stat(str(path)) == cube, "a path as text works too"
+    assert read_updated(path) == (printed, cubes[0].updated)
+    assert cubes[0].updated == datetime.fromisoformat(printed)
+    assert cubes[0].updated is not None
+    assert cubes[0].updated.utcoffset() is not None, "with the zone Eurostat prints"
+    assert parse_json_stat(str(path)) == cubes, "a path as text works too"
+    assert read_updated(str(path)) == read_updated(path)
+
+
+def test_read_updated_refuses_an_updated_it_cannot_read(tmp_path: Path) -> None:
+    """An ``updated`` that is no ISO 8601 time is refused, naming the file and the member,
+    never the text. The sample with its ``updated`` printed day first in memory is an input
+    of the test, not an answer from Eurostat."""
+    document = json.loads(CUBE.read_bytes())
+    document["updated"] = "05.11.2026 11:00"
+    path = write(tmp_path / "cube.json", json.dumps(document).encode(), packed=False)
+    with pytest.raises(ValidationError) as refused:
+        read_updated(path)
+    assert str(refused.value) == ("eurostat: cube.json has an updated that is not an ISO 8601 time")
 
 
 def test_parse_json_stat_refuses_what_is_no_json_stat_dataset(tmp_path: Path) -> None:
@@ -475,12 +492,12 @@ def test_parse_json_stat_refuses_what_is_no_json_stat_dataset(tmp_path: Path) ->
     with pytest.raises(ValidationError, match=rf"^eurostat: {re.escape(PLAIN.name)} is not JSON: "):
         parse_json_stat(PLAIN)
     with pytest.raises(ValidationError, match=r"is not JSON: "):
-        updated_as_printed(PLAIN)
-    packed = gzip.compress(load_fixture(CUBE).response.content)
+        read_updated(PLAIN)
+    packed = gzip.compress(CUBE.read_bytes())
     cut = write(tmp_path / "cut.json.gz", packed[: len(packed) // 2], packed=False)
     with pytest.raises(ValidationError, match=r"cut\.json\.gz is not a whole gzip file"):
         parse_json_stat(cut)
     codelist = FIXTURES / "files" / "codelist" / "statinfo.json"
     with pytest.raises(ValidationError, match=r"^eurostat json-stat: "):
         parse_json_stat(codelist)
-    assert updated_as_printed(codelist) is None, "a document without updated"
+    assert read_updated(codelist) == (None, None), "a document without updated"
