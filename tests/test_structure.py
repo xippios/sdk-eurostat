@@ -778,6 +778,23 @@ def test_an_update_that_is_no_iso_time_is_refused_as_validation_error(
     assert len(respx_mock.calls) == 1
 
 
+@pytest.mark.parametrize("task", [get_dataset_structure, list_dataset_codes])
+def test_an_update_without_a_zone_is_kept_as_printed(
+    respx_mock: respx.MockRouter, task: Any
+) -> None:
+    """A time printed without a zone stays naive, flagged, and no zone is invented
+    (sdk-core ADR-0041, decision 2), as ``download_dataset`` keeps its ``LAST UPDATE``."""
+    respx_mock.get(url__startswith=MILK_DATAFLOW).mock(
+        return_value=update_data_changed("2026-11-05T11:00:00")
+    )
+    result = task("apro_mk_cola")
+    assert result.meta.vintage == "2026-11-05T11:00:00"
+    assert result.meta.published_at == datetime(2026, 11, 5, 11, 0)
+    assert result.meta.published_at_naive is True
+    if isinstance(result.data, DatasetStructure):
+        assert result.data.update_data == result.meta.published_at
+
+
 @pytest.mark.anyio
 async def test_get_dataset_structure_tool_answers_an_unread_update_as_text(
     respx_mock: respx.MockRouter,
