@@ -22,6 +22,14 @@ list tasks return. ``Codelist`` mirrors the SDMX 2.1 API's codelist answer in JS
 ``list_codes`` and the refresh script read; the TOC's XML is parsed in that script alone
 (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6).
 
+A dataset's structure comes in SDMX-ML alone (ADR-0001): the ``Sdmx*`` models mirror the
+elements of a structure message that ``parse.parse_sdmx_structure`` reads, the dataflow,
+its data structure, codelists, concept schemes and content constraint, under SDMX-ML's
+names snake_cased. ``DatasetStructure``, ``DatasetDimension`` and ``DatasetCode`` are what
+``get_dataset_structure`` and ``list_dataset_codes`` return: the dataflow's annotations
+under their own names and the dimensions and codes read out of the answer, ``label`` the
+name in the language asked, as Eurostat's JSON forms call it.
+
 ``SdmxCsvRow`` is one row of an SDMX-CSV 1.0 file, the SDMX 2.1 API's
 ``format=SDMX-CSV`` answer that ``download_dataset`` writes to disk and
 ``parse.parse_sdmx_csv`` reads (the user guide's ``sdmx2-1/data-query.md`` and the
@@ -45,7 +53,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Self
 
-from pydantic import Field, computed_field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, computed_field, field_validator, model_validator
 from xippios.core import UpstreamModel, parse_decimal
 
 __all__ = [
@@ -57,12 +65,26 @@ __all__ = [
     "CodelistExtension",
     "Cube",
     "Dataset",
+    "DatasetCode",
+    "DatasetDimension",
+    "DatasetStructure",
     "Dimension",
     "GeoLevel",
     "Lang",
     "LeafType",
     "Observation",
+    "SdmxAnnotation",
+    "SdmxCode",
+    "SdmxCodelist",
+    "SdmxConcept",
+    "SdmxConceptScheme",
+    "SdmxContentConstraint",
     "SdmxCsvRow",
+    "SdmxDataStructure",
+    "SdmxDataflow",
+    "SdmxDimension",
+    "SdmxRef",
+    "SdmxStructure",
 ]
 
 TOC_DATE = "%d.%m.%Y"
@@ -481,6 +503,326 @@ class Codelist(UpstreamModel):
         ``None`` when the codelist carries no such annotation.
         """
         return next((item.title for item in self.extension.annotation if item.type == type_), None)
+
+
+# SDMX-ML 2.1 structure messages, the answers of dataflowQuery and contentConstraintQuery
+# that parse.sdmx_structure reads (ADR-0001): one model per element the package reads, its
+# fields SDMX-ML's attribute and element names snake_cased.
+
+
+def _printed_time(value: object, name: str) -> object:
+    """An annotation's time as Eurostat prints it, ``"2026-11-05T11:00:00+0100"``, read.
+
+    Raises:
+        ValueError: A text that is no ISO 8601 time, which the error names, never the text.
+    """
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            raise ValueError(f"{name} is no ISO 8601 time") from None
+    return value
+
+
+class SdmxRef(UpstreamModel):
+    """A reference to another structure, SDMX-ML's ``Ref``.
+
+    Attributes:
+        id: The structure's id, e.g. ``"GEO"``.
+        agency_id: Its agency, e.g. ``"ESTAT"``; upstream's ``agencyID``, ``None`` when
+            absent.
+        version: Its version, e.g. ``"28.1"``; ``None`` when absent.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+
+
+class SdmxAnnotation(UpstreamModel):
+    """One ``c:Annotation`` of a structure, the members the package reads.
+
+    ``AnnotationText``, a text in several languages, is not read.
+
+    Attributes:
+        type: What it says, e.g. ``"UPDATE_DATA"`` or ``"OBS_COUNT"``; upstream's
+            ``AnnotationType``, ``None`` when absent.
+        title: Its value, e.g. ``"2026-11-05T11:00:00+0100"``; upstream's
+            ``AnnotationTitle``, ``None`` when absent.
+        url: A link, e.g. to the dataset's reference metadata; upstream's
+            ``AnnotationURL``, ``None`` when absent or empty.
+    """
+
+    type: str | None = Field(default=None, validation_alias="AnnotationType")
+    title: str | None = Field(default=None, validation_alias="AnnotationTitle")
+    url: str | None = Field(default=None, validation_alias="AnnotationURL")
+
+
+class SdmxCode(UpstreamModel):
+    """One ``s:Code`` of a codelist: its id and its names.
+
+    Attributes:
+        id: The code, e.g. ``"AT"``.
+        name: Its name in each language the answer gives, by ``xml:lang``, e.g.
+            ``{"en": "Austria", "de": "Österreich", "fr": "Autriche"}``; upstream's
+            ``c:Name`` elements.
+    """
+
+    id: str
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+
+
+class SdmxCodelist(UpstreamModel):
+    """One ``s:Codelist``: its identity and its codes in order.
+
+    Attributes:
+        id: The codelist's id, e.g. ``"GEO"``.
+        agency_id: Its agency, e.g. ``"ESTAT"``; upstream's ``agencyID``.
+        version: Its version, e.g. ``"28.1"``.
+        is_partial: True where the answer holds only some of its codes, those a dataset
+            uses (``detail=referencepartial``); upstream's ``isPartial``.
+        name: Its name by language, e.g. ``{"en": "Geopolitical entity (reporting)"}``.
+        codes: Its codes in upstream's order; upstream's ``s:Code`` elements.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    is_partial: bool = Field(default=False, validation_alias="isPartial")
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+    codes: list[SdmxCode] = Field(default_factory=list, validation_alias="Code")
+
+
+class SdmxConcept(UpstreamModel):
+    """One ``s:Concept`` of a concept scheme: what a dimension stands for.
+
+    Attributes:
+        id: The concept's id, the dimension's, e.g. ``"geo"``.
+        name: Its name by language, e.g. ``{"en": "Geopolitical entity (reporting)"}``.
+    """
+
+    id: str
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+
+
+class SdmxConceptScheme(UpstreamModel):
+    """One ``s:ConceptScheme``: the concepts of a data structure.
+
+    Attributes:
+        id: The scheme's id, e.g. ``"APRO_MK_COLA"``.
+        agency_id: Its agency; upstream's ``agencyID``.
+        version: Its version, e.g. ``"58.0"``.
+        concepts: Its concepts; upstream's ``s:Concept`` elements.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    concepts: list[SdmxConcept] = Field(default_factory=list, validation_alias="Concept")
+
+
+class SdmxDimension(UpstreamModel):
+    """One dimension of a data structure's ``s:DimensionList``, in key order.
+
+    An ``s:Dimension``, or the ``s:TimeDimension``, whose values are periods.
+
+    Attributes:
+        id: The dimension's id, e.g. ``"geo"`` or ``"TIME_PERIOD"``.
+        position: Its place in the key, from 1; upstream's ``position``, or the element's
+            place in the list where it states none.
+        time_dimension: True for the ``s:TimeDimension``.
+        concept: The concept it stands for, ``s:ConceptIdentity``'s ``Ref``; ``None``
+            when absent.
+        codelist: The codelist of its values, ``s:LocalRepresentation``'s
+            ``s:Enumeration`` ``Ref``; ``None`` where its representation is a text
+            format, as the time dimension's is.
+    """
+
+    id: str
+    position: int
+    time_dimension: bool = False
+    concept: SdmxRef | None = Field(default=None, validation_alias="ConceptIdentity")
+    codelist: SdmxRef | None = Field(default=None, validation_alias="Enumeration")
+
+
+class SdmxDataStructure(UpstreamModel):
+    """One ``s:DataStructure``: the dimensions of a dataset's key.
+
+    Attributes:
+        id: The data structure's id, e.g. ``"APRO_MK_COLA"``.
+        agency_id: Its agency; upstream's ``agencyID``.
+        version: Its version, e.g. ``"62.0"``.
+        dimensions: The dimensions of ``s:DimensionList`` in its order, the time dimension
+            among them.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    dimensions: list[SdmxDimension] = Field(default_factory=list, validation_alias="DimensionList")
+
+
+class SdmxDataflow(UpstreamModel):
+    """One ``s:Dataflow``: a dataset, its names, its annotations and its data structure.
+
+    Attributes:
+        id: The dataflow's id, the dataset's code in capitals, e.g. ``"APRO_MK_COLA"``.
+        agency_id: Its agency, e.g. ``"ESTAT"``; upstream's ``agencyID``.
+        version: Its version, ``"1.0"`` for each of Eurostat's.
+        name: Its title by language, e.g. ``{"en": "Production of main cows' milk
+            products - annual data", ...}``.
+        annotations: Its annotations in order, ``UPDATE_DATA`` and ``OBS_COUNT`` among
+            them.
+        structure: The data structure it uses, ``s:Structure``'s ``Ref``; ``None`` when
+            absent.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+    annotations: list[SdmxAnnotation] = Field(default_factory=list, validation_alias="Annotations")
+    structure: SdmxRef | None = Field(default=None, validation_alias="Structure")
+
+    def annotation(self, type_: str) -> str | None:
+        """The ``title`` of the first annotation of ``type_``, e.g. ``"UPDATE_DATA"``.
+
+        ``None`` when the dataflow carries no such annotation.
+        """
+        return next((item.title for item in self.annotations if item.type == type_), None)
+
+
+class SdmxContentConstraint(UpstreamModel):
+    """One ``s:ContentConstraint``: the values a dataset holds, by dimension.
+
+    Attributes:
+        id: The constraint's id, the dataset's, e.g. ``"DS-059358"``.
+        agency_id: Its agency; upstream's ``agencyID``.
+        version: Its version, e.g. ``"1.0"``.
+        key_values: The values of each dimension in the cube regions that include them
+            (``include="true"``), in the order of the ``c:KeyValue`` and ``c:Value``
+            elements, e.g. ``{"freq": ["A"], "reporter": ["AT", "BE", ...], ...}``;
+            upstream's ``s:CubeRegion``.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    key_values: dict[str, list[str]] = Field(default_factory=dict, validation_alias="CubeRegion")
+
+
+class SdmxStructure(UpstreamModel):
+    """An SDMX-ML structure message: the structures of its ``m:Structures``.
+
+    Each list holds the structures of one kind in the answer's order, empty where the
+    answer holds none: a dataflow query with ``references=descendants`` answers the
+    dataflow, its data structure, codelists and concept scheme; with
+    ``references=children`` the dataflow and its data structure; a content constraint
+    query the constraint alone.
+
+    Attributes:
+        dataflows: ``s:Dataflows``.
+        data_structures: ``s:DataStructures``.
+        codelists: ``s:Codelists``.
+        concept_schemes: ``s:Concepts``.
+        constraints: ``s:Constraints``, its content constraints.
+    """
+
+    dataflows: list[SdmxDataflow] = Field(default_factory=list, validation_alias="Dataflows")
+    data_structures: list[SdmxDataStructure] = Field(
+        default_factory=list, validation_alias="DataStructures"
+    )
+    codelists: list[SdmxCodelist] = Field(default_factory=list, validation_alias="Codelists")
+    concept_schemes: list[SdmxConceptScheme] = Field(
+        default_factory=list, validation_alias="Concepts"
+    )
+    constraints: list[SdmxContentConstraint] = Field(
+        default_factory=list, validation_alias="Constraints"
+    )
+
+
+class DatasetDimension(UpstreamModel):
+    """One dimension of a dataset, as ``get_dataset_structure`` answers it.
+
+    Attributes:
+        id: The dimension's id, as ``get_data``'s ``filters`` take it, e.g. ``"geo"``;
+            ``"TIME_PERIOD"`` for time.
+        position: Its place in the series key, from 1, the order of
+            ``download_dataset``'s ``key``; the time dimension comes last and is no part
+            of the key.
+        label: The name of its concept in the language asked, e.g. ``"Geopolitical
+            entity (reporting)"``; ``None`` where the answer holds no concept scheme, as
+            for every dimension of a ``DS-`` dataset, whose dataflow is asked with
+            ``references=children``.
+        codelist: The id of its codelist, as ``list_codes`` takes it, e.g. ``"GEO"``;
+            ``None`` for the time dimension.
+        codelist_version: The codelist's version that the data structure names, e.g.
+            ``"28.1"``; ``None`` for the time dimension.
+        code_count: How many of its codes the dataset holds; ``None`` where the answer
+            lists none, as for the time dimension on the main base.
+    """
+
+    id: str
+    position: int
+    label: str | None = None
+    codelist: str | None = None
+    codelist_version: str | None = None
+    code_count: int | None = None
+
+
+class DatasetStructure(UpstreamModel):
+    """A dataset's structure, as ``get_dataset_structure`` answers it from its dataflow.
+
+    The dataflow's title and annotations under their names snake_cased, each ``None``
+    where Eurostat prints none, as a ``DS-`` dataset prints no ``OBS_*``, and its data
+    structure's dimensions.
+
+    Attributes:
+        id: The dataset's code as Eurostat prints it, in capitals, e.g.
+            ``"APRO_MK_COLA"``; ``get_data`` takes it in any case.
+        label: Its title in the language asked, e.g. ``"Production of main cows' milk
+            products - annual data"``.
+        update_data: The last update of its data, with Eurostat's zone, e.g. 2026-11-05
+            11:00+01:00 for ``"2026-11-05T11:00:00+0100"``; upstream's ``UPDATE_DATA``.
+        update_structure: The last change of its structure; upstream's
+            ``UPDATE_STRUCTURE``.
+        obs_count: How many values it holds, e.g. ``9502``; upstream's ``OBS_COUNT``.
+        obs_period_overall_oldest: Its first period as printed, e.g. ``"1968"``;
+            upstream's ``OBS_PERIOD_OVERALL_OLDEST``.
+        obs_period_overall_latest: Its last period as printed, e.g. ``"2025"``;
+            upstream's ``OBS_PERIOD_OVERALL_LATEST``.
+        dimensions: Its dimensions in key order, the time dimension last.
+    """
+
+    id: str
+    label: str | None = None
+    update_data: datetime | None = None
+    update_structure: datetime | None = None
+    obs_count: int | None = None
+    obs_period_overall_oldest: str | None = None
+    obs_period_overall_latest: str | None = None
+    dimensions: list[DatasetDimension]
+
+    @field_validator("update_data", "update_structure", mode="before")
+    @classmethod
+    def _printed(cls, value: object, info: ValidationInfo) -> object:
+        """Eurostat's print of a time, with its zone, ``"+0100"`` among the forms read."""
+        return _printed_time(value, str(info.field_name).upper())
+
+
+class DatasetCode(UpstreamModel):
+    """One code that a dataset holds, as ``list_dataset_codes`` answers it.
+
+    Attributes:
+        dimension: The dimension's id, e.g. ``"geo"``.
+        code: The code, as a filter of that dimension takes it, e.g. ``"AT"``.
+        label: Its label in the language asked, e.g. ``"Austria"``; ``None`` where
+            Eurostat gives none, as for a period.
+    """
+
+    dimension: str
+    code: str
+    label: str | None = None
 
 
 class SdmxCsvRow(UpstreamModel):

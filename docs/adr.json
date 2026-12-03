@@ -1,3 +1,18 @@
 {
-  "records": []
+  "records": [
+    {
+      "id": "ADR-0001",
+      "number": 1,
+      "title": "A dataset's structure is read from Eurostat's SDMX-ML at run time",
+      "path": "docs/adr/0001-a-dataset-s-structure-is-read-from-eurostat-s-sdmx-ml-at-run.md",
+      "status": "Accepted",
+      "date": "2026-12-03",
+      "decided_by": "https://github.com/xippios/sdk-eurostat/issues/105",
+      "amended": [],
+      "amends": [],
+      "supersedes": [],
+      "other": [],
+      "superseded_by": null
+    }
+  ]
 }

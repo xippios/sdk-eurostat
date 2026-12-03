@@ -24,9 +24,9 @@ The lists (conventions §3, sdk-core ADR-0041):
   English titles of the folders above it joined with ``" > "`` (``path``), ``lastUpdate``
   and ``lastModified``, printed day first and read into dates, which ``toc.json`` holds as
   ISO dates (``Dataset``, ``dump_upstream``), and ``dataStart``, ``dataEnd`` and ``values``
-  as printed. This script is the only code that parses XML, so the package parses none at
-  run time (decision D1 of
-  https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision 3).
+  as printed. The table of contents is parsed here alone (decision D1 of
+  https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision 3); at run
+  time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001).
 - ``<codelist>.json``: one codelist each, the latest version in JSON-stat through
   ``api.sdmx.code_list_query`` with English labels (decisions D1 and D2 of
   https://github.com/xippios/sdk-eurostat/pull/6), its codes and labels in upstream's

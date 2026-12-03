@@ -16,21 +16,28 @@ src/xippios/eurostat/
   _client.py       the one client of both base URLs, url_for, which sends a DS- code to the
                    Comext base, codelist_bases, the order in which the two are asked for a
                    codelist, and classify, which maps EXTRACTION_TOO_BIG to core's
-                   QueryTooLarge and a codelist's 404 without a fault to its UpstreamError
-  errors.py        the Statistics API's fault model and its parsing, for classify
+                   QueryTooLarge, a 404 with a SOAP fault to NotFoundError and a
+                   codelist's 404 without a fault to its UpstreamError
+  errors.py        the Statistics API's fault model and its parsing, the SOAP fault's
+                   too, for classify
   models.py        Cube, the JSON-stat 2.0 dataset, Codelist, Code, Dataset and SdmxCsvRow,
-                   and the value sets written by hand, Lang, GeoLevel and LeafType
+                   the Sdmx* models of a structure message, DatasetStructure,
+                   DatasetDimension and DatasetCode, and the value sets written by hand,
+                   Lang, GeoLevel and LeafType
   api/
     statistics.py  getData, statistics/1.0/data/{datasetCode}: the cube with its updated
                    as printed, a PrintedCube
-    sdmx.py        codeListQuery, one codelist in one version and language, and dataQuery,
-                   a data query streamed as SDMX-CSV to a file
+    sdmx.py        codeListQuery, one codelist in one version and language, dataflowQuery
+                   and contentConstraintQuery, a dataset's structure in SDMX-ML, and
+                   dataQuery, a data query streamed as SDMX-CSV to a file
     catalogue.py   getTocXml, the table of contents streamed to a file, which the reference
                    script alone reads
   parse/
     sdmx_csv.py    parse_sdmx_csv, the SDMX-CSV 1.0 file that download_dataset writes, gzip
                    or plain, row by row, and last_update_as_printed, the first row's LAST
                    UPDATE as printed, download_dataset's meta.vintage
+    sdmx_structure.py  parse_sdmx_structure, an SDMX-ML 2.1 structure message read with
+                   ElementTree into SdmxStructure, a document type refused (ADR-0001)
   params.py        CODELISTS, each codelist's base and dimension, which get_data's check of a
                    filter's code reads (tasks.CHECKED_FILTERS), and the readers of the
                    packaged lists: packaged(), a list's file, datasets(), the table of
@@ -44,9 +51,12 @@ scripts/
                          under tests/fixtures/files/
   refresh_upstream.py    declares SNAPSHOT, its client of the website, the converter of the
                          user-guide pages and the rule that keeps a WADL file as recorded
+  cut_constraint_sample.py  cuts DS-045409's content constraint, recorded whole, to the
+                         sample tests/fixtures/content_constraint_query/DS-045409.json
 tests/
   fixtures/        recorded responses, <wrapper>/<case>.json; data_query/*_compressed.json
-                   holds a gzip body, stored base64
+                   holds a gzip body, stored base64, and content_constraint_query/DS-045409.json
+                   a sample of its answer, cut by whole elements
   fixtures/files/  a sample of each file kind the parsers and the reference script read,
                    <kind>/<case>.*: toc/, codelist/ and sdmx-csv/
   test_client.py   classify against the recorded refusals and the documented ones, and the
@@ -64,6 +74,9 @@ tests/
   test_refresh_reference.py  the reference script's declaration, readers and cuts, and the
                    frame's run of it, offline
   test_refresh_upstream.py   the snapshot's declaration and hooks, offline
+  test_structure.py          parse_sdmx_structure on the guide's samples and the recorded
+                   answers, its refusal of a document type, the sample's cut, the two
+                   wrappers, and get_dataset_structure and list_dataset_codes
 docs/upstream/
   OBSERVED.md      what upstream does but never documents, each note with its evidence
 ```

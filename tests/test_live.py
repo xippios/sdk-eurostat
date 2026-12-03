@@ -17,14 +17,17 @@ thousand tonnes, 2022 and 2023, to a temporary file and reads it with ``parse_sd
 the live parser test of the file kind ``sdmx-csv`` (sdk-core ADR-0020 decision 6).
 ``get_data`` has one more on the Comext base, the smallest slice of the Prodcom dataset
 ``DS-059358`` (Austria, one product, the latest period), which is also the nightly's
-check that the Comext base answers.
+check that the Comext base answers. ``get_dataset_structure`` reads apro_mk_cola's structure
+on the main base, one request, and ``list_dataset_codes`` the indicators that DS-059358
+holds on the Comext base, two requests, labelled from the package's copy of CXT_INDICATORS:
+the live parser tests of SDMX-ML on both bases.
 
 Core's nightly comparison, collected by the star import below, compares each of the
 eighteen packaged codelists, declared in ``LIVE_LISTS``, with the codelist that
 ``codeListQuery`` serves now, through the script's declared fetch (sdk-core ADR-0055); the
 table of contents stands in ``NO_LIVE_LIST`` with its reason.
-The suite asks for 26 answers, eighteen by the comparison, which runs first, and eight by the
-tests of this module, and sends 25 requests where the client's cache, which keeps an answer
+The suite asks for 29 answers, eighteen by the comparison, which runs first, and eleven by the
+tests of this module, and sends 28 requests where the client's cache, which keeps an answer
 for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
 requests as ``requests sent by the live run: <n>``, the count that ``live.yml``'s log holds.
 The tests send no key. They assert shape and release metadata, never values, which Eurostat
@@ -47,7 +50,15 @@ from xippios.core.testing.live import *  # noqa: F403
 from xippios.eurostat import params, tasks
 from xippios.eurostat._client import BASE_URL, config
 from xippios.eurostat.api import catalogue
-from xippios.eurostat.models import Code, Cube, Dataset, Lang, SdmxCsvRow
+from xippios.eurostat.models import (
+    Code,
+    Cube,
+    Dataset,
+    DatasetCode,
+    DatasetStructure,
+    Lang,
+    SdmxCsvRow,
+)
 from xippios.eurostat.parse import parse_sdmx_csv
 
 pytestmark = [pytest.mark.live, pytest.mark.anyio]
@@ -266,3 +277,47 @@ async def test_list_codes_na_item_in_french() -> None:
     assert result.meta.endpoint == "sdmx/2.1/codelist/ESTAT/NA_ITEM"
     assert result.meta.vintage
     assert result.meta.request["lang"] == "FR"
+
+
+async def test_get_dataset_structure_apro_mk_cola() -> None:
+    """apro_mk_cola's structure on the main base, one request: its six dimensions in key
+    order, the time dimension last, each but time with its codelist and a number of codes,
+    and its last update as Eurostat prints it. No number is asserted, since Eurostat adds
+    codes and periods, but a bound: ``detail=referencepartial`` cuts each codelist to the
+    codes the dataset uses, so its countries are a tenth of the packaged GEO at most, which
+    a whole codelist would pass."""
+    result = await tasks.get_dataset_structure_async("apro_mk_cola")
+    assert isinstance(result.data, DatasetStructure)
+    dimensions = result.data.dimensions
+    assert [d.id for d in dimensions] == [
+        "freq",
+        "milkitem",
+        "dairyprod",
+        "unit",
+        "geo",
+        "TIME_PERIOD",
+    ]
+    assert all(d.codelist and d.code_count for d in dimensions[:-1])
+    geo = dimensions[4].code_count
+    assert geo is not None
+    assert geo <= len(params.codes("geo")) // 10, "GEO came whole, not cut to the dataset"
+    assert all(d.label for d in dimensions)
+    assert result.data.obs_count
+    assert result.meta.endpoint == "dataflowQuery"
+    assert result.meta.vintage is not None
+    assert UPDATED.fullmatch(result.meta.vintage)
+    assert result.meta.published_at == result.data.update_data
+
+
+async def test_list_dataset_codes_ds_059358_indicators() -> None:
+    """The indicators that Prodcom's DS-059358 holds, on the Comext base, two requests: its
+    dataflow and its content constraint, labelled from the package's copy of CXT_INDICATORS
+    without a third."""
+    result = await tasks.list_dataset_codes_async("DS-059358", dimension="indicators")
+    assert result.data
+    assert all(isinstance(row, DatasetCode) for row in result.data)
+    assert {row.dimension for row in result.data} == {"indicators"}
+    assert any(row.label for row in result.data)
+    assert result.meta.endpoint == "contentConstraintQuery"
+    assert result.meta.vintage is not None
+    assert UPDATED.fullmatch(result.meta.vintage)

@@ -1,4 +1,6 @@
-"""The SDMX 2.1 API's operations: ``codeListQuery`` (one codelist) and ``dataQuery`` (data).
+"""The SDMX 2.1 API's operations: codelist, dataflow, content constraint and data queries.
+
+``codeListQuery``, ``dataflowQuery``, ``contentConstraintQuery`` and ``dataQuery``.
 
 Reference: ``docs/upstream/api/sdmx-rest.wadl``, resources under
 ``dissemination/sdmx/2.1/``. The same operations on the second base, for the ``DS-``
@@ -27,6 +29,31 @@ out, for the latest: the guide's other sentence, that a query without a version 
 is one JSON-stat dimension (``models.Codelist``). ``list_codes`` calls this operation for
 what the package carries no copy of, and ``scripts/refresh_reference.py`` for the copies.
 
+``GET sdmx/2.1/dataflow/{agencyID}/{resourceID}/{version}``: the resource
+``dataflow/{agencyID}/{resourceID}/{version}``, method ``GET`` with the id ``dataflowQuery``,
+which the WADL also gives to ``dataflow``, ``dataflow/{agencyID}`` and
+``dataflow/{agencyID}/{resourceID}``, whose query takes ``format``, ``lang``, ``compressed``,
+``detail``, ``completestub`` and ``references``. ``GET
+sdmx/2.1/contentconstraint/{agencyID}/{resourceID}/{version}``: the resource
+``contentconstraint/{agencyID}/{resourceID}/{version}``, method ``GET`` with the id
+``contentConstraintQuery``, which the WADL also gives to
+``contentconstraint/{agencyID}/{resourceID}``, whose query takes ``compressed``. The grammar
+is ``structure-queries.md`` again: "For non versioned artefacts (dataflow, dataconstraints)
+the version value "1.0" "*" or "latest" are equivalents"; ``references`` ``children``
+"Returns dataflow and data structure, without codelists and concept schemes" and
+``descendants`` the same "with codelists and concept schemes"; ``detail``
+``referencepartial`` "Same as full with the exception that referenced item schemes should
+only include items used by the artefact to be returned", supported for a dataflow with
+``references`` ``children`` or ``descendants``. Both wrappers send no ``format``, for the
+default, SDMX-ML, the one form that holds a data structure and a constraint
+(https://github.com/xippios/sdk-eurostat/issues/105), and answer
+``models.SdmxStructure``, read by ``parse.sdmx_structure`` (ADR-0001). An answer in SDMX-ML
+is not cached: core's client stores a JSON answer alone (``get_answer``), so a structure is
+asked again at each call. Like ``code_list_query`` they take the base as ``base_url``: a
+``DS-`` dataset's structure is the Comext base's, and the dataflows of the Comext base,
+``resourceID`` ``all``, are the Comext base's too, which ``url_for`` routes by a ``DS-``
+code alone. ``get_dataset_structure`` and ``list_dataset_codes`` call them.
+
 ``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}`` and
 ``data/{flowRef}/{key}``, method ``GET`` with the id ``dataQuery`` on both, whose query
 takes ``firstNObservations``, ``lastNObservations``, ``detail``, ``format``, ``lang``,
@@ -46,7 +73,7 @@ takes ``firstNObservations``, ``lastNObservations``, ``detail``, ``format``, ``l
   returned for each of the matching series, counting back from the most recent
   observation";
 - ``format`` ``SDMX-CSV`` is "SDMX-CSV 1.0 flat format", sent always, since the package
-  reads no SDMX-ML (https://github.com/xippios/sdk-eurostat/pull/7);
+  reads a dataset's data in no SDMX-ML form (https://github.com/xippios/sdk-eurostat/pull/7);
 - ``compressed`` gives "responses in .gz compressed format": a gzip file under the
   plain answer's ``Content-Type``, ``application/vnd.sdmx.data+csv;version=1.0.0``,
   that decompresses to the plain answer byte for byte (``tests/fixtures/data_query/``;
@@ -60,22 +87,31 @@ asynchronously or refused with HTTP 413 (``asynchronous-api.md``), which
 """
 
 import os
+import time
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 from xippios.core import Downloaded
 from xippios.core.client import Answer
 
 from xippios.eurostat._client import BASE_URL, client, url_for
-from xippios.eurostat.models import Codelist
+from xippios.eurostat.models import Codelist, SdmxStructure
+from xippios.eurostat.parse.sdmx_structure import parse_sdmx_structure
 
 __all__ = [
     "CODELIST_ENDPOINT",
+    "CONTENT_CONSTRAINT_ENDPOINT",
+    "DATAFLOW_ENDPOINT",
     "DATA_ENDPOINT",
     "DATA_FORMAT",
     "code_list_query",
     "codelist_path",
+    "content_constraint_path",
+    "content_constraint_query",
     "data_path",
     "data_query",
+    "dataflow_path",
+    "dataflow_query",
 ]
 
 CODELIST_ENDPOINT = "codeListQuery"
@@ -83,6 +119,12 @@ CODELIST_ENDPOINT = "codeListQuery"
 
 DATA_ENDPOINT = "dataQuery"
 """The data operation's name, the WADL's method id."""
+
+DATAFLOW_ENDPOINT = "dataflowQuery"
+"""The dataflow operation's name, the WADL's method id."""
+
+CONTENT_CONSTRAINT_ENDPOINT = "contentConstraintQuery"
+"""The content constraint operation's name, the WADL's method id."""
 
 DATA_FORMAT = "SDMX-CSV"
 """The ``format`` ``data_query`` sends: "SDMX-CSV for SDMX-CSV 1.0 flat format"."""
@@ -141,6 +183,123 @@ async def code_list_query(
         parse=Codelist,
         endpoint=CODELIST_ENDPOINT,
     )
+
+
+def _structure_path(
+    resource: str, agency_id: str, resource_id: str, version: str | None = None
+) -> str:
+    path = f"sdmx/2.1/{resource}/{quote(agency_id, safe='')}/{quote(resource_id, safe='')}"
+    return path if version is None else f"{path}/{quote(version, safe='')}"
+
+
+def dataflow_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
+    """The path of a dataflow under either base URL, e.g. ``"sdmx/2.1/dataflow/ESTAT/all"``.
+
+    With a version, its segment follows, e.g. ``"sdmx/2.1/dataflow/ESTAT/APRO_MK_COLA/1.0"``;
+    the guide's wildcard ``all`` as ``resource_id`` names every dataflow of the agency. An
+    empty id or version, and one that is a dot segment, is a caller's to refuse.
+    """
+    return _structure_path("dataflow", agency_id, resource_id, version)
+
+
+async def _structure(url: str, params: dict[str, str], endpoint: str) -> Answer[SdmxStructure]:
+    """The SDMX-ML structure message at ``url``, parsed, with the time it arrived.
+
+    Sent through the client's one request path, its pace, retries and ``classify``; its
+    ``retrieved_at`` is a cache hit's stored time, of which none occurs, since nothing stores
+    an answer in SDMX-ML, else the time the answer arrived, read before the parse.
+    """
+    response = await client.request("GET", url, params=params or None)
+    stored_at = response.extensions.get("xippios_cache_stored_at")
+    arrived = time.time() if stored_at is None else stored_at
+    payload = parse_sdmx_structure(response.content, endpoint=endpoint)
+    return Answer(payload, datetime.fromtimestamp(arrived, UTC))
+
+
+async def dataflow_query(
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    references: str | None = None,
+    detail: str | None = None,
+    base_url: str = BASE_URL,
+) -> Answer[SdmxStructure]:
+    """Call ``dataflowQuery``: a dataflow in SDMX-ML, with the structures it references.
+
+    Args:
+        agency_id: ``agencyID``, e.g. ``"ESTAT"``.
+        resource_id: ``resourceID``, the dataflow's id, e.g. ``"APRO_MK_COLA"``, or the
+            guide's wildcard ``"all"``.
+        version: ``version``, ``"1.0"`` for each of Eurostat's dataflows; ``None`` leaves
+            the segment out.
+        references: ``references``, e.g. ``"descendants"`` for the data structure, its
+            codelists and concept schemes, or ``"children"`` for the data structure
+            alone; ``None`` leaves it out (upstream: ``none``).
+        detail: ``detail``, e.g. ``"referencepartial"`` for the codelists cut to the
+            codes the dataflow uses; ``None`` leaves it out (upstream: ``full``).
+        base_url: The base that serves the dataflow: ``_client.BASE_URL``, the default,
+            or ``_client.COMEXT_BASE_URL`` for a ``DS-`` dataset.
+
+    Returns:
+        Core's ``Answer``: the parsed ``SdmxStructure`` as ``payload``, and
+        ``retrieved_at``, timezone-aware UTC, the time the answer arrived.
+
+    Raises:
+        NotFoundError: Eurostat says that the base has no such dataflow (HTTP 404 with a
+            SOAP fault, recorded for an unknown dataset).
+        XippiosError: The taxonomy error for another refusal.
+        ValidationError: The answer is no SDMX-ML structure message, or declares a
+            document type, which ``parse.sdmx_structure`` refuses.
+    """
+    params: dict[str, str] = {}
+    if references is not None:
+        params["references"] = references
+    if detail is not None:
+        params["detail"] = detail
+    path = dataflow_path(agency_id, resource_id, version)
+    return await _structure(f"{base_url}/{path}", params, DATAFLOW_ENDPOINT)
+
+
+def content_constraint_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
+    """The path of a content constraint, e.g. ``"sdmx/2.1/contentconstraint/ESTAT/DS-059358"``.
+
+    With a version, its segment follows, e.g.
+    ``"sdmx/2.1/contentconstraint/ESTAT/DS-059358/1.0"``. An empty id or version, and one that
+    is a dot segment, is a caller's to refuse.
+    """
+    return _structure_path("contentconstraint", agency_id, resource_id, version)
+
+
+async def content_constraint_query(
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    base_url: str = BASE_URL,
+) -> Answer[SdmxStructure]:
+    """Call ``contentConstraintQuery``: a dataset's content constraint in SDMX-ML.
+
+    Args:
+        agency_id: ``agencyID``, e.g. ``"ESTAT"``.
+        resource_id: ``resourceID``, the constraint's id, the dataset's, e.g.
+            ``"DS-059358"``.
+        version: ``version``, ``"1.0"`` for each of Eurostat's constraints; ``None``
+            leaves the segment out.
+        base_url: The base that serves the constraint: ``_client.BASE_URL``, the default,
+            or ``_client.COMEXT_BASE_URL`` for a ``DS-`` dataset.
+
+    Returns:
+        Core's ``Answer``: the parsed ``SdmxStructure``, its ``constraints`` holding the
+        constraint, as ``payload``, and ``retrieved_at``, the time the answer arrived.
+
+    Raises:
+        XippiosError: The taxonomy error for a refusal.
+        ValidationError: The answer is no SDMX-ML structure message, or declares a
+            document type.
+    """
+    path = content_constraint_path(agency_id, resource_id, version)
+    return await _structure(f"{base_url}/{path}", {}, CONTENT_CONSTRAINT_ENDPOINT)
 
 
 def data_path(flow_ref: str, key: str = "") -> str:

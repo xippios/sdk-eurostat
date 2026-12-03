@@ -463,6 +463,50 @@ def test_a_codelist_s_404_without_a_fault_is_an_upstream_error(base: str) -> Non
     assert_host_and_query_free(error)
 
 
+STRUCTURE_FIXTURES = Path(__file__).parent / "fixtures" / "dataflow_query"
+
+
+def test_an_unknown_dataflow_s_soap_fault_is_not_found() -> None:
+    """Recorded on the main base: the SDMX 2.1 API answers a structure query for a dataflow
+    that it does not hold with a SOAP fault at HTTP 404, fault 100
+    (``docs/upstream/OBSERVED.md``, "A structure query answers an unknown dataflow with a
+    SOAP fault")."""
+    error = classify(
+        response_from_fixture(load_fixture(STRUCTURE_FIXTURES / "unknown_dataset.json"))
+    )
+    assert isinstance(error, NotFoundError)
+    assert str(error) == (
+        "Eurostat answered GET /eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/APRO_MK_XXXX/"
+        "1.0 with HTTP 404 (fault 100: ERR_NOT_FOUND_4: APRO_MK_XXXX (DATA_FLOW:ESTAT,*) is not "
+        "available for dissemination.)."
+    )
+    assert_host_and_query_free(error)
+
+
+@pytest.mark.parametrize("base", [BASE_URL, COMEXT_BASE_URL])
+def test_a_codelist_s_soap_fault_is_not_found(base: str) -> None:
+    """A SOAP fault at HTTP 404 names the resource as missing on a codelist's path too, so it
+    is ``NotFoundError``, on which ``list_codes`` asks the other base, and no
+    ``UpstreamError``. NOT RECORDED: the recorded fault of an unknown dataflow served at a
+    codelist's path, behind the SDMX 2.1 API's one gateway, where Eurostat answers a resource
+    it does not hold with its ``ERR_NOT_FOUND_4`` alike (conventions §10, kind 3)."""
+    fixture = load_fixture(STRUCTURE_FIXTURES / "unknown_dataset.json")
+    url = f"{base}/sdmx/2.1/codelist/ESTAT/NO_SUCH_CODELIST?format=JSON&lang=en"
+    response = httpx.Response(
+        fixture.response.status,
+        headers=fixture.response.headers,
+        content=fixture.response.content,
+        request=httpx.Request("GET", url),
+    )
+    error = classify(response)
+    assert isinstance(error, NotFoundError)
+    assert str(error) == (
+        f"Eurostat answered GET {httpx.URL(url).path} with HTTP 404 (fault 100: ERR_NOT_FOUND_4: "
+        "APRO_MK_XXXX (DATA_FLOW:ESTAT,*) is not available for dissemination.)."
+    )
+    assert_host_and_query_free(error)
+
+
 ASYNCHRONOUS_SDMX = "DS-045409_asynchronous"
 
 

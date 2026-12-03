@@ -38,9 +38,19 @@ array" and "The Comext base reads a filter on a dimension the dataset lacks as n
   ``EXTRACTION_TOO_BIG: The requested extraction is too big, ...``: the SOAP fault the
   guide documents for an SDMX request over the maximum extraction, as the Comext base
   answers one (``tests/fixtures/data_query/DS-045409_too_big_413.json``); read
-  in case the Statistics API sends it too. Only the ``faultstring`` text is taken, with
-  a regular expression on the body text: the package parses no XML at run time
-  (https://github.com/xippios/sdk-eurostat/pull/4).
+  in case the Statistics API sends it too.
+- ``<S:Fault>`` with ``<faultcode>100</faultcode>`` and the ``<faultstring>``
+  ``ERR_NOT_FOUND_4: APRO_MK_XXXX (DATA_FLOW:ESTAT,*) is not available for
+  dissemination.``, at HTTP 404 under ``application/xml``: the SDMX 2.1 API's answer to a
+  structure query for a dataflow it does not hold
+  (``tests/fixtures/dataflow_query/unknown_dataset.json``), fault 100 of the fault table in
+  the SOAP form (``docs/upstream/OBSERVED.md``, "A structure query answers an unknown
+  dataflow with a SOAP fault").
+
+A SOAP fault's ``faultcode`` and ``faultstring`` are taken with regular expressions on the
+body text, which ``classify`` reads for any answer it judges, a page of no shape the API
+sends among them: a refusal is read before any parser, and the package parses a structure
+message alone, the answer of a structure query (ADR-0001).
 
 The fault table's codes (``id``): 100 no results found (HTTP 400, "The result from the
 query is empty", or HTTP 404, "The requested resource is not available"), 140 syntax
@@ -64,6 +74,7 @@ __all__ = [
     "asynchronous_fault",
     "error_faults",
     "fault_payload",
+    "soap_fault",
     "soap_faultstring",
     "warning_fault",
 ]
@@ -96,6 +107,8 @@ _JSON_FAULT = re.compile(rb'\A\s*\{\s*"(?:error|warning)"')
 with ``version``, so a large cube is never decoded twice."""
 
 _FAULTSTRING = re.compile(r"<faultstring>(.*?)</faultstring>", re.DOTALL)
+_FAULTCODE = re.compile(r"<faultcode>\s*(\d+)\s*</faultcode>")
+_SOAP_FAULT = re.compile(r"<(?:\w+:)?Fault[\s>]")
 
 
 class Fault(UpstreamModel):
@@ -190,3 +203,22 @@ def soap_faultstring(response: httpx.Response) -> str | None:
         return None
     match = _FAULTSTRING.search(text)
     return " ".join(match.group(1).split()) if match else None
+
+
+def soap_fault(response: httpx.Response) -> Fault | None:
+    """The SOAP fault of a body as one ``Fault``, or ``None`` for a body that holds none.
+
+    Its ``faultcode``, a number in each fault Eurostat sends, is the fault's ``id`` and its
+    ``faultstring``, whitespace collapsed, the ``label``; a body without a ``Fault`` element
+    or without a ``faultstring`` gives ``None``. The SOAP form states no HTTP status, so
+    ``status`` stays ``None``.
+    """
+    try:
+        text = response.text
+    except (httpx.ResponseNotRead, UnicodeDecodeError):
+        return None
+    label = soap_faultstring(response)
+    if label is None or _SOAP_FAULT.search(text) is None:
+        return None
+    code = _FAULTCODE.search(text)
+    return Fault(id=int(code.group(1)) if code else None, label=label)

@@ -1,0 +1,45 @@
+{
+  "recorded_at": "2026-12-03T09:38:29.237190Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/APRO_MK_XXXX/1.0?references=descendants&detail=referencepartial"
+  },
+  "response": {
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><S:Fault xmlns:S=\"http://schemas.xmlsoap.org/soap/envelope/\"><faultcode>100</faultcode><faultstring>ERR_NOT_FOUND_4: APRO_MK_XXXX (DATA_FLOW:ESTAT,*) is not available for dissemination.</faultstring></S:Fault>",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Thu, 03 Dec 2026 09:38:29 GMT"
+      ],
+      [
+        "content-type",
+        "application/xml"
+      ],
+      [
+        "access-control-allow-headers",
+        "Content-Type, Accept, X-Requested-With"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET"
+      ],
+      [
+        "x-oracle-dms-rid",
+        "0"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=0;"
+      ]
+    ],
+    "status": 404
+  }
+}
