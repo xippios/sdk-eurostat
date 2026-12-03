@@ -1387,12 +1387,16 @@ async def download_dataset_async(
     takes; it is sent as given, never looked up. A
     Comext trade dataset is not served whole, only filtered (the user guide's Comext
     page; Prodcom's datasets are the exception). A query Eurostat would answer
-    asynchronously raises ``InvalidRequestError``, and one it refuses as too large
+    asynchronously raises ``errors.AsynchronousResponse``, an ``InvalidRequestError``, which
+    says to send the same request again later, when Eurostat answers it with the file it
+    prepared meanwhile (``docs/upstream/OBSERVED.md``, "A queued data query sent again later
+    is answered with the file"), or to narrow it; one it refuses as too large raises
     ``QueryTooLarge`` (the user guide names 500,000 and 5,000,000 cells for a query it has
-    not cached), each naming how to narrow it, and ``dest`` is left untouched; a
-    file that is not SDMX-CSV raises ``ValidationError`` and stays at ``dest``. ``dest``
-    must name a file in a directory that exists: a directory, or a missing one, is
-    refused before any request.
+    not cached), naming how to narrow it, and a code that the dataset's structure does not
+    allow in ``key`` ``InvalidRequestError`` with Eurostat's fault; each leaves ``dest``
+    untouched. A file that is not SDMX-CSV raises ``ValidationError`` and stays at
+    ``dest``. ``dest`` must name a file in a directory that exists: a directory, or a
+    missing one, is refused before any request.
 
     Args:
         flow_ref: The dataset's online data code, upstream's ``flowRef``, e.g.
