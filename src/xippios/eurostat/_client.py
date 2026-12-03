@@ -49,6 +49,7 @@ from xippios.eurostat.errors import (
     asynchronous_fault,
     error_faults,
     fault_payload,
+    soap_fault,
     soap_faultstring,
 )
 
@@ -225,7 +226,13 @@ def classify(response: httpx.Response) -> XippiosError | None:
       takes.
     - HTTP 404 with an ``error`` member: ``NotFoundError`` with upstream's label
       (recorded for an unknown dataset and for an unknown codelist, fault 100).
-    - HTTP 404 without one to a codelist query (``sdmx/2.1/codelist/`` on either base):
+    - HTTP 404 with a SOAP fault, on any path: ``NotFoundError`` with its ``faultstring``,
+      as the ``error`` member above (recorded for a structure query on a dataflow that
+      Eurostat does not hold, fault 100, ``tests/fixtures/dataflow_query/unknown_dataset.json``;
+      ``docs/upstream/OBSERVED.md``, "A structure query answers an unknown dataflow with a
+      SOAP fault"). A codelist query that Eurostat answered so would read as the base
+      saying that it has no such codelist, and ``list_codes`` asks the other base.
+    - HTTP 404 without either to a codelist query (``sdmx/2.1/codelist/`` on either base):
       ``UpstreamError``, since a page that is not the API's says nothing of the codelist,
       and ``list_codes`` reads a ``NotFoundError`` as Eurostat saying that the base has no
       such codelist. No such answer is recorded.
@@ -283,6 +290,12 @@ def classify(response: httpx.Response) -> XippiosError | None:
             return InvalidRequestError(
                 f"Eurostat refused the query {where} with HTTP 400 ({described}).",
                 source=SOURCE,
+            )
+    if status == 404 and not faults:
+        soap = soap_fault(response)
+        if soap is not None:
+            return NotFoundError(
+                f"Eurostat answered {where} with HTTP 404 ({soap.describe()}).", source=SOURCE
             )
     if status == 404 and response.request.url.path.startswith(SDMX_CODELIST_PATHS):
         return UpstreamError(

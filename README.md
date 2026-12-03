@@ -245,11 +245,14 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | `getTocXml` (`catalogue/toc/xml`), packaged | `list_datasets(search)`, the datasets and tables of the table of contents | `eurostat_list_datasets` | alpha |
 | `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), eighteen codelists packaged in English | `list_codes(codelist, search, lang, version)`, the codes of any codelist of either base | `eurostat_list_codes` | alpha |
 | `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}`), SDMX-CSV | `download_dataset(flow_ref, key, dest)`, a gzip-compressed SDMX-CSV file on disk | none: a bulk task, Python only, which the adapters skip | alpha |
+| `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/{resourceID}/1.0`), SDMX-ML, and `contentConstraintQuery` for a `DS-` dataset | `get_dataset_structure(dataset_code, lang)`, a dataset's title, last updates, size, periods and dimensions | `eurostat_get_dataset_structure` | alpha |
+| the same | `list_dataset_codes(dataset_code, dimension, search, lang)`, the codes a dataset holds, each with its dimension and label | `eurostat_list_dataset_codes` | alpha |
 
-Three of these four tasks choose the base URL by a code: `get_data` and
-`download_dataset` request a dataset whose code starts with `DS-`, Eurostat's Comext and
-Prodcom datasets, on `https://ec.europa.eu/eurostat/api/comext/dissemination`, and every
-other on the main base URL, `https://ec.europa.eu/eurostat/api/dissemination`. The
+Five of these six tasks choose the base URL by a code: `get_data`, `download_dataset`,
+`get_dataset_structure` and `list_dataset_codes` request a dataset whose code starts with
+`DS-`, Eurostat's Comext and Prodcom datasets, on
+`https://ec.europa.eu/eurostat/api/comext/dissemination`, and every other on the main base
+URL, `https://ec.europa.eu/eurostat/api/dissemination`. The
 Comext base serves Prodcom's DS-059358 and DS-059359 and Comext's DS-045409 and
 DS-059341. `list_codes` requests a codelist whose id starts with `CXT_` on the Comext
 base first and every other on the main base first, and on the other one where the first
@@ -265,18 +268,18 @@ answers the table of contents with HTTP 404").
 The WADL files of Eurostat's main base (`docs/upstream/api/`) document 24 operations, and
 the package's scope is its data, its lists and its releases, 17 of them, as the maintainer
 decided on 2026-11-27 (https://github.com/xippios/sdk-eurostat/issues/82#issuecomment-7219313682).
-Four are served today, as the status table above names them: the Statistics API's
-`getData` and the SDMX 2.1 API's `dataQuery` and `codeListQuery`, wrapped, and `getTocXml`,
-whose answer the package ships, the table of contents, refreshed before each release with
-its copies of eighteen codelists. The other thirteen wait for their public issues:
+Six are served today, as the status table above names them: the Statistics API's
+`getData` and the SDMX 2.1 API's `dataQuery`, `codeListQuery`, `dataflowQuery` and
+`contentConstraintQuery`, wrapped, and `getTocXml`, whose answer the package ships, the
+table of contents, refreshed before each release with its copies of eighteen codelists. The
+dataflow query serves one dataset's structure, and its list of every dataset, the one list
+of the Comext base's datasets, waits for https://github.com/xippios/sdk-eurostat/issues/36.
+The other eleven wait for their public issues:
 
 - the Statistics API's lookups of the geo codes by level and of a country's label,
-  `getGeoCategoricalResponse` and `getCountryLabelResponse`, and five structure queries of
-  the SDMX 2.1 API, `dataStructureQuery`, `contentConstraintQuery`, `conceptSchemeQuery`,
-  `categorySchemeQuery` and `categorisationQuery`
-  (https://github.com/xippios/sdk-eurostat/issues/62);
-- `dataflowQuery`, the SDMX 2.1 API's list of datasets, the one list of the Comext base's
-  datasets (https://github.com/xippios/sdk-eurostat/issues/36);
+  `getGeoCategoricalResponse` and `getCountryLabelResponse`, and four structure queries of
+  the SDMX 2.1 API, `dataStructureQuery`, `conceptSchemeQuery`, `categorySchemeQuery` and
+  `categorisationQuery` (https://github.com/xippios/sdk-eurostat/issues/62);
 - the Catalogue API's DCAT catalogue, RSS feed of updates and metabase file, `getDcatRdf`,
   `getRss` and `getMetabase` (https://github.com/xippios/sdk-eurostat/issues/61);
 - the asynchronous API's `getStatus` and `getData`, which follow a queued extraction to its
@@ -315,6 +318,20 @@ contents' query takes no parameter, and `list_datasets` leaves out what each lea
 beside its nine fields: the links to its reference metadata, its short description, its
 titles in French and German, and the folders above it as records of their own
 (https://github.com/xippios/sdk-eurostat/issues/40).
+
+`get_dataset_structure` and `list_dataset_codes` send the dataflow query's `agencyID` as
+`ESTAT`, the dataset's code as its `resourceID`, in capitals, and its `version` as `1.0`,
+the one version of every dataflow of Eurostat's; they send its `references` as
+`descendants` and its `detail` as `referencepartial` on the main base, and its `references`
+as `children` alone on the Comext base, as ADR-0001 decided; they leave out its
+`completestub`, which the user guide gives no meaning, and its `compressed`, the same answer
+as a gzip file, and send no `lang`, since an answer in SDMX-ML holds the names in English,
+French and German, of which `lang` picks one. Of the dataflow query's `format`,
+`get_dataset_structure` and `list_dataset_codes` send none, for its default, SDMX-ML, the
+form that holds a data structure (https://github.com/xippios/sdk-eurostat/issues/105), and
+leave `JSON` and `TSV` out. Of the content constraint query, which they send for a `DS-`
+dataset alone, `list_dataset_codes` and `get_dataset_structure` send the `agencyID`,
+`resourceID` and `version` of its dataflow and leave out its `compressed`.
 
 ## Upstream terms and attribution
 

@@ -8,7 +8,9 @@ from xippios.eurostat._version import __version__
 from xippios.eurostat.tasks import (
     download_dataset,
     get_data,
+    get_dataset_structure,
     list_codes,
+    list_dataset_codes,
     list_datasets,
 )
 
@@ -16,6 +18,8 @@ __all__ = [
     "__version__",
     "download_dataset",
     "get_data",
+    "get_dataset_structure",
     "list_codes",
+    "list_dataset_codes",
     "list_datasets",
 ]

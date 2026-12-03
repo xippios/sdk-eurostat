@@ -202,6 +202,38 @@ DS-059341's for the reporter `AT`, the partner `DE` and the product `1507` in 20
 recorded the same day and removed with the trade tasks in 0.4.0, as it stands at
 https://github.com/xippios/sdk-eurostat/blob/1713cf7ff17283a012f1b40721140b10a82b54c3/tests/fixtures/get_data/DS-059341_AT_DE_1507_2023.json.
 
+### A structure query answers an unknown dataflow with a SOAP fault
+
+The user guide shows the SOAP fault of the SDMX API for a data query whose codes the dataset
+does not hold, fault 150 at HTTP 400 (`docs/upstream/user-guide/api-faq.md`), and for an
+asynchronous extraction (`docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md`),
+and not what a structure query answers for a dataflow that Eurostat does not hold. The
+main base answered the dataflow APRO_MK_XXXX with HTTP 404, `application/xml`, and a SOAP
+fault with the `faultcode` 100 and the `faultstring` "ERR_NOT_FOUND_4: APRO_MK_XXXX
+(DATA_FLOW:ESTAT,*) is not available for dissemination.", the text of the Statistics API's
+`error` array for an unknown dataset in another form. `classify` reads a SOAP fault at
+HTTP 404 as `NotFoundError` on any path, and `get_dataset_structure` and
+`list_dataset_codes` refuse the dataset so.
+
+Probe: 2026-12-03, `dataflowQuery`, APRO_MK_XXXX with `references=descendants` and
+`detail=referencepartial` on the main base,
+`tests/fixtures/dataflow_query/unknown_dataset.json`.
+
+### A dataflow of the Comext base names no concept and counts no values
+
+The user guide's dataflow of ISOC_CI_ID_H carries the annotations `OBS_COUNT`,
+`OBS_PERIOD_OVERALL_OLDEST` and `OBS_PERIOD_OVERALL_LATEST`
+(`docs/upstream/user-guide/api-getting-started/sdmx2.1.md`), as apro_mk_cola's on the main
+base does. The Comext base's dataflows of DS-059358 and DS-045409 carry `UPDATE_DATA` and
+`UPDATE_STRUCTURE` and none of the three, and with `references=children` their data
+structures name concepts by a `Ref` whose concept scheme the answer does not hold, so
+`get_dataset_structure` gives a `DS-` dataset no number of values, no first or last period
+and no label of a dimension, and counts its codes in its content constraint.
+
+Probe: 2026-12-03, `dataflowQuery` with `references=children` on the Comext base,
+`tests/fixtures/dataflow_query/DS-059358.json` and
+`tests/fixtures/dataflow_query/DS-045409.json`.
+
 ## Catalogue API
 
 ### A leaf may print its number of values empty

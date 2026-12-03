@@ -32,7 +32,9 @@ does not use or a period not yet released, raises ``NotFoundError`` (conventions
 sdk-core ADR-0061, decision 6). Every refusal before a request says ``Nothing was sent.``
 after its first sentence, and a refusal of an answer names the request that was sent
 (conventions §5). Every task sends one request at most but ``list_codes``, which sends two,
-and its description says so (sdk-core ADR-0061, decision 8).
+``get_dataset_structure``, two for a ``DS-`` dataset, and ``list_dataset_codes``, which asks
+``list_codes`` for the labels of a ``DS-`` dataset's codes, and each one's description says so
+(sdk-core ADR-0061, decision 8).
 
 ``list_datasets``, and ``list_codes`` for a packaged codelist in English and without a
 version, answer from the packaged lists (``params``) without a request, by sdk-core
@@ -56,6 +58,23 @@ on the Comext base, so that it says which base answered, ``vintage`` the codelis
 and ``published_at`` its ``LAST_UPDATED``, and ``retrieved_at`` is the time of the request.
 A codelist that neither base has is ``NotFoundError``, raised after both were asked
 (conventions §5; https://github.com/xippios/sdk-eurostat/issues/35).
+
+``get_dataset_structure`` and ``list_dataset_codes`` read a dataset's structure from the
+SDMX 2.1 API in SDMX-ML, the one form that holds it (ADR-0001;
+https://github.com/xippios/sdk-eurostat/issues/105): on the main base the dataflow with its
+descendants, its codelists cut to the codes it uses (``detail=referencepartial``), in one
+request; on the Comext base the dataflow with its data structure alone and the dataset's
+content constraint, two requests, the labels of its codes from the codelists that
+``list_codes`` reads. ``dataset_code`` is sent stripped and in capitals, as Eurostat names its
+dataflows, and ``meta.request`` keeps it as given. A label is the name in the language asked,
+else in English, as JSON-stat gives a label that Eurostat has not translated
+(``docs/upstream/OBSERVED.md``, "A codelist in French or German holds English labels too").
+``meta.vintage`` is the dataflow's ``UPDATE_DATA`` as printed, the dataset's last update, and
+``meta.published_at`` its reading with Eurostat's zone; ``meta.endpoint`` is
+``"dataflowQuery"``, and ``"contentConstraintQuery"`` for the codes of a ``DS-`` dataset;
+``meta.retrieved_at`` is the oldest of the answers' times, a packaged codelist's fetch among
+them. A dataset that Eurostat does not hold raises ``NotFoundError`` naming the closest codes
+of the table of contents.
 
 ``download_dataset`` is the bulk task, named in ``BULK_TASKS`` and so Python-only: the
 adapters skip it, no tool or route returns a file path (sdk-core ADR-0040 decision 4). It
@@ -84,8 +103,10 @@ from xippios.core import (
     Result,
     ResultCap,
     ResultMeta,
+    ValidationError,
     closest,
     matches,
+    parse,
     sync,
 )
 from xippios.core.client import Answer
@@ -99,24 +120,40 @@ from xippios.eurostat._client import (
     codelist_bases,
 )
 from xippios.eurostat.api.statistics import ENDPOINT
-from xippios.eurostat.models import Code, Codelist, Cube, Dataset, GeoLevel, Lang
+from xippios.eurostat.models import (
+    Code,
+    Codelist,
+    Cube,
+    Dataset,
+    DatasetCode,
+    DatasetStructure,
+    GeoLevel,
+    Lang,
+    SdmxCodelist,
+    SdmxDataflow,
+    SdmxDataStructure,
+    SdmxDimension,
+    SdmxStructure,
+)
 from xippios.eurostat.parse import parse_sdmx_csv
 from xippios.eurostat.parse.sdmx_csv import last_update_as_printed
 
 __all__ = [
     "download_dataset",
     "get_data",
+    "get_dataset_structure",
     "list_codes",
+    "list_dataset_codes",
     "list_datasets",
 ]
 
 MCP_INSTRUCTIONS = (
     "Eurostat dissemination API via xippios. "
     "Tools are read-only. "
-    "eurostat_list_datasets finds a dataset's code in the table of contents, and "
-    "eurostat_list_codes lists the codes of any of Eurostat's codelists, the values of the "
-    "dimensions they feed; for a dimension whose codelist you do not know, the cube of "
-    "eurostat_get_data lists the codes it answers with."
+    "eurostat_list_datasets finds a dataset's code in the table of contents; "
+    "eurostat_get_dataset_structure gives a dataset's dimensions, in key order, with their "
+    "codelists, and eurostat_list_dataset_codes the codes it holds, the values its filters "
+    "take; eurostat_list_codes lists the codes of any of Eurostat's codelists whole."
 )
 """The server's instructions, which core's ``ToolSet.from_tasks`` reads from this module
 (sdk-core ADR-0063, decision 7)."""
@@ -154,27 +191,40 @@ MCP_CAPS: Mapping[str, ResultCap] = {
         paged=True,
         note="pass search, a part of the code or of the label (AT, austria), to see the rest",
     ),
+    "list_dataset_codes": ResultCap(
+        max_rows=1000,
+        note=(
+            "pass dimension, one of the dataset's dimensions (geo, product), or search, a "
+            "part of the code or of the label (AT, 1201), to see the rest"
+        ),
+    ),
 }
 """MCP result caps of their own, by task function name (conventions §8, sdk-core ADR-0038).
 
-``get_data`` returns a cube, not a list, and keeps the default cap. The list tasks' caps
-add the note that names ``search``. ``list_datasets`` keeps the family's 200 rows or
-64 KB: no agent needs the whole table of contents at once (over 10,000 leaves, about 400
-bytes each as compact JSON, so the bytes cut it at about 150), and a search narrows it to
-what it looks for. ``list_codes`` takes up to 1,000 rows within the family's 64 KB
-(sdk-core ADR-0038 decision 4): a code of the main base's codelists is about 45 to 70
-bytes, so a codelist comes whole up to the byte bound, every packaged one but GEO's
-thousands, the two PRODCOM product lists, whose labels are long, and CXT_NC's tens of
-thousands, which are cut with the note; UNIT's 773 codes, the most of those that come
-whole, are about 57 KB as compact JSON.
+``get_data`` returns a cube, not a list, and ``get_dataset_structure`` one record, and both
+keep the default cap. The list tasks' caps add the note that names ``search``.
+``list_datasets`` keeps the family's 200 rows or 64 KB: no agent needs the whole table of
+contents at once (over 10,000 leaves, about 400 bytes each as compact JSON, so the bytes cut
+it at about 150), and a search narrows it to what it looks for. ``list_codes`` takes up to
+1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision 4): a code of the main
+base's codelists is about 45 to 70 bytes, so a codelist comes whole up to the byte bound,
+every packaged one but GEO's thousands, the two PRODCOM product lists, whose labels are
+long, and CXT_NC's tens of thousands, which are cut with the note; UNIT's 773 codes, the
+most of those that come whole, are about 57 KB as compact JSON.
 
-Both caps are paged, ``ResultCap(paged=True)``, so their tools take ``offset`` and a cut
-answer's note names the offset to continue with: the next page runs the task again and
-sends nothing, since both tasks read packaged tables (sdk-core ADR-0047, as amended), and a
-codelist that ``list_codes`` asked Eurostat for comes from the client's cache, which holds
-bodies up to ``_client.CACHE_MAX_BYTES`` for five minutes (sdk-core ADR-0061, decision 9).
-A codelist that only the second base asked has, of which none is known, costs the first
-base's refusal again for each page, since the cache holds no refusal.
+The caps of ``list_datasets`` and ``list_codes`` are paged, ``ResultCap(paged=True)``, so
+their tools take ``offset`` and a cut answer's note names the offset to continue with: the
+next page runs the task again and sends nothing, since both tasks read packaged tables
+(sdk-core ADR-0047, as amended), and a codelist that ``list_codes`` asked Eurostat for comes
+from the client's cache, which holds bodies up to ``_client.CACHE_MAX_BYTES`` for five
+minutes (sdk-core ADR-0061, decision 9). A codelist that only the second base asked has, of
+which none is known, costs the first base's refusal again for each page, since the cache
+holds no refusal.
+
+``list_dataset_codes`` takes the 1,000 rows of ``list_codes`` and is not paged: it reads
+Eurostat's structure in SDMX-ML, which the client does not cache, so a second page would send
+its requests again (ADR-0001). Its note names ``dimension`` and ``search``, which narrow a
+trade dataset's tens of thousands of product codes to a part that comes whole.
 """
 
 
@@ -720,6 +770,402 @@ async def list_codes_async(
 
 
 list_codes = sync(list_codes_async)
+
+
+DATAFLOW_VERSION = "1.0"
+"""The version of every dataflow and content constraint of Eurostat's: "For non versioned
+artefacts (dataflow, dataconstraints) the version value "1.0" "*" or "latest" are
+equivalents" (``sdmx2-1/structure-queries.md``)."""
+
+MAIN_REFERENCES = "descendants"
+"""What the main base's dataflow query asks for beside the dataflow: its data structure,
+codelists and concept scheme ("Returns dataflow and data structure, as for children, with
+codelists and concept schemes", ``structure-queries.md``)."""
+
+MAIN_DETAIL = "referencepartial"
+"""The main base's codelists cut to the codes the dataset uses ("if a dataflow has been
+constrained, then the codelists referenced by the DSD referenced by the dataflow should only
+contain the codes referenced by the content constraint", ``structure-queries.md``), which the
+main base honours: apro_mk_cola's GEO comes with its 45 codes, ``isPartial="true"``."""
+
+COMEXT_REFERENCES = "children"
+"""What the Comext base's dataflow query asks for beside the dataflow: its data structure
+alone, "without codelists and concept schemes" (``structure-queries.md``). A trade dataset's
+codelists with its descendants would be tens of MB, CXT_NC's tens of thousands of codes
+among them, so its codes come from its content constraint and their labels from the codelists
+that ``list_codes`` reads (ADR-0001, decision 3)."""
+
+FIND_A_DATASET = (
+    "list_datasets (over MCP, the tool eurostat_list_datasets) finds a dataset's code by a word "
+    "of its title, and a DS- dataset of Comext or Prodcom is named by its code alone."
+)
+"""What closes the refusal of a dataset that Eurostat does not hold."""
+
+COMEXT_COUNTS = (
+    "The numbers of codes are those of the dataset's content constraint "
+    "(contentConstraintQuery), the codes it holds; Eurostat names no concept of a DS- "
+    "dataset's dimensions, so none has a label."
+)
+"""The note of ``get_dataset_structure`` on a ``DS-`` dataset."""
+
+COMEXT_LABELS = (
+    "The codes are those of the dataset's content constraint, and their labels those of the "
+    "codelists that list_codes reads: the package's copy in English, Eurostat's newest "
+    "version in French or German; a code that the codelist lacks has no label."
+)
+"""The note of ``list_dataset_codes`` on a ``DS-`` dataset."""
+
+NO_PERIODS = (
+    "Eurostat's structure of a dataset of the main base lists no periods: "
+    "get_dataset_structure gives its first and last."
+)
+"""The note of ``list_dataset_codes`` on the main base's time dimension."""
+
+
+def _flow_id(dataset_code: str) -> str:
+    """The dataflow's id as sent, ``dataset_code`` stripped and in capitals.
+
+    Raises:
+        InvalidRequestError: ``dataset_code`` is empty, a dot segment or the wildcard
+            ``all``, whose path names no one dataflow.
+    """
+    flow = dataset_code.strip().upper()
+    if flow in {"", EVERY_CODELIST, *DOT_SEGMENTS}:
+        raise InvalidRequestError(
+            f"dataset_code={dataset_code!r} names no dataset: give the code of one, e.g. "
+            f"'apro_mk_cola' or 'DS-059358'. {NOTHING_SENT}",
+            source=SOURCE,
+        )
+    return flow
+
+
+def _comext(flow: str) -> bool:
+    """Whether the dataset is served on the Comext base, by upstream's rule."""
+    return flow.startswith(COMEXT_PREFIX)
+
+
+def _call(task: str, request: Mapping[str, Any]) -> str:
+    """The call as given, its ``None`` and English arguments left out, for a refusal."""
+    arguments = ", ".join(
+        f"{name}={value!r}"
+        for name, value in request.items()
+        if value is not None and (name, value) != ("lang", Lang.EN.value)
+    )
+    return f"{task}({arguments})"
+
+
+def _no_dataset(flow: str, call: str) -> NotFoundError:
+    """The refusal of a dataset that Eurostat does not hold, raised after its request."""
+    leaves = {leaf.code.upper(): leaf.code for leaf in params.datasets()}
+    close = ", ".join(dict.fromkeys(code for _, code in closest(flow, leaves)))
+    hint = f"Did you mean {close}? " if close else ""
+    return NotFoundError(
+        f"Eurostat holds no dataset for {call}: the request was sent, and Eurostat answered "
+        f"that {flow} is not available. {hint}{FIND_A_DATASET}",
+        source=SOURCE,
+    )
+
+
+async def _dataflow(
+    flow: str, call: str
+) -> tuple[Answer[SdmxStructure], SdmxDataflow, SdmxDataStructure]:
+    """The dataset's dataflow and data structure: one request on its base.
+
+    On the main base with its codelists cut to the codes it uses and its concept scheme,
+    on the Comext base without them.
+
+    Raises:
+        NotFoundError: Eurostat holds no such dataset.
+        ValidationError: The answer holds no dataflow of that id, or not its data structure.
+    """
+    try:
+        if _comext(flow):
+            answer = await api.sdmx.dataflow_query(
+                params.AGENCY,
+                flow,
+                version=DATAFLOW_VERSION,
+                references=COMEXT_REFERENCES,
+                base_url=COMEXT_BASE_URL,
+            )
+        else:
+            answer = await api.sdmx.dataflow_query(
+                params.AGENCY,
+                flow,
+                version=DATAFLOW_VERSION,
+                references=MAIN_REFERENCES,
+                detail=MAIN_DETAIL,
+            )
+    except NotFoundError:
+        raise _no_dataset(flow, call) from None
+    structure = answer.payload
+    dataflow = next((item for item in structure.dataflows if item.id.upper() == flow), None)
+    ref = None if dataflow is None else dataflow.structure
+    data_structure = next(
+        (
+            item
+            for item in structure.data_structures
+            if ref is None or (item.id == ref.id and ref.version in (None, item.version))
+        ),
+        None,
+    )
+    if dataflow is None or data_structure is None:
+        missing = "dataflow" if dataflow is None else "data structure of the dataflow"
+        raise ValidationError(
+            f"{SOURCE} {api.sdmx.DATAFLOW_ENDPOINT}: the answer holds no {missing} {flow}",
+            raw=structure,
+            source=SOURCE,
+        )
+    return answer, dataflow, data_structure
+
+
+async def _constraint(flow: str) -> tuple[Answer[SdmxStructure], Mapping[str, list[str]]]:
+    """The values that a ``DS-`` dataset holds by dimension: one request.
+
+    Raises:
+        ValidationError: The answer holds no content constraint of that id.
+    """
+    answer = await api.sdmx.content_constraint_query(
+        params.AGENCY, flow, version=DATAFLOW_VERSION, base_url=COMEXT_BASE_URL
+    )
+    found = next((item for item in answer.payload.constraints if item.id.upper() == flow), None)
+    if found is None:
+        raise ValidationError(
+            f"{SOURCE} {api.sdmx.CONTENT_CONSTRAINT_ENDPOINT}: the answer holds no content "
+            f"constraint {flow}",
+            raw=answer.payload,
+            source=SOURCE,
+        )
+    return answer, found.key_values
+
+
+def _label(names: Mapping[str, str], lang: Lang) -> str | None:
+    """The name in ``lang``, else in English, as JSON-stat gives an untranslated label."""
+    return names.get(lang.value.lower()) or names.get(Lang.EN.value.lower())
+
+
+def _ordered(data_structure: SdmxDataStructure) -> list[SdmxDimension]:
+    return sorted(data_structure.dimensions, key=lambda dimension: dimension.position)
+
+
+def _codelist(structure: SdmxStructure, dimension: SdmxDimension) -> SdmxCodelist | None:
+    """The codelist of ``dimension`` that the answer holds, by its id and version."""
+    ref = dimension.codelist
+    if ref is None:
+        return None
+    return next(
+        (
+            item
+            for item in structure.codelists
+            if item.id == ref.id and ref.version in (None, item.version)
+        ),
+        None,
+    )
+
+
+def _release(dataflow: SdmxDataflow) -> tuple[str | None, datetime | None]:
+    """``UPDATE_DATA`` as printed, the dataset's release, and read."""
+    printed = dataflow.annotation("UPDATE_DATA")
+    return printed, _release_time(printed)
+
+
+async def get_dataset_structure_async(
+    dataset_code: str, *, lang: Lang = Lang.EN
+) -> Result[DatasetStructure]:
+    """Describe one Eurostat dataset: its title, last updates, size, periods and dimensions.
+
+    Read from Eurostat's SDMX 2.1 structure (``dataflowQuery``): one request, two for a
+    ``DS-`` dataset of Comext or Prodcom, whose codes come from its content constraint
+    (``contentConstraintQuery``), so eight at most with the client's retries; not cached.
+    The dimensions come in key order, each with its label, its codelist, which
+    ``list_codes`` lists whole, and how many of its codes the dataset holds, which
+    ``list_dataset_codes`` lists; the time dimension comes last. ``meta.vintage`` is the
+    dataset's last update as printed (``"2026-11-05T11:00:00+0100"``) and
+    ``meta.published_at`` the same time. A dataset that Eurostat does not hold raises
+    ``NotFoundError``.
+
+    Args:
+        dataset_code: The dataset's code, case-insensitive, as ``list_datasets`` gives it,
+            e.g. ``"apro_mk_cola"`` (cows' milk collection and dairy products, annual), or
+            ``"DS-045409"`` (EU trade by CN8 code).
+        lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``; a label
+            that Eurostat has not translated comes in English.
+    """
+    lang = _member(Lang, lang, "lang")
+    flow = _flow_id(dataset_code)
+    request = {"dataset_code": dataset_code, "lang": lang.value}
+    answer, dataflow, data_structure = await _dataflow(
+        flow, _call("get_dataset_structure", request)
+    )
+    retrieved = answer.retrieved_at
+    notes: list[str] = []
+    if _comext(flow):
+        constraint, values = await _constraint(flow)
+        retrieved = min(retrieved, constraint.retrieved_at)
+        counts = {dimension: len(codes) for dimension, codes in values.items()}
+        notes.append(COMEXT_COUNTS)
+    else:
+        counts = {
+            dimension.id: len(codelist.codes)
+            for dimension in data_structure.dimensions
+            if (codelist := _codelist(answer.payload, dimension)) is not None
+        }
+    concepts = {
+        concept.id: concept.name
+        for scheme in reversed(answer.payload.concept_schemes)
+        for concept in scheme.concepts
+    }
+    dimensions = [
+        {
+            "id": dimension.id,
+            "position": dimension.position,
+            "label": _label(concepts.get(dimension.id, {}), lang),
+            "codelist": None if dimension.codelist is None else dimension.codelist.id,
+            "codelist_version": None if dimension.codelist is None else dimension.codelist.version,
+            "code_count": counts.get(dimension.id),
+        }
+        for dimension in _ordered(data_structure)
+    ]
+    printed, published = _release(dataflow)
+    record = parse(
+        DatasetStructure,
+        {
+            "id": dataflow.id,
+            "label": _label(dataflow.name, lang),
+            "update_data": printed,
+            "update_structure": dataflow.annotation("UPDATE_STRUCTURE"),
+            "obs_count": dataflow.annotation("OBS_COUNT"),
+            "obs_period_overall_oldest": dataflow.annotation("OBS_PERIOD_OVERALL_OLDEST"),
+            "obs_period_overall_latest": dataflow.annotation("OBS_PERIOD_OVERALL_LATEST"),
+            "dimensions": dimensions,
+        },
+        source=SOURCE,
+        endpoint=api.sdmx.DATAFLOW_ENDPOINT,
+    )
+    meta = ResultMeta(
+        source=SOURCE,
+        endpoint=api.sdmx.DATAFLOW_ENDPOINT,
+        retrieved_at=retrieved,
+        published_at=published,
+        published_at_naive=published is not None and published.tzinfo is None,
+        vintage=printed,
+        request=request,
+        notes=notes,
+    )
+    return Result(data=record, meta=meta)
+
+
+get_dataset_structure = sync(get_dataset_structure_async)
+
+
+def _chosen(
+    dimensions: list[SdmxDimension], dimension: str | None, flow: str, call: str
+) -> list[SdmxDimension]:
+    """The dimensions ``dimension`` names, compared without case, or all of them.
+
+    ``"time"`` names the time dimension, as the Statistics API takes it.
+
+    Raises:
+        InvalidRequestError: The dataset has no such dimension; raised after the dataflow
+            was asked, before any other request.
+    """
+    if dimension is None:
+        return dimensions
+    wanted = dimension.strip().lower()
+    found = [
+        item
+        for item in dimensions
+        if item.id.lower() == wanted or (item.time_dimension and wanted in TIME_FILTERS)
+    ]
+    if not found:
+        listed = ", ".join(item.id for item in dimensions)
+        raise InvalidRequestError(
+            f"{flow} has no dimension {dimension!r}, which {call} asks for: its dimensions are "
+            f"{listed}. Its dataflow was asked of Eurostat to learn them, and nothing more.",
+            source=SOURCE,
+        )
+    return found
+
+
+async def list_dataset_codes_async(
+    dataset_code: str,
+    *,
+    dimension: str | None = None,
+    search: str | None = None,
+    lang: Lang = Lang.EN,
+) -> Result[list[DatasetCode]]:
+    """List the codes that one Eurostat dataset holds, one row each with its dimension and label.
+
+    The values its filters take, fewer than its codelists hold. Read from Eurostat's SDMX 2.1
+    structure (``dataflowQuery``), one request on the main base. A ``DS-`` dataset of Comext
+    or Prodcom takes two, its codes and periods from its content constraint
+    (``contentConstraintQuery``), and their labels come from ``list_codes``: two requests
+    more at most for each codelist that the package carries no copy of in the language
+    asked, CXT_FREQ among them, so twelve for a trade dataset in French, 48 with the
+    client's retries; not cached. ``dimension`` keeps one dimension, and costs those of the
+    others' codelists no request. ``meta.vintage`` is the dataset's last update as printed.
+
+    Args:
+        dataset_code: The dataset's code, case-insensitive, e.g. ``"apro_mk_cola"`` or
+            ``"DS-045409"`` (EU trade by CN8 code).
+        dimension: One dimension's id, case-insensitive, as ``get_dataset_structure``
+            lists them, e.g. ``"geo"`` or ``"product"``, ``"time"`` for the periods;
+            ``None`` lists every dimension's codes.
+        search: Text to look for in the code or the label, ignoring case, e.g.
+            ``"austria"`` or ``"1201"``; ``None`` keeps every code.
+        lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``; a label
+            that Eurostat has not translated comes in English.
+    """
+    lang = _member(Lang, lang, "lang")
+    flow = _flow_id(dataset_code)
+    request = {"dataset_code": dataset_code, "dimension": dimension, "search": search}
+    request["lang"] = lang.value
+    call = _call("list_dataset_codes", request)
+    answer, dataflow, data_structure = await _dataflow(flow, call)
+    chosen = _chosen(_ordered(data_structure), dimension, flow, call)
+    retrieved = answer.retrieved_at
+    rows: list[DatasetCode] = []
+    if _comext(flow):
+        constraint, values = await _constraint(flow)
+        retrieved = min(retrieved, constraint.retrieved_at)
+        labels: dict[str, dict[str, str | None]] = {}
+        for item in chosen:
+            if item.codelist is not None and item.codelist.id not in labels:
+                codes = await list_codes_async(item.codelist.id, lang=lang)
+                retrieved = min(retrieved, codes.meta.retrieved_at)
+                labels[item.codelist.id] = {code.code: code.label for code in codes.data}
+        for item in chosen:
+            named = {} if item.codelist is None else labels[item.codelist.id]
+            rows.extend(
+                DatasetCode(dimension=item.id, code=code, label=named.get(code))
+                for code in values.get(item.id, [])
+            )
+        endpoint = api.sdmx.CONTENT_CONSTRAINT_ENDPOINT
+        notes = [COMEXT_LABELS]
+    else:
+        for item in chosen:
+            codelist = _codelist(answer.payload, item)
+            rows.extend(
+                DatasetCode(dimension=item.id, code=code.id, label=_label(code.name, lang))
+                for code in ([] if codelist is None else codelist.codes)
+            )
+        endpoint = api.sdmx.DATAFLOW_ENDPOINT
+        notes = [NO_PERIODS] if any(item.time_dimension for item in chosen) else []
+    printed, published = _release(dataflow)
+    meta = ResultMeta(
+        source=SOURCE,
+        endpoint=endpoint,
+        retrieved_at=retrieved,
+        published_at=published,
+        published_at_naive=published is not None and published.tzinfo is None,
+        vintage=printed,
+        request=request,
+        notes=notes,
+    )
+    found = [row for row in rows if matches(search, row.code, row.label)]
+    return Result(data=found, meta=meta)
+
+
+list_dataset_codes = sync(list_dataset_codes_async)
 
 
 async def _download(
