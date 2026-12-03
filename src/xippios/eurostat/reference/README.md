@@ -1,7 +1,7 @@
 # Reference data for Eurostat dissemination API
 
 The lists that `list_datasets` and `list_codes` answer from ship here as JSON, versioned
-with the package: the nineteen lists are packaged-list files (conventions §3,
+with the package: the twenty lists are packaged-list files (conventions §3,
 sdk-core ADR-0041) that `xippios.core.PackagedList.load` reads through `params.py`, and
 `lists.json` beside them is a plain derived index, read with `load_json`:
 
@@ -17,8 +17,10 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   (`path`, their English titles joined with ` > `), `lastUpdate` and `lastModified`,
   which the table of contents prints day first (`05.11.2026`) and the script, from 0.4.0
   on, writes as ISO dates (`2026-11-05`), the form `dump_upstream` writes a date in, and
-  `dataStart`, `dataEnd` and `values` as printed. The package reads a date in either form,
-  as the file written on 2026-11-27 holds the printed one.
+  `dataStart`, `dataEnd` and `values` as printed, and from 0.5.0 on `metadata_html`, the
+  leaf's `metadata` in the `html` format, the page that explains the dataset. The package
+  reads a date in either form, as the file written on 2026-11-27 holds the printed one, and
+  a leaf without `metadata_html` as one without the link.
 - `<codelist>.json`, the codelist's id lower-cased: the codes and English labels of one
   SDMX codelist, the latest version, in upstream's order, its `param` the dimension it
   feeds (`params.CODELISTS`). Twelve come from the main base, the codelists of the
@@ -34,17 +36,25 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   `cxt_free_iso.json`, their `reporter` and `partner` codes, its `param` the first of the
   two, which the Prodcom datasets' `reporter` takes too; and `cxt_eu_flux.json`, their
   `flow` codes, a codelist without a `LAST_UPDATED` annotation.
+- `comext_dataflows.json`: the Comext base's list of its dataflows, its DS- datasets of
+  trade and production, which its table of contents does not list: each dataflow as
+  Eurostat sent it in JSON, its `label`, its `extension` with its id and version, the data
+  structure it follows and its annotations, the times of its last data update and
+  structure change (`UPDATE_DATA`, `UPDATE_STRUCTURE`) and the page that explains it
+  (`ESMS_HTML`) among them. `list_datasets` reads each as a dataset after the leaves of the
+  table of contents.
 - `lists.json`: not a packaged list but a derived index, plain JSON read with
   `load_json`: `fetched`, the latest `fetched` among the packaged lists, and `lists`,
   one record per packaged list with upstream's release identifiers, the TOC's
-  `creationDate` and a codelist's `version` and `LAST_UPDATED`, which the list tasks
+  `creationDate`, a codelist's `version` and `LAST_UPDATED` and the list of dataflows'
+  `updated`, which the list tasks
   read for `meta.vintage` and `meta.published_at`; a packaged-list file has no key for
   them (sdk-core ADR-0041, decision 5; https://github.com/xippios/sdk-core/issues/81). It
-  is derived from the nineteen answers the packaged lists come from and names no upstream
+  is derived from the twenty answers the packaged lists come from and names no upstream
   operation, so it has no origin and no row in the table below.
 
 The script, not the package, parses the TOC's XML, the only XML parsed anywhere, and it
-reads the codelists as JSON-stat (decision D1 of
+reads the codelists and the list of dataflows as JSON-stat (decision D1 of
 https://github.com/xippios/sdk-eurostat/pull/6). A record's fields are upstream's
 (`lastUpdate`, `dataStart`), and `path`, `code` and `label` name what the package reads
 out of the tree's nesting and a codelist's `category`. No enum is generated from these lists, too
@@ -81,3 +91,4 @@ fetch.
 | `cxt_nc.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC` | 2026-11-27T07:27:19Z |
 | `cxt_free_iso.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO` | 2026-11-27T07:27:20Z |
 | `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-11-27T07:27:22Z |
+| `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T09:38:31Z |
