@@ -17,11 +17,13 @@ exactly the recorded URLs, and over MCP and HTTP.
 import importlib.util
 import json
 import re
+import time
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
 
+import httpx
 import pytest
 import respx
 from fastapi import FastAPI
@@ -34,11 +36,12 @@ from xippios.core.testing import (
     load_fixture,
     mcp_call,
     mcp_call_text,
+    response_from_fixture,
     sent_urls,
 )
 
 from xippios.eurostat import api, get_dataset_structure, list_dataset_codes, params, tasks
-from xippios.eurostat._client import COMEXT_BASE_URL
+from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL
 from xippios.eurostat.http import router
 from xippios.eurostat.mcp import server
 from xippios.eurostat.models import DatasetCode, DatasetStructure, Lang, SdmxStructure
@@ -278,6 +281,44 @@ def test_a_document_type_is_refused_before_anything_is_expanded_or_read(content:
     assert refused.value.__suppress_context__
 
 
+LAUGHS = "".join(f'<!ENTITY l{n} "{("&l" + str(n - 1) + ";") * 10}">' for n in range(1, 10))
+
+EXPANDING = {
+    "one entity of 1 MB, 95 references": (
+        b'<?xml version="1.0"?><!DOCTYPE m [<!ENTITY a "'
+        + b"x" * 1_000_000
+        + b'">]><m>'
+        + b"&a;" * 95
+        + b"</m>"
+    ),
+    "nested entities": (
+        f'<?xml version="1.0"?><!DOCTYPE m [<!ENTITY l0 "lolololololololololol">{LAUGHS}]>'
+        "<m>&l9;</m>"
+    ).encode(),
+}
+"""Documents built for the test whose entities, expanded, come to some 95 MB, up to expat's
+own limit on amplification. The document is an input of the test, not an answer from
+Eurostat."""
+
+REFUSED_WITHIN = 0.01
+"""The most seconds the refusal of a document of ``EXPANDING`` takes, at its best of five: a
+parse that stops at the declaration takes a fraction of a millisecond, whatever follows it,
+and one that expands the entities some 40 ms or more."""
+
+
+@pytest.mark.parametrize("content", EXPANDING.values(), ids=EXPANDING.keys())
+def test_a_document_type_is_refused_before_its_entities_are_declared(content: bytes) -> None:
+    """The parse stops where the declaration starts, before its internal subset: its time is
+    that of the prolog, never that of the entities the declaration would expand."""
+    times = []
+    for _ in range(5):
+        start = time.perf_counter()
+        with pytest.raises(ValidationError, match="declares a document type"):
+            parse_sdmx_structure(content, endpoint="dataflowQuery")
+        times.append(time.perf_counter() - start)
+    assert min(times) < REFUSED_WITHIN
+
+
 def test_a_recorded_answer_with_a_document_type_is_refused() -> None:
     """apro_mk_cola's recorded body with a declaration put before its root in memory, a form
     Eurostat was not seen to send, handed to the parser straight: the changed body is an
@@ -424,6 +465,7 @@ def test_get_dataset_structure_ds_045409_on_the_comext_base(
     assert (record.obs_count, record.obs_period_overall_oldest) == (None, None)
     assert result.meta.vintage == "2026-11-13T11:00:00+0100"
     assert result.meta.notes == [tasks.COMEXT_COUNTS]
+    assert "references=children" in tasks.COMEXT_COUNTS, "the note says what was asked"
     assert_time_between(result.meta.retrieved_at, before, after)
 
 
@@ -497,10 +539,16 @@ def test_list_dataset_codes_keeps_a_dimension_and_a_search(replay_fixture: Repla
 
 
 def test_list_dataset_codes_lists_no_period_on_the_main_base(replay_fixture: ReplayFixture) -> None:
+    """The note says what was asked, the dataflow with ``detail=referencepartial``, and where
+    the periods stand: one request more, which the task does not send, would ask the content
+    constraint for them, and ``get_dataset_structure`` gives the first and last."""
     replay_fixture(DATAFLOW, "apro_mk_cola")
     result = list_dataset_codes("apro_mk_cola", dimension="time")
     assert result.data == []
     assert result.meta.notes == [tasks.NO_PERIODS]
+    assert "detail=referencepartial" in tasks.NO_PERIODS
+    assert "contentConstraintQuery" in tasks.NO_PERIODS
+    assert "get_dataset_structure" in tasks.NO_PERIODS
 
 
 def test_list_dataset_codes_refuses_a_dimension_the_dataset_lacks(
@@ -652,6 +700,72 @@ def test_get_dataset_structure_route_end_to_end(replay_fixture: ReplayFixture) -
     assert answer.status_code == 200
     assert answer.json()["data"]["obs_count"] == 9502
     assert refused.status_code == 404
+
+
+def update_data_changed(text: str) -> httpx.Response:
+    """NOT RECORDED: apro_mk_cola's recorded answer with the title of its ``UPDATE_DATA``
+    annotation changed in memory to ``text``, a form Eurostat was not seen to send, served at
+    its own URL (conventions §10, kind 4)."""
+    fixture = load_fixture(FIXTURES / DATAFLOW / "apro_mk_cola.json")
+    printed = "2026-11-05T11:00:00+0100"
+    annotation = f"{printed}</c:AnnotationTitle><c:AnnotationType>UPDATE_DATA<"
+    assert fixture.response.body.count(annotation) == 1
+    body = fixture.response.body.replace(annotation, annotation.replace(printed, text))
+    return response_from_fixture(
+        fixture.model_copy(update={"response": fixture.response.model_copy(update={"body": body})})
+    )
+
+
+UNREAD_UPDATE = "eurostat dataflowQuery: UPDATE_DATA is no ISO 8601 time"
+MILK_DATAFLOW = f"{BASE_URL}/{api.sdmx.dataflow_path('ESTAT', 'APRO_MK_COLA')}"
+
+
+@pytest.mark.parametrize("task", [get_dataset_structure, list_dataset_codes])
+def test_an_update_that_is_no_iso_time_is_refused_as_validation_error(
+    respx_mock: respx.MockRouter, task: Any
+) -> None:
+    """Core's error for an answer the package cannot read, naming the annotation and never
+    its text (conventions §5)."""
+    respx_mock.get(url__startswith=MILK_DATAFLOW).mock(
+        return_value=update_data_changed("05/11/26 11:00:00")
+    )
+    with pytest.raises(ValidationError) as refused:
+        task("apro_mk_cola")
+    assert str(refused.value) == UNREAD_UPDATE
+    assert refused.value.__cause__ is None
+    assert len(respx_mock.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_get_dataset_structure_tool_answers_an_unread_update_as_text(
+    respx_mock: respx.MockRouter,
+) -> None:
+    respx_mock.get(url__startswith=MILK_DATAFLOW).mock(
+        return_value=update_data_changed("05/11/26 11:00:00")
+    )
+    text = await mcp_call_text(
+        server, "eurostat_get_dataset_structure", {"dataset_code": "apro_mk_cola"}
+    )
+    assert text == f"error: ValidationError: {UNREAD_UPDATE}"
+
+
+def test_the_hints_name_the_two_tasks() -> None:
+    """The refusal of ``list_codes`` sends a caller to the codes a dataset holds, and
+    ``download_dataset``'s ``key`` to the dimensions in key order, where the two tasks give
+    them (https://github.com/xippios/sdk-eurostat/issues/41)."""
+    assert (
+        "list_dataset_codes (over MCP, the tool eurostat_list_dataset_codes)"
+        in tasks.CODES_OF_A_DATASET
+    )
+    assert "get_data" not in tasks.CODES_OF_A_DATASET
+    download = " ".join((tasks.download_dataset_async.__doc__ or "").split())
+    assert "as ``get_dataset_structure`` lists them" in download
+    assert "get_data``'s cube" not in download
+
+
+def test_list_dataset_codes_states_where_the_main_base_s_periods_stand() -> None:
+    description = " ".join((tasks.list_dataset_codes_async.__doc__ or "").split("Args:")[0].split())
+    assert '``"time"`` lists no period on the main base' in description
 
 
 def test_the_descriptions_state_the_most_requests() -> None:

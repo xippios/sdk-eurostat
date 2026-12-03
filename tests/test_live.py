@@ -283,7 +283,9 @@ async def test_get_dataset_structure_apro_mk_cola() -> None:
     """apro_mk_cola's structure on the main base, one request: its six dimensions in key
     order, the time dimension last, each but time with its codelist and a number of codes,
     and its last update as Eurostat prints it. No number is asserted, since Eurostat adds
-    codes and periods."""
+    codes and periods, but a bound: ``detail=referencepartial`` cuts each codelist to the
+    codes the dataset uses, so its countries are a tenth of the packaged GEO at most, which
+    a whole codelist would pass."""
     result = await tasks.get_dataset_structure_async("apro_mk_cola")
     assert isinstance(result.data, DatasetStructure)
     dimensions = result.data.dimensions
@@ -296,6 +298,9 @@ async def test_get_dataset_structure_apro_mk_cola() -> None:
         "TIME_PERIOD",
     ]
     assert all(d.codelist and d.code_count for d in dimensions[:-1])
+    geo = dimensions[4].code_count
+    assert geo is not None
+    assert geo <= len(params.codes("geo")) // 10, "GEO came whole, not cut to the dataset"
     assert all(d.label for d in dimensions)
     assert result.data.obs_count
     assert result.meta.endpoint == "dataflowQuery"

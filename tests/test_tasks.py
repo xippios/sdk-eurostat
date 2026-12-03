@@ -1143,7 +1143,9 @@ def test_list_codes_names_the_closest_packaged_codelists_for_one_neither_base_ha
         "its Comext base were asked, and neither has it. Did you mean MILKITEM (Item of milk)? "
         f"{tasks.CODES_OF_A_DATASET}"
     )
-    assert "get_data (over MCP, the tool eurostat_get_data)" in tasks.CODES_OF_A_DATASET
+    assert "list_dataset_codes (over MCP, the tool eurostat_list_dataset_codes)" in (
+        tasks.CODES_OF_A_DATASET
+    )
 
 
 def test_list_codes_names_no_packaged_codelist_where_none_is_close(
