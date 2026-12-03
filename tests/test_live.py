@@ -31,7 +31,7 @@ Core's nightly comparison, collected by the star import below, compares each of 
 eighteen packaged codelists, declared in ``LIVE_LISTS``, with the codelist that
 ``codeListQuery`` serves now, through the script's declared fetch (sdk-core ADR-0055); the
 table of contents stands in ``NO_LIVE_LIST`` with its reason, and so does the Comext base's
-list of its dataflows, which ``test_list_datasets_upstream_comext_list_is_current`` compares
+list of its dataflows, which ``test_list_dataflows_upstream_comext_list_is_current`` compares
 by the datasets' ids and titles through core's ``assert_list_current``, the comparison's
 assertion.
 The suite asks for 32 answers, eighteen by the comparison, which runs first, and fourteen by
@@ -118,13 +118,13 @@ NO_LIVE_LIST: dict[str, str] = {
 NO_LIVE_LIST[params.COMEXT_DATAFLOWS] = (
     "Each dataflow nests its dataset's id under extension, which no declared code reaches, "
     "and carries the times of the dataset's last updates, which change at each update: "
-    "test_list_datasets_upstream_comext_list_is_current compares the ids and titles each "
+    "test_list_dataflows_upstream_comext_list_is_current compares the ids and titles each "
     "night."
 )
 """The table of contents and the Comext base's list of its dataflows, not compared whole:
 the start of the first is read by ``test_list_datasets_upstream_toc_still_reads``, and the
 second compared by its ids and titles in
-``test_list_datasets_upstream_comext_list_is_current``."""
+``test_list_dataflows_upstream_comext_list_is_current``."""
 
 
 def flow_codes(records: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -324,14 +324,16 @@ async def test_list_datasets_upstream_toc_still_reads() -> None:
     assert result.meta.published_at_naive is True
 
 
-async def test_list_datasets_upstream_comext_list_is_current() -> None:
-    """The Comext base's list of its dataflows is the list the package carries, by id and
-    title: a dataset gone, new or renamed fails the test, which names the ids alone.
+async def test_list_dataflows_upstream_comext_list_is_current() -> None:
+    """The Comext base's list of its dataflows is the list that ``list_dataflows`` answers
+    from, by id and title: a dataset gone, new or renamed fails the test, which names the
+    ids alone.
 
     One request through the script's ``fetch_dataflows``, the fetch its declaration hands
     core's frame, compared through core's ``assert_list_current`` on the ids and titles of
     both sides: the times of the last updates that each dataflow carries change at each
-    update and are not compared.
+    update and are not compared. The packaged answer's metadata is checked on the way,
+    without a request.
     """
     packaged = params.packaged(params.COMEXT_DATAFLOWS)
     declared = PackagedList(
@@ -348,6 +350,9 @@ async def test_list_datasets_upstream_comext_list_is_current() -> None:
     assert info.updated is not None
     assert UPDATED.fullmatch(info.updated)
     assert_list_current(declared, flow_codes(current.records))
+    result = await tasks.list_dataflows_async(search="DS-")
+    assert result.data
+    assert result.meta.published_at_naive is False
 
 
 async def test_list_codes_upstream_statinfo_still_reads() -> None:

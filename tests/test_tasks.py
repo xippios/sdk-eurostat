@@ -7,8 +7,9 @@ The fixtures are ``tests/fixtures/get_data/<case>.json``, recorded on the main b
 sends exactly the recorded URL, parameter order included. The user guide's documented
 asynchronous ``warning``, which Eurostat answers in another shape
 (``docs/upstream/OBSERVED.md``, "The asynchronous answer comes as an `error` array"), keeps
-a test that serves its documented body. ``list_datasets``, and ``list_codes`` for a packaged
-codelist in English, send nothing: their tests read the packaged files under
+a test that serves its documented body. ``list_datasets``, ``list_dataflows``, and
+``list_codes`` for a packaged codelist in English, send nothing: their tests read the
+packaged files under
 ``src/xippios/eurostat/reference/`` and take the expected values from them. What
 ``list_codes`` asks of Eurostat replays ``tests/fixtures/code_list_query/<case>.json``, a
 codelist of each base, French and German labels, an older version and the main base's
@@ -74,6 +75,7 @@ from xippios.eurostat import (
     download_dataset,
     get_data,
     list_codes,
+    list_dataflows,
     list_datasets,
     models,
     params,
@@ -693,6 +695,19 @@ def test_get_data_route_end_to_end(replay_fixture: ReplayFixture) -> None:
     assert answer.json()["meta"]["request"]["filters"] == {"geo": "AT", "time": ["2022", "2023"]}
 
 
+def test_list_dataflows_route_end_to_end(respx_mock: respx.MockRouter) -> None:
+    """The router serves the list of dataflows as a GET, its one argument in the query, and
+    answers from the packaged list without a request (sdk-core ADR-0007)."""
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as http:
+        answer = http.get("/eurostat/list_dataflows", params={"search": "DS-045409"})
+    assert answer.status_code == 200
+    assert [row["id"] for row in answer.json()["data"]] == ["DS-045409"]
+    assert answer.json()["meta"]["request"] == {"search": "DS-045409"}
+    assert not respx_mock.calls
+
+
 def test_get_data_route_answers_a_refusal_with_422(replay_fixture: ReplayFixture) -> None:
     replay_fixture(GET_DATA, "unknown_dimension")
     app = FastAPI()
@@ -1051,19 +1066,9 @@ def flow_annotation(record: dict[str, Any], kind: str, member: str) -> str:
     return value
 
 
-def list_total() -> int:
-    """The rows of ``list_datasets()``: the table of contents' leaves and the DS- datasets."""
-    return int(index_record("toc")["count"]) + int(index_record(DATAFLOWS)["count"])
-
-
-def row_codes(rows: list[Dataset | ComextDataflow]) -> list[str]:
-    """Each row's code: a leaf's ``code``, a dataflow's ``id``."""
-    return [row.code if isinstance(row, Dataset) else row.id for row in rows]
-
-
-def leaves_of(rows: list[Dataset | ComextDataflow]) -> list[Dataset]:
-    """The rows that are leaves of the table of contents, in their order."""
-    return [row for row in rows if isinstance(row, Dataset)]
+def row_codes(rows: list[Dataset]) -> list[str]:
+    """Each leaf's ``code``."""
+    return [row.code for row in rows]
 
 
 def folders_of(path: str) -> list[str]:
@@ -1073,10 +1078,8 @@ def folders_of(path: str) -> list[str]:
 def test_list_datasets_answers_the_whole_table_of_contents() -> None:
     result = list_datasets()
     raw = packaged_file("toc")
-    leaves = leaves_of(result.data)
-    assert len(result.data) == list_total()
+    leaves = result.data
     assert len(raw["records"]) == index_record("toc")["count"] == len(leaves)
-    assert result.data[: len(leaves)] == leaves, "the leaves first"
     assert [leaf.dump_upstream() for leaf in leaves[:50]] == [
         toc_record(record) for record in raw["records"][:50]
     ]
@@ -1084,16 +1087,26 @@ def test_list_datasets_answers_the_whole_table_of_contents() -> None:
     assert all(leaf.path for leaf in leaves), "every leaf sits in a folder"
 
 
-def test_list_datasets_answers_the_comext_dataflows_under_their_own_names() -> None:
-    """The DS- datasets of the Comext base, which its table of contents does not hold, come
-    after the leaves, one per dataflow of the packaged list of its dataflows, in its order,
-    each as its dataflow: its ``id`` and ``label``, and the annotations it is found by under
-    their types' names, each value as Eurostat prints it, a time read with its zone and
-    nothing derived from it (conventions §3; sdk-core ADR-0060, decisions 1 and 8)."""
-    result = list_datasets()
+def test_list_datasets_answers_the_leaves_alone() -> None:
+    """``list_datasets`` answers the records of one kind, the leaves of the table of
+    contents, and the Comext base's dataflows are ``list_dataflows``'s (conventions §1;
+    sdk-core ADR-0061, decision 3)."""
+    assert all(isinstance(leaf, Dataset) for leaf in list_datasets().data)
+    assert list_datasets(search="DS-045409").data == []
+    assert list_datasets(search="EU trade since 1988").data == []
+    assert "list_dataflows" in tasks.FIND_A_DATASET, "a refused dataset names both lists"
+
+
+def test_list_dataflows_answers_the_comext_dataflows_under_their_own_names() -> None:
+    """The DS- datasets of the Comext base, which its table of contents does not hold, one
+    per dataflow of the packaged list of its dataflows, in its order, each as its dataflow:
+    its ``id`` and ``label``, and the annotations it is found by under their types' names,
+    each value as Eurostat prints it, a time read with its zone and nothing derived from it
+    (conventions §3; sdk-core ADR-0060, decisions 1 and 8)."""
+    result = list_dataflows()
     records = flow_records()
-    flows = result.data[-len(records) :]
-    assert len(records) == index_record(DATAFLOWS)["count"]
+    flows = result.data
+    assert len(records) == index_record(DATAFLOWS)["count"] == len(flows)
     assert all(isinstance(flow, ComextDataflow) for flow in flows)
     for flow, record in zip(flows, records, strict=True):
         assert isinstance(flow, ComextDataflow)
@@ -1118,18 +1131,27 @@ def test_list_datasets_answers_the_comext_dataflows_under_their_own_names() -> N
         assert flow.esms_html == flow_annotation(record, "ESMS_HTML", "href")
 
 
-def test_list_datasets_search_finds_the_comext_trade_dataset() -> None:
-    """``search="DS-"`` finds the Comext and Prodcom datasets, DS-045409 among them, by the
-    ``id`` of their dataflows."""
-    result = list_datasets(search="DS-")
-    flows = [row for row in result.data if isinstance(row, ComextDataflow)]
-    assert {record["extension"]["id"] for record in flow_records()} == {f.id for f in flows}
+def test_list_dataflows_search_finds_the_comext_trade_dataset() -> None:
+    """``search`` reads a dataflow's ``id`` and ``label``, by core's ``matches`` (sdk-core
+    ADR-0061, decision 2): ``"DS-"`` finds the Comext and Prodcom datasets, DS-045409 among
+    them, and a part of a label finds its dataflow."""
+    result = list_dataflows(search="DS-")
+    flows = result.data
+    assert [record["extension"]["id"] for record in flow_records()] == [f.id for f in flows]
     trade = next(flow for flow in flows if flow.id == "DS-045409")
     assert trade.label == "EU trade since 1988 by HS2-4-6 and CN8"
     assert trade.esms_html is not None
     assert trade.esms_html.startswith("https://ec.europa.eu/eurostat/cache/metadata/")
-    assert list_datasets(search="eu trade since 1988").data == [trade], "by its label"
+    assert list_dataflows(search="eu trade since 1988").data == [trade], "by its label"
+    assert list_dataflows(search="ds-045409").data == [trade], "ignoring case"
     assert result.meta.request == {"search": "DS-"}
+
+
+def test_list_dataflows_search_without_a_match_is_empty_and_each_call_a_new_list() -> None:
+    assert list_dataflows(search="no dataset is called this").data == []
+    first = list_dataflows(search="DS-045409")
+    first.data.clear()
+    assert list_dataflows(search="DS-045409").data
 
 
 def test_list_datasets_carries_the_link_to_a_leaf_s_explanation() -> None:
@@ -1149,6 +1171,16 @@ def test_list_datasets_takes_no_argument_but_search() -> None:
     assert list(inspect.signature(list_datasets).parameters) == ["search"]
     with pytest.raises(TypeError):
         list_datasets(path=MILK)  # type: ignore[call-arg]
+
+
+def test_list_dataflows_takes_no_argument_but_search() -> None:
+    """The package's copy of the dataflow query's ``all`` takes no filter, so ``search`` is
+    the one argument, as on ``list_datasets`` (conventions §1; sdk-core ADR-0061, decision
+    4)."""
+    assert list(inspect.signature(list_dataflows).parameters) == ["search"]
+    assert list(inspect.signature(tasks.list_dataflows_async).parameters) == ["search"]
+    with pytest.raises(TypeError):
+        list_dataflows(detail="allstubs")  # type: ignore[call-arg]
 
 
 def test_list_datasets_search_finds_the_leaves_below_a_folder() -> None:
@@ -1181,6 +1213,17 @@ def test_list_datasets_says_that_it_filters_after_the_fetch() -> None:
     assert "path" in doc.split("Args:", 1)[1], "search names the folders it reads"
 
 
+def test_list_dataflows_says_that_it_filters_after_the_fetch() -> None:
+    """The same for the list of the Comext base's dataflows (conventions §2; sdk-core
+    ADR-0061, decision 2), whose ``search`` names the two fields it reads."""
+    doc = inspect.getdoc(tasks.list_dataflows_async)
+    assert doc is not None
+    description, args = doc.split("Args:", 1)
+    assert "the package filters after the fetch" in " ".join(description.split())
+    assert "``id``" in args
+    assert "``label``" in args
+
+
 def test_list_datasets_meta_is_the_packaged_answer() -> None:
     """sdk-core ADR-0041 decision 1 and decision D4 of
     https://github.com/xippios/sdk-eurostat/pull/6: the file's fetched, the operation,
@@ -1189,7 +1232,8 @@ def test_list_datasets_meta_is_the_packaged_answer() -> None:
     created = index_record("toc")["creationDate"]
     assert result.meta.source == "eurostat"
     assert result.meta.endpoint == "catalogue/toc/xml" == packaged_file("toc")["endpoint"]
-    assert result.meta.retrieved_at == min(fetched("toc"), fetched(DATAFLOWS))
+    assert result.meta.retrieved_at == fetched("toc")
+    assert result.meta.notes == [], "one list, so no note of a second"
     assert result.meta.vintage == created
     assert re.fullmatch(r"\d{8}T\d{4}", created)
     assert result.meta.published_at == datetime.strptime(created, "%Y%m%dT%H%M")
@@ -1199,28 +1243,27 @@ def test_list_datasets_meta_is_the_packaged_answer() -> None:
     assert result.meta.total is None
 
 
-def test_list_datasets_meta_names_the_second_list_in_a_note() -> None:
-    """The DS- datasets come from a second packaged list: ``meta.retrieved_at`` is the older
-    of the two lists' ``fetched`` (conventions §4), and one note names the second list, its
-    operation, its ``updated`` as printed and its fetch, whatever the answer holds."""
-    flows = packaged_file(DATAFLOWS)
+def test_list_dataflows_meta_is_the_packaged_answer() -> None:
+    """sdk-core ADR-0041 decision 1: the file's ``fetched``, the operation it was fetched
+    from, its full URL on the Comext base, the list's ``updated`` as printed as vintage and
+    the same time with its zone as published_at (conventions §4)."""
+    result = list_dataflows()
     updated = index_record(DATAFLOWS)["updated"]
-    note = (
-        "The DS- datasets of the Comext base come from the package's copy of its list of "
-        f"dataflows ({flows['endpoint']}), updated {updated} and fetched "
-        f"{fetched(DATAFLOWS):%Y-%m-%dT%H:%M:%SZ}; the table of contents does not hold them, "
-        "so each comes as its dataflow, under the list's own names."
+    assert result.meta.source == "eurostat"
+    assert (
+        result.meta.endpoint
+        == packaged_file(DATAFLOWS)["endpoint"]
+        == ("https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all")
     )
-    assert flows["endpoint"] == (
-        "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all"
-    )
-    for result in (
-        list_datasets(),
-        list_datasets(search="apro_mk_cola"),
-        list_datasets(search=MILK),
-    ):
-        assert result.meta.notes == [note]
-        assert result.meta.retrieved_at == min(fetched("toc"), fetched(DATAFLOWS))
+    assert result.meta.retrieved_at == fetched(DATAFLOWS)
+    assert result.meta.vintage == updated
+    assert result.meta.published_at == datetime.fromisoformat(updated)
+    assert result.meta.published_at.tzinfo is not None, "Eurostat prints its zone"
+    assert result.meta.published_at_naive is False
+    assert result.meta.request == {}
+    assert result.meta.total is None
+    assert result.meta.notes == []
+    assert list_dataflows(search="DS-").meta.request == {"search": "DS-"}
 
 
 def test_list_datasets_search_keeps_code_title_or_folders_ignoring_case() -> None:
@@ -1259,7 +1302,7 @@ def test_list_datasets_reads_the_dates_day_first() -> None:
     and the packaged table is read in it, or in the ISO form a refresh on this model
     packages."""
     records = packaged_file("toc")["records"]
-    leaves = leaves_of(list_datasets().data)
+    leaves = list_datasets().data
     assert all(isinstance(leaf.last_update, date) for leaf in leaves)
     assert all(isinstance(leaf.last_modified, date) for leaf in leaves)
     assert [leaf.last_update for leaf in leaves] == [toc_date(r["lastUpdate"]) for r in records]
@@ -1698,12 +1741,12 @@ async def test_list_datasets_tool_cuts_the_whole_list_with_its_note() -> None:
     payload = await mcp_call(server, "eurostat_list_datasets", {})
     cap = tasks.MCP_CAPS["list_datasets"]
     shown = len(payload["data"])
-    total = list_total()
+    total = index_record("toc")["count"]
     assert 0 < shown <= cap.max_rows
     assert cap.paged, "a packaged table: a continuation sends upstream no request"
     assert payload["note"] == (
         f"showing {shown} of {total} rows (cap: {cap.max_rows} rows or {cap.max_bytes} bytes); "
-        "pass search, a part of the code, the title or the folders (apro_mk, DS-, milk, Milk and "
+        "pass search, a part of the code, the title or the folders (apro_mk, milk, Milk and "
         f"milk products), to see the rest; continue with offset={shown}"
     )
     assert payload["meta"]["vintage"] == index_record("toc")["creationDate"]
@@ -1727,7 +1770,7 @@ async def test_a_list_tool_continues_at_its_offset_without_a_request(
     first = await mcp_call(server, tool, arguments)
     shown = len(first["data"])
     second = await mcp_call(server, tool, {**arguments, "offset": shown})
-    total = list_total() if record == "toc" else index_record(record)["count"]
+    total = index_record(record)["count"]
     assert second["note"].startswith(f"showing rows {shown + 1} to ")
     assert f" of {total}" in second["note"]
     assert second["data"][0] != first["data"][0]
@@ -1817,11 +1860,32 @@ async def test_list_datasets_tool_end_to_end() -> None:
 
 
 @pytest.mark.anyio
-async def test_list_datasets_tool_serves_a_comext_dataflow_with_its_times() -> None:
-    """A DS- dataset over MCP: its dataflow's fields under their own names, its times as ISO
-    8601 with the zone Eurostat prints, and the meta's note on the second list."""
-    payload = await mcp_call(server, "eurostat_list_datasets", {"search": "DS-045409"})
+async def test_list_dataflows_tool_serves_the_whole_list_and_a_page_of_it() -> None:
+    """The tool answers the packaged list whole, under its paged cap, whose note names
+    ``search``: a continuation reads the same packaged list and sends nothing (conventions
+    §8; sdk-core ADR-0047)."""
+    cap = tasks.MCP_CAPS["list_dataflows"]
+    assert cap.paged
+    assert cap.note == "pass search, a part of the id or of the label (DS-, trade), to see the rest"
+    payload = await mcp_call(server, "eurostat_list_dataflows", {})
+    assert "note" not in payload
+    assert [row["id"] for row in payload["data"]] == [
+        record["extension"]["id"] for record in flow_records()
+    ]
+    assert payload["meta"]["endpoint"] == packaged_file(DATAFLOWS)["endpoint"]
+    assert payload["meta"]["vintage"] == index_record(DATAFLOWS)["updated"]
+    assert payload["meta"]["published_at_naive"] is False
+    second = await mcp_call(server, "eurostat_list_dataflows", {"offset": 1})
+    assert second["data"] == payload["data"][1:]
+
+
+@pytest.mark.anyio
+async def test_list_dataflows_tool_serves_a_comext_dataflow_with_its_times() -> None:
+    """A DS- dataset over MCP: its dataflow's fields under their own names and its times as
+    ISO 8601 with the zone Eurostat prints."""
+    payload = await mcp_call(server, "eurostat_list_dataflows", {"search": "DS-045409"})
     (trade,) = payload["data"]
+    assert payload["meta"]["request"] == {"search": "DS-045409"}
     record = next(r for r in flow_records() if r["extension"]["id"] == "DS-045409")
     assert trade["id"] == "DS-045409"
     assert trade["label"] == record["label"]
@@ -1830,7 +1894,7 @@ async def test_list_datasets_tool_serves_a_comext_dataflow_with_its_times() -> N
     assert datetime.fromisoformat(trade["update_data"]) == updated
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", trade["update_data"])
     assert trade["esms_html"] == flow_annotation(record, "ESMS_HTML", "href")
-    assert len(payload["meta"]["notes"]) == 1
+    assert "notes" not in payload["meta"], "one list, so no note of a second"
 
 
 @pytest.mark.anyio
@@ -2786,24 +2850,27 @@ TASKS = [
     "get_data",
     "get_dataset_structure",
     "list_codes",
+    "list_dataflows",
     "list_dataset_codes",
     "list_datasets",
 ]
-"""The four tasks that the boundary of a source package left this one, and the two of a
-dataset's structure (https://github.com/xippios/sdk-eurostat/issues/105)."""
+"""The four tasks that the boundary of a source package left this one, the two of a
+dataset's structure (https://github.com/xippios/sdk-eurostat/issues/105) and the list of
+the Comext base's dataflows."""
 
 TOOLS = {
     "eurostat_get_data",
     "eurostat_get_dataset_structure",
     "eurostat_list_codes",
+    "eurostat_list_dataflows",
     "eurostat_list_dataset_codes",
     "eurostat_list_datasets",
 }
-"""The tools of the five tasks that are not bulk tasks."""
+"""The tools of the six tasks that are not bulk tasks."""
 
 
 @pytest.mark.anyio
-async def test_the_package_serves_six_tasks_and_five_tools() -> None:
+async def test_the_package_serves_seven_tasks_and_six_tools() -> None:
     """The slices (``get_series``, ``get_latest_period``, ``get_cross_section``), the
     production and trade tasks (``get_sold_production``, ``get_total_production``,
     ``get_trade``, ``get_trade_hs``, ``download_trade``) and the lists cut from one codelist
@@ -2812,8 +2879,14 @@ async def test_the_package_serves_six_tasks_and_five_tools() -> None:
     8). The package re-exports exactly the tasks, and the MCP server lists their tools."""
     assert sorted(tasks.__all__) == TASKS
     assert sorted(set(xippios.eurostat.__all__) - {"__version__"}) == TASKS
-    assert set(tasks.MCP_CAPS) == {"list_codes", "list_dataset_codes", "list_datasets"}
+    assert set(tasks.MCP_CAPS) == {
+        "list_codes",
+        "list_dataflows",
+        "list_dataset_codes",
+        "list_datasets",
+    }
     assert {tool.name for tool in await server.list_tools()} == TOOLS
+    assert "eurostat_list_dataflows" in tasks.MCP_INSTRUCTIONS
     assert "Freq" not in models.__all__
     assert not hasattr(models, "Freq")
 
@@ -2849,6 +2922,7 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
     ),
     "list_codes": (["codelist"], ["search", "lang", "version"]),
     "list_datasets": ([], ["search"]),
+    "list_dataflows": ([], ["search"]),
     "get_dataset_structure": (["dataset_code"], ["lang"]),
     "list_dataset_codes": (["dataset_code"], ["dimension", "search", "lang"]),
 }

@@ -389,7 +389,7 @@ def comext_dataflows() -> tuple[dict[str, Any], DataflowCollection]:
 
 
 def test_a_dataflow_keeps_its_own_names_and_values() -> None:
-    """A dataflow of the Comext base as ``list_datasets`` answers it: its ``id`` and
+    """A dataflow of the Comext base as ``list_dataflows`` answers it: its ``id`` and
     ``label``, and the annotations it is found by under their types' names snake_cased, each
     value as the recorded answer prints it, ``DISSEMINATION_OBJECT_TYPE``'s title, ``ESMS_HTML``'s
     link and the times of ``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, read with the zone
