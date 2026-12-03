@@ -28,8 +28,8 @@ optional ``note``); the index is plain JSON:
   ``format=JSON``); ``param`` ``datasetCode``, what a dataflow's id feeds, and
   ``endpoint`` the full URL on the Comext base
   (``https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all``),
-  as for its codelists. ``datasets()`` reads each as a ``models.Dataset`` after the
-  table of contents' leaves.
+  as for its codelists. ``datasets()`` reads each as a ``models.ComextDataflow``, under
+  the dataflow's own names, after the table of contents' leaves.
 - ``lists.json``: not a packaged list but the package's derived index, plain JSON read
   with ``load_json`` (``ListIndex``): the latest ``fetched`` among the packaged lists
   and one ``ListInfo`` record per packaged list, with the release identifiers upstream
@@ -53,7 +53,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from xippios.core import PackagedList, UpstreamModel, load_json, parse
 
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE
-from xippios.eurostat.models import Code, Dataflow, Dataset
+from xippios.eurostat.models import Code, ComextDataflow, Dataflow, Dataset
 
 __all__ = [
     "AGENCY",
@@ -269,17 +269,17 @@ def list_info() -> dict[str, ListInfo]:
 
 
 @functools.cache
-def _datasets() -> tuple[Dataset, ...]:
+def _datasets() -> tuple[Dataset | ComextDataflow, ...]:
     leaves = packaged(TOC).parse(Dataset, source=SOURCE)
     flows = packaged(COMEXT_DATAFLOWS).parse(Dataflow, source=SOURCE)
-    return (*leaves, *(flow.dataset() for flow in flows))
+    return (*leaves, *(flow.record() for flow in flows))
 
 
-def datasets() -> list[Dataset]:
+def datasets() -> list[Dataset | ComextDataflow]:
     """The packaged datasets: the table of contents' leaves, then the Comext base's.
 
-    The leaves in the tree's order, then the DS- datasets in its list's order
-    (``models.Dataflow.dataset``); a new list each call.
+    The leaves in the tree's order, then the DS- datasets in its list's order, each under
+    its dataflow's own names (``models.Dataflow.record``); a new list each call.
     """
     return list(_datasets())
 

@@ -58,10 +58,11 @@ decision 2); for a codelist ``meta.vintage`` is its version (``"29.0"``) and
 
 ``list_codes`` asks Eurostat for any other codelist, for French or German labels and for a
 version (``api.sdmx.code_list_query``), on the two bases in the order of
-``_client.codelist_bases``, the second only after the first had no such codelist. The
-answer's ``meta`` reads as a packaged one's: ``endpoint`` is the path asked, or its full URL
-on the Comext base, so that it says which base answered, ``vintage`` the codelist's version
-and ``published_at`` its ``LAST_UPDATED``, and ``retrieved_at`` is the time of the request.
+``_client.codelist_bases``, the second only after the first had no such codelist, and a
+base whose answer the client's cache holds first, which answers without a request. The
+answer's ``meta`` reads as a packaged one's, ``vintage`` the codelist's version and
+``published_at`` its ``LAST_UPDATED``; ``endpoint`` is the operation's name,
+``"codeListQuery"`` (conventions §2), and ``retrieved_at`` the time of the request.
 A codelist that neither base has is ``NotFoundError``, raised after both were asked
 (conventions §5; https://github.com/xippios/sdk-eurostat/issues/35).
 
@@ -84,15 +85,17 @@ of the table of contents.
 
 ``download_dataset`` is the bulk task, named in ``BULK_TASKS`` and so Python-only: the
 adapters skip it, no tool or route returns a file path (sdk-core ADR-0040 decision 4). It
-streams one SDMX 2.1 data query (``api.sdmx.data_query``) to the file the caller names,
-gzip-compressed SDMX-CSV by default, and returns ``Result[Downloaded]``; each parameter of
-the data query is an argument, its default the request sent before it was one.
-``parse.parse_sdmx_csv`` reads an SDMX-CSV file and ``parse.parse_json_stat`` a JSON-stat
-one. Its release metadata comes from the file, read through the parser: for SDMX-CSV the
-first row's ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``) is ``meta.vintage`` and the
-same time without a zone ``meta.published_at``, ``published_at_naive`` set, and for JSON-stat
-the dataset's ``updated``, with its zone (sdk-core ADR-0041 decision 2); ``meta.endpoint`` is
-``"dataQuery"``.
+streams one SDMX 2.1 data query (``api.sdmx.data_query``) to the file the caller names and
+returns ``Result[Downloaded]``; each parameter of the data query is an argument, its default
+Eurostat's own (conventions §2; sdk-core ADR-0060, decision 8): no ``format``, for SDMX-ML 2.1
+Generic, and no ``compressed``, for the plain file. ``parse.parse_sdmx_csv`` reads an SDMX-CSV
+file and ``parse.parse_json_stat`` a JSON-stat one. Their release metadata comes from the
+file, read through the parser: for SDMX-CSV the first row's ``LAST UPDATE`` as printed
+(``"05/10/26 23:00:00"``) is ``meta.vintage`` and the same time without a zone
+``meta.published_at``, ``published_at_naive`` set, and for JSON-stat the dataset's
+``updated``, with its zone (sdk-core ADR-0041 decision 2). A file of another form, which no
+parser of the package reads, gives neither, and a note says so (``UNREAD_FORMS``);
+``meta.endpoint`` is ``"dataQuery"``.
 """
 
 import os
@@ -102,7 +105,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from xippios.core import (
     Downloaded,
@@ -129,6 +132,7 @@ from xippios.eurostat._client import (
     COMEXT_BASE_URL,
     COMEXT_PREFIX,
     SOURCE,
+    cached,
     codelist_bases,
 )
 from xippios.eurostat.api.statistics import ENDPOINT
@@ -136,6 +140,7 @@ from xippios.eurostat.errors import AsynchronousResponse
 from xippios.eurostat.models import (
     Code,
     Codelist,
+    ComextDataflow,
     Cube,
     DataFormat,
     Dataset,
@@ -153,8 +158,8 @@ from xippios.eurostat.models import (
     SdmxStructure,
 )
 from xippios.eurostat.parse import parse_sdmx_csv
-from xippios.eurostat.parse.json_stat import read_updated
-from xippios.eurostat.parse.sdmx_csv import last_update_as_printed
+from xippios.eurostat.parse.json_stat import _read_updated
+from xippios.eurostat.parse.sdmx_csv import _last_update_as_printed
 
 __all__ = [
     "download_dataset",
@@ -168,9 +173,9 @@ __all__ = [
 MCP_INSTRUCTIONS = (
     "Eurostat dissemination API via xippios. "
     "Tools are read-only. "
-    "eurostat_list_datasets finds a dataset's code in the table of contents, by a word or "
-    "by its folder, and the Comext base's trade and production datasets, whose codes start "
-    "with DS-; "
+    "eurostat_list_datasets finds a dataset's code in the table of contents, by a word of "
+    "its code, title or folders, and the Comext base's trade and production datasets, whose "
+    "codes start with DS-; "
     "eurostat_get_dataset_structure gives a dataset's dimensions, in key order, with their "
     "codelists, and eurostat_list_dataset_codes the codes it holds, the values its filters "
     "take; eurostat_list_codes lists the codes of any of Eurostat's codelists whole."
@@ -202,8 +207,8 @@ MCP_CAPS: Mapping[str, ResultCap] = {
     "list_datasets": ResultCap(
         paged=True,
         note=(
-            "pass search, a word of the title or a part of the code (milk, apro_mk, DS-), "
-            "or path, a folder's title (Milk and milk products), to see the rest"
+            "pass search, a part of the code, the title or the folders (apro_mk, DS-, milk, "
+            "Milk and milk products), to see the rest"
         ),
     ),
     "list_codes": ResultCap(
@@ -222,27 +227,26 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 """MCP result caps of their own, by task function name (conventions §8, sdk-core ADR-0038).
 
 ``get_data`` returns a cube, not a list, and ``get_dataset_structure`` one record, and both
-keep the default cap. The list tasks' caps add the note that names ``search``, and
-``list_datasets``'s ``path`` too. ``list_datasets`` keeps the family's 200 rows or 64 KB: no
-agent needs the whole table of contents at once (over 10,000 leaves, 535 bytes each on
-average as compact JSON with the link to a leaf's explanation and the two times of a DS-
-dataset, ``null`` on a leaf, and 577 on the first page, so the bytes cut that page at 112
-rows, as measured on the packaged lists, which a refresh moves), and a search or a folder
-narrows it to what it looks for. ``list_codes`` takes up to 1,000 rows
-within the family's 64 KB (sdk-core ADR-0038 decision 4): a code of the main base's
-codelists is about 45 to 70 bytes, so a codelist comes whole up to the byte bound, every
-packaged one but GEO's thousands, the two PRODCOM product lists, whose labels are long, and
-CXT_NC's tens of thousands, which are cut with the note; UNIT's 773 codes, the most of those
-that come whole, are about 57 KB as compact JSON.
+keep the default cap. The list tasks' caps add the note that names ``search``, and for
+``list_datasets`` the folders it reads too. ``list_datasets`` keeps the family's 200 rows or
+64 KB: no agent needs the whole table of contents at once (over 10,000 leaves, 492 bytes a
+row on average as compact JSON with the link to a leaf's explanation, and 531 on the first
+page, so the bytes cut that page at 121 rows, as measured on the packaged lists, which a
+refresh moves), and a search of a word or a folder narrows it to what it looks for.
+``list_codes`` takes up to 1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision
+4): a code of the main base's codelists is about 45 to 70 bytes, so a codelist comes whole up
+to the byte bound, every packaged one but GEO's thousands, the two PRODCOM product lists,
+whose labels are long, and CXT_NC's tens of thousands, which are cut with the note; UNIT's 773
+codes, the most of those that come whole, are about 57 KB as compact JSON.
 
 The caps of ``list_datasets`` and ``list_codes`` are paged, ``ResultCap(paged=True)``, so
 their tools take ``offset`` and a cut answer's note names the offset to continue with: the
 next page runs the task again and sends nothing, since both tasks read packaged tables
 (sdk-core ADR-0047, as amended), and a codelist that ``list_codes`` asked Eurostat for comes
 from the client's cache, which holds bodies up to ``_client.CACHE_MAX_BYTES`` for five
-minutes (sdk-core ADR-0061, decision 9). A codelist that only the second base asked has, of
-which none is known, costs the first base's refusal again for each page, since the cache
-holds no refusal.
+minutes (sdk-core ADR-0061, decision 9). A codelist that only the second base of the two
+asked has costs the first base's refusal once: the next page asks first the base whose answer
+the cache holds, and sends nothing.
 
 ``list_dataset_codes`` takes the 1,000 rows of ``list_codes`` and is not paged: it reads
 Eurostat's structure in SDMX-ML, which the client does not cache, so a second page would send
@@ -613,81 +617,58 @@ CREATION_DATE = "%Y%m%dT%H%M"
 """How the TOC prints its ``creationDate``: ``"20261027T1000"``, no zone."""
 
 
-PATH_SEPARATOR = " > "
-"""What joins the folder titles of a leaf's ``path``, and of ``list_datasets``'s ``path``."""
-
-
-def _folders(path: str) -> list[str]:
-    """The folder titles of ``path``, each without its surrounding blanks and its case."""
-    return [part.strip().casefold() for part in path.split(PATH_SEPARATOR)]
-
-
-def _below(leaf: Dataset, folders: Sequence[str]) -> bool:
-    """Whether ``folders`` stand in a row among the folders above ``leaf``, each whole."""
-    above = _folders(leaf.path) if leaf.path else []
-    size = len(folders)
-    return any(above[at : at + size] == folders for at in range(len(above) - size + 1))
-
-
 def _dataflows_note(flows: PackagedList, info: params.ListInfo) -> str:
     """The note of ``list_datasets`` that names its second list, the Comext base's dataflows."""
     return (
         "The DS- datasets of the Comext base come from the package's copy of its list of "
         f"dataflows ({flows.endpoint}), updated {info.updated} and fetched "
         f"{flows.fetched.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}; the table of contents does not "
-        "hold them, so their path is empty."
+        "hold them, so each comes as its dataflow, under the list's own names."
     )
 
 
+def _searched(row: Dataset | ComextDataflow) -> tuple[str, ...]:
+    """The texts of a row that ``search`` reads.
+
+    A leaf's code, title and folders, a dataflow's id and label.
+    """
+    if isinstance(row, Dataset):
+        return row.code, row.title, row.path
+    return row.id, row.label
+
+
 async def list_datasets_async(
-    *, search: str | None = None, path: str | None = None
-) -> Result[list[Dataset]]:
+    *, search: str | None = None
+) -> Result[list[Dataset | ComextDataflow]]:
     """Find Eurostat datasets and tables by code, title or folder.
 
     Answers from the package's copies of Eurostat's table of contents and of the Comext
     base's list of its datasets, without a request: every dataset and pre-defined table of
-    the navigation tree, over 10,000 leaves, one per listing, then the Comext base's trade
-    and production datasets, whose codes start with ``DS-``. Each has its ``code``, what
-    ``get_data`` takes, ``type``, English ``title``, the folders above it (``path``, joined
-    with ``" > "``, empty for a DS- dataset), its last data update and structure change as
-    dates, a DS- dataset's times with their zone too (``update_data``,
-    ``update_structure``), its first and last period, number of values and the link to its
-    explanation (``metadata_html``), each ``None`` where none is given. ``meta.vintage`` is
-    the table of contents' ``creationDate`` and ``meta.retrieved_at`` the older fetch of
-    the two copies, which a note names: a dataset added since is missing until a refresh.
+    the navigation tree, over 10,000 leaves, then the Comext base's trade and production
+    datasets, whose codes start with ``DS-``. A leaf has its ``code``, what ``get_data``
+    takes, ``type``, English ``title``, folders (``path``), last data update and structure
+    change, periods, number of values and explanation (``metadata_html``). A DS- dataset
+    comes as its dataflow: ``id``, ``label``, ``dissemination_object_type``, the times
+    ``update_data`` and ``update_structure`` and ``esms_html``. Neither copy takes a
+    filter, so the package filters after the fetch, by ``search``. ``meta.vintage`` is the
+    table of contents' ``creationDate`` and ``meta.retrieved_at`` the older fetch of the
+    two copies, which a note names: a dataset added since is missing until a refresh.
 
     Args:
-        search: Text to look for in the code or the English title, ignoring case, e.g.
-            ``"milk"``, ``"apro_mk"`` or ``"DS-"``; give one or ``path``, since the whole
-            list is far more than one answer shows. ``None`` keeps every leaf.
-        path: A folder's English title, e.g. ``"Milk and milk products"``, or several in
-            a row joined with ``" > "``, e.g. ``"Animal production > Milk and milk
-            products"``: the leaves below it, in the folders under it too, each title
-            compared whole and ignoring case. A DS- dataset sits in no folder. ``None``
-            keeps every leaf.
-
-    Raises:
-        InvalidRequestError: ``path`` names an empty folder, ``""`` or ``" > "``.
+        search: Text to look for, ignoring case, in a leaf's code, English title or
+            ``path``, the folders above it, e.g. ``"apro_mk"``, ``"milk"`` or ``"Milk and
+            milk products"`` for the leaves below that folder, and in a DS- dataset's
+            ``id`` or ``label``, e.g. ``"DS-"``; give one, since the whole list is far more
+            than one answer shows. ``None`` keeps every row.
     """
-    folders = None if path is None else _folders(path)
-    if folders is not None and not all(folders):
-        raise InvalidRequestError(
-            f"path names an empty folder: {path!r}. {NOTHING_SENT} Give a folder's title, "
-            "e.g. 'Milk and milk products', or several joined with ' > '.",
-            source=SOURCE,
-        )
     toc = params.packaged(params.TOC)
     flows = params.packaged(params.COMEXT_DATAFLOWS)
     infos = params.list_info()
     created = infos[params.TOC].creation_date
-    found = [
-        leaf
-        for leaf in params.datasets()
-        if matches(search, leaf.code, leaf.title) and (folders is None or _below(leaf, folders))
-    ]
+    found = [row for row in params.datasets() if matches(search, *_searched(row))]
     meta = toc.meta(
         SOURCE,
-        request={"search": search, "path": path},
+        request={"search": search},
         vintage=created,
         published_at=_release_time(created, CREATION_DATE),
         published_at_naive=created is not None,
@@ -815,15 +796,40 @@ def _no_codelist(resource_id: str, codelist: str, lang: Lang, version: str | Non
     )
 
 
+def _asked_bases(resource_id: str, *, lang: Lang, version: str | None) -> list[str]:
+    """The bases in the order in which ``list_codes`` asks them for a codelist.
+
+    ``_client.codelist_bases``'s order, a base whose answer the client's cache holds first, so
+    that a codelist of the second base comes again without a request, a page after the first
+    among them (conventions §8; sdk-core ADR-0061, decision 9).
+    """
+    bases = list(codelist_bases(resource_id))
+    held = [
+        base_url
+        for base_url in bases
+        if cached(
+            api.sdmx.code_list_url(
+                params.AGENCY,
+                resource_id,
+                version=version,
+                lang=lang.value.lower(),
+                base_url=base_url,
+            )
+        )
+    ]
+    return [*held, *(base_url for base_url in bases if base_url not in held)]
+
+
 async def _live_codelist(
     resource_id: str, *, lang: Lang, version: str | None
 ) -> tuple[str, Answer[Codelist]] | None:
     """The codelist as Eurostat serves it now, with the base that answered; ``None`` for none.
 
     One request, and a second on the other base where the first says that it has no such
-    codelist; any other refusal stands.
+    codelist; any other refusal stands. A base whose answer the cache holds is asked first,
+    and answers without a request.
     """
-    for base_url in codelist_bases(resource_id):
+    for base_url in _asked_bases(resource_id, lang=lang, version=version):
         try:
             answer = await api.sdmx.code_list_query(
                 params.AGENCY,
@@ -877,8 +883,11 @@ async def list_codes_async(
         lang: Language of the labels: ``"EN"`` (the default), ``"FR"`` or ``"DE"``; a label
             that Eurostat has not translated comes in English.
         version: One version of the codelist, e.g. ``"3.0"``, which may hold codes that a
-            later one dropped, or ``"latest"``, which asks Eurostat for the newest even where
-            the package carries a copy. ``None`` takes the package's copy, or the newest.
+            later one dropped, or ``"latest"``, Eurostat's own default, which asks Eurostat
+            for the newest even where the package carries a copy. None, the default, answers
+            the package's copy of a packaged codelist in English, fetched at
+            ``meta.retrieved_at``, without a request (sdk-core ADR-0041, decision 1), and
+            asks Eurostat for the newest of any other.
     """
     lang = _member(Lang, lang, "lang")
     resource_id = codelist.strip().upper()
@@ -890,12 +899,11 @@ async def list_codes_async(
     live = await _live_codelist(resource_id, lang=lang, version=version)
     if live is None:
         raise _no_codelist(resource_id, codelist, lang, version)
-    base_url, answer = live
-    path = api.sdmx.codelist_path(params.AGENCY, resource_id, version)
+    _, answer = live
     published = answer.payload.last_updated
     meta = ResultMeta(
         source=SOURCE,
-        endpoint=path if base_url == BASE_URL else f"{base_url}/{path}",
+        endpoint=api.sdmx.CODELIST_ENDPOINT,
         retrieved_at=answer.retrieved_at,
         published_at=published,
         published_at_naive=published is not None and published.tzinfo is None,
@@ -994,7 +1002,8 @@ def _call(task: str, request: Mapping[str, Any]) -> str:
 
 def _no_dataset(flow: str, call: str) -> NotFoundError:
     """The refusal of a dataset that Eurostat does not hold, raised after its request."""
-    leaves = {leaf.code.upper(): leaf.code for leaf in params.datasets()}
+    codes = (_searched(row)[0] for row in params.datasets())
+    leaves = {code.upper(): code for code in codes}
     close = ", ".join(dict.fromkeys(code for _, code in closest(flow, leaves)))
     hint = f"Did you mean {close}? " if close else ""
     return NotFoundError(
@@ -1251,10 +1260,11 @@ async def list_dataset_codes_async(
     (``contentConstraintQuery``), and their labels come from ``list_codes``: two requests
     more at most for each codelist that the package carries no copy of in the language
     asked, CXT_FREQ among them, so twelve for a trade dataset in French, 48 with the
-    client's retries; not cached. ``dimension`` keeps one dimension, and costs those of the
-    others' codelists no request; ``"time"`` lists no period on the main base, whose
-    dataflow holds none, and ``get_dataset_structure`` gives the first and last.
-    ``meta.vintage`` is the dataset's last update as printed.
+    client's retries; not cached. The package applies ``dimension`` and ``search`` after
+    the fetch, and asks for the dataflow and the constraint whatever ``dimension`` names.
+    ``"time"`` lists no period on the main base, whose dataflow holds none, and
+    ``get_dataset_structure`` gives the first and last. ``meta.vintage`` is the dataset's
+    last update as printed.
 
     Args:
         dataset_code: The dataset's code, case-insensitive, e.g. ``"apro_mk_cola"`` or
@@ -1320,11 +1330,32 @@ async def list_dataset_codes_async(
 list_dataset_codes = sync(list_dataset_codes_async)
 
 
-def _file_release(path: Path, form: DataFormat) -> tuple[str | None, datetime | None]:
+UNREAD_FORMS: Mapping[DataFormat | None, str] = {
+    None: "SDMX-ML 2.1 Generic, Eurostat's default form",
+    DataFormat.SDMX_2_1_STRUCTURED: "SDMX-ML 2.1 Structure Specific Data",
+    DataFormat.TSV: "TSV",
+}
+"""The forms of a download that no parser of the package reads, by the name the note gives
+them: ``download_dataset`` writes them as Eurostat sends them and reads no release from them
+(conventions §4), so its ``meta.vintage`` and ``meta.published_at`` are ``None``."""
+
+
+def _release_note(form: DataFormat | None) -> str:
+    """The note of a download in a form that the package reads no release from."""
+    return (
+        f"The release is read from an SDMX-CSV or JSON-stat file alone, and this file is "
+        f"{UNREAD_FORMS[form]}, written as Eurostat sent it: meta.vintage and "
+        "meta.published_at are None."
+    )
+
+
+def _file_release(
+    path: Path, form: Literal[DataFormat.SDMX_CSV, DataFormat.JSON]
+) -> tuple[str | None, datetime | None]:
     """The file's release as printed and as read, through the parser module of its form.
 
     SDMX-CSV's first row's ``LAST UPDATE``, a naive time, read with the header and that row
-    alone, or JSON-stat's ``updated``, with Eurostat's zone, read with ``read_updated`` from
+    alone, or JSON-stat's ``updated``, with Eurostat's zone, read with ``_read_updated`` from
     the document, which JSON holds whole once; ``(None, None)`` for an SDMX-CSV file
     without a row and a JSON-stat one without ``updated``.
 
@@ -1334,12 +1365,12 @@ def _file_release(path: Path, form: DataFormat) -> tuple[str | None, datetime | 
             for JSON-stat a file that is no JSON or an ``updated`` that is no ISO 8601 time.
     """
     if form is DataFormat.JSON:
-        return read_updated(path)
+        return _read_updated(path)
     with closing(parse_sdmx_csv(path)) as rows:
         first = next(rows, None)
     if first is None:
         return None, None
-    return last_update_as_printed(path), first.last_update
+    return _last_update_as_printed(path), first.last_update
 
 
 async def _download(
@@ -1357,13 +1388,14 @@ async def _download(
     return_data: ReturnData | None = None,
     lang: Lang | None = None,
     label: Label | None = None,
-    form: DataFormat = DataFormat.SDMX_CSV,
-    compressed: bool = True,
+    form: DataFormat | None = None,
+    compressed: bool = False,
 ) -> Result[Downloaded]:
     """Stream one data query to ``target``, with its meta.
 
-    The release is read from the file through the parser of its form (``_file_release``):
-    ``vintage`` as printed and ``published_at`` as read (sdk-core ADR-0041 decision 2);
+    The release is read from an SDMX-CSV or JSON-stat file through the parser of its form
+    (``_file_release``): ``vintage`` as printed and ``published_at`` as read (sdk-core
+    ADR-0041 decision 2); a file of another form gives neither, and a note says why.
     ``request`` is ``meta.request`` as given.
 
     Raises:
@@ -1385,10 +1417,15 @@ async def _download(
         return_data=None if return_data is None else return_data.value,
         lang=None if lang is None else lang.value.lower(),
         label=None if label is None else label.value,
-        format=form.value,
+        format=None if form is None else form.value,
         compressed=compressed,
     )
-    vintage, published = _file_release(downloaded.path, form)
+    notes: list[str] = []
+    if form is DataFormat.SDMX_CSV or form is DataFormat.JSON:
+        vintage, published = _file_release(downloaded.path, form)
+    else:
+        vintage, published = None, None
+        notes.append(_release_note(form))
     meta = ResultMeta(
         source=SOURCE,
         endpoint=api.sdmx.DATA_ENDPOINT,
@@ -1397,6 +1434,7 @@ async def _download(
         published_at_naive=published is not None and published.tzinfo is None,
         vintage=vintage,
         request=dict(request),
+        notes=notes,
     )
     return Result(data=downloaded, meta=meta)
 
@@ -1414,28 +1452,30 @@ async def download_dataset_async(
     return_data: ReturnData | None = None,
     lang: Lang | None = None,
     label: Label | None = None,
-    format: DataFormat = DataFormat.SDMX_CSV,
-    compressed: bool = True,
+    format: DataFormat | None = None,
+    compressed: bool = False,
     dest: str | os.PathLike[str],
 ) -> Result[Downloaded]:
-    """Download a Eurostat dataset, or a slice of it, as an SDMX-CSV or JSON-stat file.
+    """Download a Eurostat dataset, or a slice of it, as a file in the form asked.
 
     Python only, no MCP tool or HTTP route (a bulk task). One request to the SDMX 2.1 API
-    (``sdmx/2.1/data/{flowRef}/{key}?format=SDMX-CSV&compressed=true`` by default), on
-    Eurostat's Comext base for a ``DS-`` dataset (Comext trade, Prodcom production, e.g.
-    ``"DS-059358"``) and on the main base for any other, streamed to ``dest``, never held
-    in memory or cached; the file holds the answer as Eurostat sends it, whatever
-    ``dest``'s name, asked for gzip-compressed (``compressed=true``) unless ``compressed``
-    is ``False``, and ``parse_sdmx_csv(result.data.path)`` from ``xippios.eurostat.parse``
-    reads an SDMX-CSV file row by row, ``parse_json_stat`` a JSON-stat one whole. The
-    release is read from the written file: an SDMX-CSV file's header and first row alone, a
-    JSON-stat file whole, once, as JSON is read, for its ``updated``. ``result.data`` is
-    core's ``Downloaded``: the path, its size, the content type and Eurostat's file name
-    (``"estat_apro_mk_cola_filtered_en.csv.gz"``). For SDMX-CSV ``meta.vintage`` is the
-    first row's ``LAST UPDATE`` as printed (``"05/10/26 23:00:00"``, day first) and
-    ``meta.published_at`` the same time, which Eurostat prints without a zone
-    (``meta.published_at_naive``), both ``None`` when the file holds no row; for JSON-stat
-    they are the dataset's ``updated``, with its zone. ``key``
+    (``sdmx/2.1/data/{flowRef}/{key}``), on Eurostat's Comext base for a ``DS-`` dataset
+    (Comext trade, Prodcom production, e.g. ``"DS-059358"``) and on the main base for any
+    other, streamed to ``dest``, never held in memory or cached; the file holds the answer
+    as Eurostat sends it, whatever ``dest``'s name. Each setting left out sends nothing, for
+    Eurostat's own default: without ``format`` SDMX-ML 2.1 Generic, its default form, and
+    without ``compressed`` the plain file. ``parse_sdmx_csv(result.data.path)`` from
+    ``xippios.eurostat.parse`` reads a file of ``format="SDMX-CSV"`` row by row and
+    ``parse_json_stat`` one of ``format="JSON"`` whole; the package reads no other form.
+    The release is read from the written file in those two forms: an SDMX-CSV file's header
+    and first row alone, a JSON-stat file whole, once, as JSON is read, for its
+    ``updated``. ``result.data`` is core's ``Downloaded``: the path, its size, the content
+    type and Eurostat's file name (``"estat_apro_mk_cola_filtered_en.csv.gz"``). For
+    SDMX-CSV ``meta.vintage`` is the first row's ``LAST UPDATE`` as printed
+    (``"05/10/26 23:00:00"``, day first) and ``meta.published_at`` the same time, which
+    Eurostat prints without a zone (``meta.published_at_naive``), both ``None`` when the
+    file holds no row; for JSON-stat they are the dataset's ``updated``, with its zone; for
+    any other form both are ``None``, and a note says why. ``key``
     is Eurostat's own: the dataset's dimensions but time, in structure order,
     dot-separated, empty for every code of a dimension, ``+`` between codes, as
     ``get_dataset_structure`` lists them, and ``list_dataset_codes`` the codes each
@@ -1452,7 +1492,8 @@ async def download_dataset_async(
     untouched. A file that the task cannot read for its release raises ``ValidationError``
     and stays at ``dest``: an SDMX-CSV file whose header or first row is not SDMX-CSV, a
     ``LAST UPDATE`` printed in another form among them, or a JSON-stat file that is no UTF-8
-    JSON, a gzip file cut short among them, or whose ``updated`` is no ISO 8601 time. A JSON
+    JSON, a gzip file cut short among them, or whose ``updated`` is no ISO 8601 time; no
+    file of another form is read. A JSON
     document that is no JSON-stat dataset is read for its ``updated`` alone and not
     refused, while ``parse_json_stat`` refuses it. ``dest`` must name a file in a
     directory that exists: a directory, or a missing one, is refused before any request,
@@ -1486,22 +1527,23 @@ async def download_dataset_async(
             ``parse_sdmx_csv`` reads. Eurostat's ``detail``; ``None`` sends none, for
             Eurostat's ``full``.
         return_data: ``"ALL"`` keeps the series that have no data, ``"DATA_ONLY"`` leaves
-            them out; Eurostat's ``returnData``, for SDMX-CSV. ``None`` sends none, for
-            Eurostat's ``DATA_ONLY``.
+            them out; Eurostat's ``returnData``, for SDMX-CSV and TSV. ``None`` sends none,
+            for Eurostat's ``DATA_ONLY``.
         lang: The language of the labels: ``"EN"``, ``"FR"`` or ``"DE"``, sent in lower
             case; Eurostat's ``lang``. ``None`` sends none, for Eurostat's English.
         label: What a cell of a dimension or attribute holds: ``"id"``, the code,
             ``"name"``, its name, or ``"both"``; Eurostat's ``label``, for SDMX-CSV.
             ``None`` sends none, for the codes.
-        format: The file's form: ``"SDMX-CSV"``, the default, or ``"JSON"``, JSON-stat;
-            Eurostat's ``format``.
-        compressed: ``True``, the default, asks for the file gzip-compressed
-            (``compressed=true``), in either form, as the user guide documents the
-            parameter for the data query without naming a form; ``False`` sends nothing,
-            for the plain file.
-        dest: The file to write, e.g. ``"apro_mk_cola.csv.gz"`` or
-            ``Path("data") / "ef_m_farmleg.csv.gz"``, in a directory that exists; a file
-            there is replaced once the download is complete.
+        format: The file's form, Eurostat's ``format``: ``"SDMX_2.1_STRUCTURED"``, SDMX-ML
+            2.1 Structure Specific Data, ``"SDMX-CSV"``, which ``parse_sdmx_csv`` reads,
+            ``"JSON"``, JSON-stat, which ``parse_json_stat`` reads, or ``"TSV"``. ``None``,
+            the default, sends none, for Eurostat's SDMX-ML 2.1 Generic.
+        compressed: ``True`` asks for the file gzip-compressed (``compressed=true``), in
+            any form, as the user guide documents the parameter for the data query without
+            naming a form; ``False``, the default, sends nothing, for Eurostat's plain file.
+        dest: The file to write, e.g. ``"apro_mk_cola.xml"`` or
+            ``Path("data") / "ef_m_farmleg.csv"``, in a directory that exists; a file there
+            is replaced once the download is complete.
     """
     if key in DOT_SEGMENTS:
         raise InvalidRequestError(
@@ -1516,7 +1558,7 @@ async def download_dataset_async(
             f"every code of one, and a provider that is no dot segment. {NOTHING_SENT}",
             source=SOURCE,
         )
-    form = _member(DataFormat, format, "format")
+    form = None if format is None else _member(DataFormat, format, "format")
     detail = None if detail is None else _member(Detail, detail, "detail")
     return_data = None if return_data is None else _member(ReturnData, return_data, "return_data")
     lang = None if lang is None else _member(Lang, lang, "lang")
@@ -1533,7 +1575,7 @@ async def download_dataset_async(
         "return_data": None if return_data is None else return_data.value,
         "lang": None if lang is None else lang.value,
         "label": None if label is None else label.value,
-        "format": form.value,
+        "format": None if form is None else form.value,
         "compressed": compressed,
     }
     return await _download(

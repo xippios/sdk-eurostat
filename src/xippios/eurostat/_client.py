@@ -27,7 +27,6 @@ import re
 
 import httpx
 from xippios.core import (
-    BODY_LIMIT,
     AsyncClient,
     ClientConfig,
     EnvVar,
@@ -35,11 +34,10 @@ from xippios.core import (
     NotFoundError,
     QueryTooLarge,
     RateLimit,
-    UpstreamError,
     XippiosError,
     request_description,
 )
-from xippios.core.client import MemoryCache
+from xippios.core.client import MemoryCache, cache_key
 
 from xippios.eurostat._version import __version__
 from xippios.eurostat.errors import (
@@ -85,11 +83,6 @@ SDMX_DATA_PATHS = tuple(
 )
 """Where the SDMX 2.1 API's data queries go (``api.sdmx.data_query``) on either base, as a
 request path begins."""
-SDMX_CODELIST_PATHS = tuple(
-    f"{httpx.URL(base).path}/sdmx/2.1/codelist/" for base in (BASE_URL, COMEXT_BASE_URL)
-)
-"""Where the SDMX 2.1 API's codelist queries go (``api.sdmx.code_list_query``) on either
-base, as a request path begins."""
 SDMX_CSV = "application/vnd.sdmx.data+csv"
 """The media type of an SDMX-CSV answer, plain or ``compressed=true``, with
 ``version=1.0.0`` as its parameter (``docs/upstream/OBSERVED.md``, "A data query answers
@@ -98,9 +91,21 @@ JSON = "application/json"
 """The media type of a JSON-stat answer, as the Statistics API's are recorded
 (``tests/fixtures/get_data/``), and one of the data query's media types in the WADL
 (``docs/upstream/api/sdmx-rest.wadl``)."""
-DATA_MEDIA_TYPES = {"SDMX-CSV": SDMX_CSV, "JSON": JSON}
-"""The media type of a data query's answer by the ``format`` it asked for, the two forms
-that ``api.sdmx.data_query`` sends; a query without one is read as SDMX-CSV's."""
+GENERIC = "SDMX-ML 2.1 Generic"
+"""The form of a data query's answer without ``format``: "To get responses in other format than
+SDMX-ML 2.1 Generic, which is supported by default" (``sdmx2-1/data-query.md``)."""
+DATA_MEDIA_TYPES: dict[str | None, str] = {
+    None: "application/vnd.sdmx.genericdata+xml",
+    "SDMX_2.1_STRUCTURED": "application/vnd.sdmx.structurespecificdata+xml",
+    "SDMX-CSV": SDMX_CSV,
+    "JSON": JSON,
+    "TSV": "text/tab-separated-values",
+}
+"""The media type of a data query's answer by the ``format`` it asked for, ``None`` for
+Eurostat's default, ``GENERIC``: each form of the guide's ``format`` under the one media type
+that the WADL lists for it among ``dataQuery``'s representations
+(``docs/upstream/api/sdmx-rest.wadl``), SDMX-CSV's and JSON's as recorded. The three forms that
+are not recorded are read under the WADL's word."""
 ENV_VARS: tuple[EnvVar, ...] = ()
 """The variables the package reads, for a host (conventions §7; sdk-core ADR-0026, amendment
 2026-11-18, point c): none, since the API is open. An ``EnvVar`` names a variable and reads
@@ -205,16 +210,18 @@ def _not_asked(response: httpx.Response) -> tuple[str, str] | None:
     """The form asked for and the media type of a 2xx data query answer in another, else ``None``.
 
     A data query on either base (``SDMX_DATA_PATHS``), its form the request's ``format``,
-    ``SDMX-CSV`` where it sends none (``DATA_MEDIA_TYPES``). Read from the request and the
+    ``GENERIC`` where it sends none (``DATA_MEDIA_TYPES``). Read from the request and the
     headers alone: a download hands ``classify`` no body (sdk-core ADR-0040, decision
     1).
     """
     request = response.request
     if not response.is_success or not request.url.path.startswith(SDMX_DATA_PATHS):
         return None
-    asked = request.url.params.get("format", "SDMX-CSV")
+    asked = request.url.params.get("format")
     media = _media_type(response)
-    return None if media == DATA_MEDIA_TYPES.get(asked, SDMX_CSV) else (asked, media)
+    if media == DATA_MEDIA_TYPES.get(asked):
+        return None
+    return GENERIC if asked is None else asked, media
 
 
 def _network_page(response: httpx.Response) -> bool:
@@ -260,13 +267,13 @@ def classify(response: httpx.Response) -> XippiosError | None:
     bases apart, never its host or query (conventions §5).
 
     - A 2xx answer to an SDMX 2.1 data query (``sdmx/2.1/data/`` on either base) whose
-      ``Content-Type`` is not that of the form its ``format`` asked for, SDMX-CSV's or
-      JSON's (``DATA_MEDIA_TYPES``): ``AsynchronousResponse`` saying to send the same
-      request again later, or to narrow the query (decision B3 of
+      ``Content-Type`` is not that of the form its ``format`` asked for, or of SDMX-ML 2.1
+      Generic without one (``DATA_MEDIA_TYPES``): ``AsynchronousResponse`` saying to send
+      the same request again later, or to narrow the query (decision B3 of
       https://github.com/xippios/sdk-eurostat/pull/7;
-      https://github.com/xippios/sdk-eurostat/issues/45). The package asks for SDMX-CSV
-      or JSON-stat only, and a request the service will treat asynchronously is answered
-      with an XML envelope that queues it, status ``SUBMITTED`` (``asynchronous-api.md``,
+      https://github.com/xippios/sdk-eurostat/issues/45). A request the service will treat
+      asynchronously is answered with an XML envelope that queues it, status ``SUBMITTED``
+      (``asynchronous-api.md``,
       "Step 1: Initial request"), which this package does not poll
       (https://github.com/xippios/sdk-eurostat/pull/12); the guide names no HTTP status for
       it, so any 2xx is read. Recorded on the Comext base for ``DS-045409``: HTTP 200,
@@ -292,11 +299,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
       ``tests/fixtures/dataflow_query/unknown_dataset.json``;
       ``docs/upstream/OBSERVED.md``, "A structure query answers an unknown dataflow with a
       SOAP fault"). A codelist query that Eurostat answered so would read as the base
-      saying that it has no such codelist, and ``list_codes`` asks the other base.
-    - HTTP 404 without either to a codelist query (``sdmx/2.1/codelist/`` on either base):
-      ``UpstreamError``, since a page that is not the API's says nothing of the codelist,
-      and ``list_codes`` reads a ``NotFoundError`` as Eurostat saying that the base has no
-      such codelist. No such answer is recorded.
+      saying that it has no such codelist, and ``list_codes`` asks the other base. A 404
+      without either is no shape Eurostat documents or was recorded sending, so it stays
+      core's, ``NotFoundError`` by its status, on any path (sdk-core ADR-0031, decision 2).
     - HTTP 400 with an ``error`` member, or else with a SOAP fault, whose faults are all
       100, "No results found: The result from the query is empty" (the fault table):
       ``NotFoundError``, upstream signalling absence (conventions §5). Documented, not
@@ -333,9 +338,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
     where = request_description(response)
     other = _not_asked(response)
     if other is not None:
-        asked, media = other
+        named, media = other
         return AsynchronousResponse(
-            f"Eurostat answered {where} with {media}, not {asked}: a data "
+            f"Eurostat answered {where} with {media}, not {named}: a data "
             "query the SDMX API will treat asynchronously is answered with an XML envelope "
             "that queues it, and this package does not poll asynchronous answers: "
             f"{SDMX_AGAIN_LATER}, or {NARROW_HINT}.",
@@ -375,15 +380,6 @@ def classify(response: httpx.Response) -> XippiosError | None:
             f"long, and {URL_REFUSED}.",
             source=SOURCE,
         )
-    if status == 404 and response.request.url.path.startswith(SDMX_CODELIST_PATHS):
-        return UpstreamError(
-            f"Eurostat answered {where} with HTTP 404 and no fault that names the codelist as "
-            f"missing ({_media_type(response)}): whether Eurostat has it stays open, so send the "
-            "request again later.",
-            status=status,
-            body=response.text[:BODY_LIMIT],
-            source=SOURCE,
-        )
     if status == 413:
         text = "; ".join(item.label for item in faults) or soap_faultstring(response) or ""
         return _too_large(response, text)
@@ -406,6 +402,16 @@ config = ClientConfig(
 
 client = AsyncClient(config)
 
+
+def cached(url: httpx.URL) -> bool:
+    """Whether the client's cache holds an answer to a GET of ``url``, served without a request.
+
+    ``list_codes`` asks such a base first (conventions §8; sdk-core ADR-0061, decision 9). An
+    expired answer is held no longer (sdk-core ADR-0040, decision 3).
+    """
+    return config.cache is not None and config.cache.get(cache_key("GET", url)) is not None
+
+
 __all__ = [
     "BASE_URL",
     "CACHE_MAX_BYTES",
@@ -415,13 +421,14 @@ __all__ = [
     "DATA_MEDIA_TYPES",
     "ENV_VARS",
     "EXTRACTION_LIMIT",
+    "GENERIC",
     "JSON",
     "RATE_LIMIT",
     "READ_TIMEOUT",
-    "SDMX_CODELIST_PATHS",
     "SDMX_CSV",
     "SDMX_DATA_PATHS",
     "SOURCE",
+    "cached",
     "classify",
     "client",
     "codelist_bases",

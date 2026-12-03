@@ -25,7 +25,8 @@ Each row becomes a ``models.SdmxCsvRow`` with nothing renamed (sdk-core ADR-0020
 decision 2); ``OBS_VALUE`` is kept as printed, a number or a text such as Prodcom's units
 and flags (``"KG"``, ``":E"``, ``docs/upstream/samples/DS-059358-sdmx-csv.csv``), with its
 reading as a number beside it, and ``LAST UPDATE`` is read into a naive time, whose text
-``last_update_as_printed`` gives for ``meta.vintage``.
+``_last_update_as_printed``, the package's own beside the one parser the module exports
+(conventions §2), gives for ``meta.vintage``.
 
 The header row is read first, with the standard library's ``csv``, and checked before
 any row, so a file of another layout is refused even without rows. The rows of both files
@@ -54,7 +55,7 @@ from xippios.core.client import decode_csv
 from xippios.eurostat._client import SOURCE
 from xippios.eurostat.models import SdmxCsvRow
 
-__all__ = ["FILE_KIND", "last_update_as_printed", "parse_sdmx_csv"]
+__all__ = ["FILE_KIND", "parse_sdmx_csv"]
 
 FILE_KIND = "sdmx-csv"
 """The file kind, named in a parse error."""
@@ -228,7 +229,7 @@ def parse_sdmx_csv(path: str | os.PathLike[str]) -> Generator[SdmxCsvRow, None, 
             yield parse(SdmxCsvRow, raw, source=SOURCE, endpoint=f"{FILE_KIND} line {line}")
 
 
-def last_update_as_printed(path: str | os.PathLike[str]) -> str | None:
+def _last_update_as_printed(path: str | os.PathLike[str]) -> str | None:
     """The first row's ``LAST UPDATE`` as Eurostat printed it, e.g. ``"05/10/26 23:00:00"``.
 
     ``SdmxCsvRow.last_update`` reads it into a time and keeps no text beside it, while

@@ -20,39 +20,41 @@ src/xippios/eurostat/
                    EXTRACTION_TOO_BIG to core's QueryTooLarge, an answer Eurostat will
                    give asynchronously, a data query's in another form than it asked
                    for among them, to AsynchronousResponse, a SOAP fault at 400 or 404
-                   to InvalidRequestError or NotFoundError, the page of Eurostat's network
-                   for a URL too long to InvalidRequestError and a codelist's 404 without a
-                   fault to its UpstreamError
+                   to InvalidRequestError or NotFoundError and the page of Eurostat's
+                   network for a URL too long to InvalidRequestError, and cached, whether
+                   the cache holds the answer to a URL
+  _sdmx_ml.py      read_structure, the SDMX-ML 2.1 structure message of an API answer read
+                   with ElementTree into SdmxStructure, a document type refused (ADR-0001)
   errors.py        the Statistics API's fault model and its parsing, the SOAP fault's
                    too, for classify, and AsynchronousResponse, the InvalidRequestError of
                    an answer Eurostat will give asynchronously
   models.py        Cube, the JSON-stat 2.0 dataset, Codelist, Code, Dataset and SdmxCsvRow,
                    DataflowCollection, a list of dataflows in JSON, whose Dataflow reads as
-                   a Dataset, the Sdmx* models of a structure message, DatasetStructure,
-                   DatasetDimension and DatasetCode, and the value sets written by hand,
-                   Lang, GeoLevel and LeafType, and the data query's DataFormat, Detail,
-                   ReturnData and Label
+                   a ComextDataflow under its own names, the Sdmx* models of a structure
+                   message, DatasetStructure, DatasetDimension and DatasetCode, and the
+                   value sets written by hand, Lang, GeoLevel and LeafType, and the data
+                   query's DataFormat, Detail, ReturnData and Label
   api/
     statistics.py  getData, statistics/1.0/data/{datasetCode}: the cube with its updated
                    as printed, a PrintedCube
-    sdmx.py        codeListQuery, one codelist in one version and language, dataflowQuery
-                   and contentConstraintQuery, a dataset's structure in SDMX-ML,
+    sdmx.py        codeListQuery, one codelist in one version and language, with
+                   code_list_url, the URL it sends, dataflowQuery and
+                   contentConstraintQuery, a dataset's structure in SDMX-ML,
                    dataflowQuery in JSON, dataflow_query_json, a list of dataflows, and
-                   dataQuery, a data query with each of its settings streamed as SDMX-CSV
-                   or JSON-stat to a file
+                   dataQuery, a data query with each of its settings streamed to a file in
+                   the form asked
     catalogue.py   getTocXml, the table of contents streamed to a file, which the reference
                    script alone reads
-  parse/
-    sdmx_csv.py    parse_sdmx_csv, the SDMX-CSV 1.0 file that download_dataset writes, gzip
-                   or plain, row by row, with TIME_PERIOD and OBS_VALUE or without them,
-                   as detail writes it, and last_update_as_printed, the first row's LAST
-                   UPDATE as printed, download_dataset's meta.vintage
+  parse/           one module per file kind, each exporting its one parser of a file
+    sdmx_csv.py    parse_sdmx_csv, the SDMX-CSV 1.0 file that download_dataset writes with
+                   format SDMX-CSV, gzip or plain, row by row, with TIME_PERIOD and
+                   OBS_VALUE or without them, as detail writes it, and the package's own
+                   _last_update_as_printed, the first row's LAST UPDATE as printed,
+                   download_dataset's meta.vintage
     json_stat.py   parse_json_stat, the JSON-stat file that download_dataset writes with
-                   format JSON, gzip or plain, read whole into a list of one Cube, and
-                   read_updated, its updated as printed and as read from one read,
-                   download_dataset's meta.vintage and meta.published_at
-    sdmx_structure.py  parse_sdmx_structure, an SDMX-ML 2.1 structure message read with
-                   ElementTree into SdmxStructure, a document type refused (ADR-0001)
+                   format JSON, gzip or plain, read whole into a list of one Cube, and the
+                   package's own _read_updated, its updated as printed and as read from one
+                   read, download_dataset's meta.vintage and meta.published_at
   params.py        CODELISTS, each codelist's base and dimension, which get_data's check of a
                    filter's code reads (tasks.CHECKED_FILTERS), and the readers of the
                    packaged lists: packaged(), a list's file, datasets(), the table of
@@ -86,8 +88,9 @@ tests/
                    no dated note of what Eurostat answered outside it, and each citation
                    of a note by its heading
   test_parse.py    parse_sdmx_csv on the samples under tests/fixtures/files/sdmx-csv/ and
-                   the guide's layouts, and parse_json_stat and read_updated on the sample
-                   under tests/fixtures/files/json-stat/
+                   the guide's layouts, parse_json_stat and _read_updated on the sample
+                   under tests/fixtures/files/json-stat/, and the one parser each module
+                   exports
   test_readme.py   README.md's scope against the snapshot's WADL files and guide pages:
                    each documented operation once, each parameter and each form of format
                    that a task takes or the scope places beside it, and the two country
@@ -95,7 +98,7 @@ tests/
   test_refresh_reference.py  the reference script's declaration, readers and cuts, and the
                    frame's run of it, offline
   test_refresh_upstream.py   the snapshot's declaration and hooks, offline
-  test_structure.py          parse_sdmx_structure on the guide's samples and the recorded
+  test_structure.py          read_structure on the guide's samples and the recorded
                    answers, its refusal of a document type, the sample's cut, the two
                    wrappers, and get_dataset_structure and list_dataset_codes
 docs/upstream/

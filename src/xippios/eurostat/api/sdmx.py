@@ -47,7 +47,7 @@ only include items used by the artefact to be returned", supported for a dataflo
 ``references`` ``children`` or ``descendants``. Both wrappers send no ``format``, for the
 default, SDMX-ML, the one form that holds a data structure and a constraint
 (https://github.com/xippios/sdk-eurostat/issues/105), and answer
-``models.SdmxStructure``, read by ``parse.sdmx_structure`` (ADR-0001). An answer in SDMX-ML
+``models.SdmxStructure``, read by ``_sdmx_ml.read_structure`` (ADR-0001). An answer in SDMX-ML
 is not cached: core's client stores a JSON answer alone (``get_answer``), so a structure is
 asked again at each call. Like ``code_list_query`` they take the base as ``base_url``: a
 ``DS-`` dataset's structure is the Comext base's, and the dataflows of the Comext base,
@@ -89,19 +89,20 @@ request's grammar is ``docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/
   ``fr`` or ``de`` in the Open API document (``docs/upstream/api/sdmx-rest.yaml``), and
   ``label`` of the type ``labelType``, whose values that document gives the SDMX 3.0 query's
   ``labels``, ``id``, ``name`` and ``both``;
-- ``format`` ``SDMX-CSV`` is "SDMX-CSV 1.0 flat format", sent by default, and ``JSON``
-  "JSON for JSON-stat"; the package reads a dataset's data in no SDMX-ML form
-  (https://github.com/xippios/sdk-eurostat/pull/7);
+- ``format`` is given "To get responses in other format than SDMX-ML 2.1 Generic, which is
+  supported by default": ``SDMX_2.1_STRUCTURED``, ``SDMX-CSV`` "for SDMX-CSV 1.0 flat
+  format", ``JSON`` "for JSON-stat" and ``TSV``; ``format=None``, the default, leaves it
+  out, for Eurostat's default;
 - ``compressed`` gives "responses in .gz compressed format": a gzip file under the
-  plain answer's ``Content-Type``, ``application/vnd.sdmx.data+csv;version=1.0.0``,
-  that decompresses to the plain answer byte for byte (``tests/fixtures/data_query/``;
-  ``docs/upstream/OBSERVED.md``, "A data query answers SDMX-CSV under one media type,
-  compressed or not"). The guide gives it no other value, so ``compressed=False`` leaves it
-  out, for the plain answer.
+  plain answer's ``Content-Type``, ``application/vnd.sdmx.data+csv;version=1.0.0`` for
+  SDMX-CSV, that decompresses to the plain answer byte for byte
+  (``tests/fixtures/data_query/``; ``docs/upstream/OBSERVED.md``, "A data query answers
+  SDMX-CSV under one media type, compressed or not"). The guide gives it no other value,
+  so ``compressed=False``, the default, leaves it out, for the plain answer.
 
 The answer is a file, streamed to disk with core's ``download`` and never held in
-memory (sdk-core ADR-0040); ``parse.sdmx_csv`` reads it, and ``parse.json_stat`` a JSON-stat
-one. A large request is answered
+memory (sdk-core ADR-0040); ``parse.sdmx_csv`` reads an SDMX-CSV one, and
+``parse.json_stat`` a JSON-stat one. A large request is answered
 asynchronously or refused with HTTP 413 (``asynchronous-api.md``), which
 ``_client.classify`` maps.
 """
@@ -111,20 +112,21 @@ import time
 from datetime import UTC, datetime
 from urllib.parse import quote
 
+import httpx
 from xippios.core import Downloaded
 from xippios.core.client import Answer
 
 from xippios.eurostat._client import BASE_URL, client, url_for
+from xippios.eurostat._sdmx_ml import read_structure
 from xippios.eurostat.models import Codelist, DataflowCollection, SdmxStructure
-from xippios.eurostat.parse.sdmx_structure import parse_sdmx_structure
 
 __all__ = [
     "CODELIST_ENDPOINT",
     "CONTENT_CONSTRAINT_ENDPOINT",
     "DATAFLOW_ENDPOINT",
     "DATA_ENDPOINT",
-    "DATA_FORMAT",
     "code_list_query",
+    "code_list_url",
     "codelist_path",
     "content_constraint_path",
     "content_constraint_query",
@@ -147,9 +149,6 @@ DATAFLOW_ENDPOINT = "dataflowQuery"
 CONTENT_CONSTRAINT_ENDPOINT = "contentConstraintQuery"
 """The content constraint operation's name, the WADL's method id."""
 
-DATA_FORMAT = "SDMX-CSV"
-"""The ``format`` ``data_query`` sends by default: "SDMX-CSV for SDMX-CSV 1.0 flat format"."""
-
 
 def codelist_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
     """The path of one codelist under either base URL, e.g. ``"sdmx/2.1/codelist/ESTAT/GEO"``.
@@ -160,6 +159,31 @@ def codelist_path(agency_id: str, resource_id: str, version: str | None = None) 
     """
     path = f"sdmx/2.1/codelist/{quote(agency_id, safe='')}/{quote(resource_id, safe='')}"
     return path if version is None else f"{path}/{quote(version, safe='')}"
+
+
+def code_list_url(
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    lang: str | None = None,
+    base_url: str = BASE_URL,
+) -> httpx.URL:
+    """The URL that ``code_list_query`` sends for the same arguments, its query included.
+
+    E.g. ``https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/GEO?format=JSON``:
+    the key under which the client's cache holds the answer, which ``list_codes`` reads to
+    ask first a base whose answer the cache holds, without a request.
+    """
+    path = codelist_path(agency_id, resource_id, version)
+    return httpx.URL(f"{base_url}/{path}", params=_codelist_params(lang))
+
+
+def _codelist_params(lang: str | None) -> dict[str, str]:
+    params: dict[str, str] = {"format": "JSON"}
+    if lang is not None:
+        params["lang"] = lang
+    return params
 
 
 async def code_list_query(
@@ -189,18 +213,16 @@ async def code_list_query(
         the answer arrived.
 
     Raises:
-        NotFoundError: Eurostat says that the base has no such codelist (HTTP 404 with a
-            fault), and by assumption that it has none in this version, an answer that is
-            not recorded.
+        NotFoundError: Eurostat answers HTTP 404: with a fault, it says that the base has
+            no such codelist, and by assumption that it has none in this version; without
+            one, core maps the status (``error_from_response``), an answer that is not
+            recorded.
         XippiosError: The taxonomy error for another refusal.
         ValidationError: The answer is not a JSON-stat dimension.
     """
-    params: dict[str, str] = {"format": "JSON"}
-    if lang is not None:
-        params["lang"] = lang
     return await client.get_answer(
         f"{base_url}/{codelist_path(agency_id, resource_id, version)}",
-        params=params,
+        params=_codelist_params(lang),
         parse=Codelist,
         endpoint=CODELIST_ENDPOINT,
     )
@@ -233,7 +255,7 @@ async def _structure(url: str, params: dict[str, str], endpoint: str) -> Answer[
     response = await client.request("GET", url, params=params or None)
     stored_at = response.extensions.get("xippios_cache_stored_at")
     arrived = time.time() if stored_at is None else stored_at
-    payload = parse_sdmx_structure(response.content, endpoint=endpoint)
+    payload = read_structure(response.content, endpoint=endpoint)
     return Answer(payload, datetime.fromtimestamp(arrived, UTC))
 
 
@@ -271,7 +293,7 @@ async def dataflow_query(
             SOAP fault, recorded for an unknown dataset).
         XippiosError: The taxonomy error for another refusal.
         ValidationError: The answer is no SDMX-ML structure message, or declares a
-            document type, which ``parse.sdmx_structure`` refuses.
+            document type, which ``_sdmx_ml.read_structure`` refuses.
     """
     params: dict[str, str] = {}
     if references is not None:
@@ -398,10 +420,10 @@ async def data_query(
     return_data: str | None = None,
     lang: str | None = None,
     label: str | None = None,
-    format: str = DATA_FORMAT,
+    format: str | None = None,
     compressed: bool = False,
 ) -> Downloaded:
-    """Call ``dataQuery``: stream a dataset, or a slice of it, as SDMX-CSV or JSON to ``dest``.
+    """Call ``dataQuery``: stream a dataset, or a slice of it, in the form asked to ``dest``.
 
     Args:
         flow_ref: ``flowRef`` (the guide's ``resourceID``), the dataset's code, e.g.
@@ -424,9 +446,10 @@ async def data_query(
             ``DATA_ONLY``).
         lang: ``lang``, e.g. ``"fr"``; ``None`` leaves it out (upstream: ``en``).
         label: ``label``, e.g. ``"both"``; ``None`` leaves it out.
-        format: ``format``, ``"SDMX-CSV"``, the default, or ``"JSON"`` for JSON-stat.
+        format: ``format``, e.g. ``"SDMX-CSV"`` or ``"JSON"`` for JSON-stat; ``None``, the
+            default, leaves it out (upstream: SDMX-ML 2.1 Generic).
         compressed: ``compressed=true`` when set, which asks for the answer as a gzip
-            file; left out otherwise (upstream: uncompressed).
+            file; left out by default (upstream: uncompressed).
 
     Returns:
         The file written, with its size, content type, file name and when it was

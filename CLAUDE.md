@@ -18,7 +18,7 @@ this file.
 | Credentials | none; the API is open |
 | Rate limit | 30 requests per minute, burst 1; a self-imposed pace, upstream documents no rate in numbers (sdk-core ADR-0033); the user guide states a fair-use rule without a number: past thresholds it does not give on concurrent requests, requests and extraction cost per day, 7 and 30 days, requests are answered asynchronously (`docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md`, "Fair use of the service"); enforced client-side in `_client.py` |
 | Write tools | no, this package is read-only |
-| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes, gzip-compressed by default (`compressed=true`) and plain with `compressed=False`, the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, with `TIME_PERIOD` and `OBS_VALUE` or without them, as `detail="serieskeysonly"` or `"nodata"` writes it; the JSON-stat dataset that it writes with `format="JSON"`, the file kind `json-stat`, gzip or plain, read whole into a list of one `Cube` by `parse/json_stat.py`; the parser tests read the samples under `tests/fixtures/files/`, those of `sdmx-csv/` and `json-stat/`, the bodies of recorded data queries, and of two of the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020); the script's third answer, the Comext base's list of its dataflows in JSON, is read by `models.DataflowCollection`, its recording under `tests/fixtures/dataflow_query/`; and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's structure queries, read by `parse/sdmx_structure.py` with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
+| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes with `format="SDMX-CSV"`, plain by default and gzip-compressed with `compressed=True`, the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, with `TIME_PERIOD` and `OBS_VALUE` or without them, as `detail="serieskeysonly"` or `"nodata"` writes it; the JSON-stat dataset that it writes with `format="JSON"`, the file kind `json-stat`, gzip or plain, read whole into a list of one `Cube` by `parse/json_stat.py`; the parser tests read the samples under `tests/fixtures/files/`, those of `sdmx-csv/` and `json-stat/`, the bodies of recorded data queries, and of two of the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020); the script's third answer, the Comext base's list of its dataflows in JSON, is read by `models.DataflowCollection`, its recording under `tests/fixtures/dataflow_query/`; and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's structure queries, read by `_sdmx_ml.py`, outside `parse/`, which holds the parsers of files alone, with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API.
@@ -125,9 +125,10 @@ them. `classify` refuses an answer that Eurostat will give asynchronously with
 its HTTP 413 refusal of `EXTRACTION_TOO_BIG`, which shares its id and status and is core's
 `QueryTooLarge`, and a data query's by its media type, the envelope that queues it ("A data
 query to be queued answers HTTP 200 with its envelope") or any answer in another form than
-its `format` asked for. The package does not poll: the refusal says to send the same
-request again later, when Eurostat answers a queued data query with the file it prepared
-("A queued data query sent again later is answered with the file"), or to narrow it. A
+its `format` asked for, or than SDMX-ML 2.1 Generic without one. The package does not poll:
+the refusal says to send the same request again later, when Eurostat answers a queued data
+query with the file it prepared ("A queued data query sent again later is answered with the
+file"), or to narrow it. A
 Comext trade dataset is served filtered only (`prefixed-datasets.md`); Eurostat answers up
 to 500,000 estimated cells at once, queues up to 5,000,000 and refuses more with HTTP 413
 (`asynchronous-api.md`), stating its estimate and its limit, which `QueryTooLarge` carries.
@@ -145,8 +146,8 @@ Eurostat's positions for trade no regular code holds, and its one code of five c
 The client's cache keeps a body of up to 16 MiB (`_client.CACHE_MAX_BYTES`), twice core's
 8 MiB (conventions §6): CXT_NC is about 6 MB with English labels and in French or German may
 pass 8 MiB, and `list_codes` is paged over MCP, each page after the first answered from the
-cache without a request (conventions §8; sdk-core ADR-0061, decision 9). A body over the
-bound is fetched again for each page.
+cache without a request, the base whose answer the cache holds asked first (conventions §8;
+sdk-core ADR-0061, decision 9). A body over the bound is fetched again for each page.
 
 The client waits 120 seconds for the next bytes of an answer (`_client.READ_TIMEOUT`),
 twice core's 60, since the user guide says that a large cube can take up to one minute
@@ -158,18 +159,22 @@ at HTTP 400 stays core's `UpstreamError`.
 
 `download_dataset` takes each setting of the data query by the name that the user guide,
 the WADL or the Open API document gives it, in snake case, and each left at its default
-sends what it sent before it took one. `lang` takes `Lang`'s capitals, as `get_data` does,
-and sends the data query's small letters; `compressed=True` asks for either form
-gzip-compressed, since the guide documents the parameter for the data query without
+sends nothing, for Eurostat's own default (conventions §2; sdk-core ADR-0060, decision 8):
+without `format` SDMX-ML 2.1 Generic, and without `compressed` the plain file. `format`
+takes each of the guide's four values, `DataFormat`. `lang` takes `Lang`'s capitals, as
+`get_data` does, and sends the data query's small letters; `compressed=True` asks for any
+form gzip-compressed, since the guide documents the parameter for the data query without
 naming a form, as it names SDMX-CSV and TSV for `returnData`, and `compressed=False`
 leaves it out, since the guide documents `compressed=true` alone; `provider_ref` is the
 path's segment after the key and takes a key. The release comes from the file through
 the parser module of its form: an SDMX-CSV file's first `LAST UPDATE`, which Eurostat
 prints without a zone, read with the header and that row alone, and a JSON-stat
-dataset's `updated`, with its zone, by `parse.json_stat.read_updated`, which reads the
-file whole once, as JSON is read, without the cube. With `label="both"` each cell of a
-dimension holds its code and its name, which `parse_sdmx_csv` reads as written ("A data
-query with `label=both` writes a code and its name in one column").
+dataset's `updated`, with its zone, by `parse.json_stat._read_updated`, which reads the
+file whole once, as JSON is read, without the cube. No parser reads the other three
+forms, so a file in one of them gives no release, and a note says so
+(`tasks.UNREAD_FORMS`). With `label="both"` each cell of a dimension holds its code and its
+name, which `parse_sdmx_csv` reads as written ("A data query with `label=both` writes a
+code and its name in one column").
 
 `get_dataset_structure` and `list_dataset_codes` read a dataset's structure in SDMX-ML, the
 one form that holds it (ADR-0001), through `api.sdmx.dataflow_query` and

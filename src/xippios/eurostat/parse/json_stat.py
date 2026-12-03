@@ -7,8 +7,9 @@ API answers too, which ``models.Cube`` mirrors, so the file is read whole, never
 as an SDMX-CSV file is: a caller who wants a large dataset row by row downloads it as
 SDMX-CSV. ``parse_json_stat`` returns it as conventions §2 types a parser, a list, of one
 ``Cube``. A file that starts with gzip's magic bytes is decompressed as it is read, by the
-standard library's ``gzip``; its name says nothing. ``read_updated`` gives the dataset's
-``updated`` as Eurostat printed it and as read, ``download_dataset``'s ``meta.vintage`` and
+standard library's ``gzip``; its name says nothing. The module exports that one parser
+(conventions §2); ``_read_updated``, the package's own, gives the dataset's ``updated`` as
+Eurostat printed it and as read, ``download_dataset``'s ``meta.vintage`` and
 ``meta.published_at``, from one read of the file and without the cube, since ``Cube`` reads
 it into a time and keeps no text beside it.
 """
@@ -26,7 +27,7 @@ from xippios.core import ValidationError, parse
 from xippios.eurostat._client import SOURCE
 from xippios.eurostat.models import Cube
 
-__all__ = ["FILE_KIND", "parse_json_stat", "read_updated"]
+__all__ = ["FILE_KIND", "parse_json_stat"]
 
 FILE_KIND = "json-stat"
 """The file kind, named in a parse error."""
@@ -77,7 +78,7 @@ def parse_json_stat(path: str | os.PathLike[str]) -> list[Cube]:
     return [parse(Cube, _document(Path(path)), source=SOURCE, endpoint=FILE_KIND)]
 
 
-def read_updated(path: str | os.PathLike[str]) -> tuple[str | None, datetime | None]:
+def _read_updated(path: str | os.PathLike[str]) -> tuple[str | None, datetime | None]:
     """The dataset's ``updated`` as Eurostat printed it and as read, from one read of the file.
 
     The text, e.g. ``"2026-10-05T23:00:00+0200"``, is ``meta.vintage`` of

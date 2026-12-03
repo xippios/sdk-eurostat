@@ -106,7 +106,7 @@ result above 64 KB is replaced by a preview and a note.
 ```python
 from xippios.eurostat import list_codes, list_datasets
 
-milk = list_datasets(search="milk")  # 18 leaves of the table of contents
+milk = list_datasets(search="milk")  # 24 leaves: "milk" in a code, a title or a folder
 cola = list_datasets(search="apro_mk_cola").data[0]
 cola.code, cola.type  # ("apro_mk_cola", "dataset")
 cola.title  # "Production of main cows' milk products - annual data"
@@ -114,10 +114,11 @@ cola.path  # "Database by themes > Agriculture, forestry and fisheries > ... > M
 cola.last_update, cola.data_start, cola.data_end  # (date(2026, 11, 5), "1968", "2025")
 cola.metadata_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
 milk.meta.vintage, milk.meta.published_at  # "20261203T1000", 2026-12-03 10:00 without a zone
-list_datasets(path="Milk and milk products")  # the 20 leaves below the folder
-trade = list_datasets(search="DS-045409").data[0]  # a dataset of the Comext base
-trade.title, trade.path  # ("EU trade since 1988 by HS2-4-6 and CN8", "")
-trade.last_update, trade.update_data  # date(2026, 11, 13), 2026-11-13 11:00+01:00 as printed
+list_datasets(search="Milk and milk products")  # the 20 leaves below the folder
+trade = list_datasets(search="DS-045409").data[0]  # a dataflow of the Comext base
+trade.id, trade.label  # ("DS-045409", "EU trade since 1988 by HS2-4-6 and CN8")
+trade.dissemination_object_type, trade.update_data  # "DATASET", 2026-11-13 11:00+01:00
+trade.esms_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/ext_go_detail_sims.htm"
 austria = list_codes("geo", search="austria")
 austria.data  # [Code(code="AT", label="Austria")]
 austria.meta.vintage, austria.meta.published_at  # "29.0", 2026-11-25 23:00+01:00
@@ -130,7 +131,7 @@ list_codes("milkitem", version="3.0")  # one version of a codelist, asked of Eur
 `list_datasets`, and `list_codes` for eighteen codelists in English, answer from lists
 packaged with this version, without a request: `meta.retrieved_at` is when the package
 fetched the list, `meta.endpoint` the operation it came from.
-`list_datasets(*, search=None, path=None)` reads Eurostat's table of contents
+`list_datasets(*, search=None)` reads Eurostat's table of contents
 (`catalogue/toc/xml`): every dataset and pre-defined table of the navigation tree, over
 10,000 leaves, one per listing in the tree, each with its code, type, English title, the
 folders above it (`path`, joined with `" > "`), its last update and structure change, each a
@@ -139,11 +140,14 @@ number of values as Eurostat prints them, and the link to the page that explains
 (`metadata_html`), each `None` where it prints none. After the leaves come the datasets of
 the Comext base, whose codes start with `DS-`, from its list of dataflows
 (`sdmx/2.1/dataflow/ESTAT/all` there), which the table of contents does not hold: Comext's
-trade and Prodcom's production datasets, each with its title, an empty `path`, its last
-update and structure change as dates, as a leaf's, and as times with the zone that
-Eurostat prints (`update_data`, `update_structure`), and the link to its explanation. `path` keeps the leaves below a folder, named by its English title, or
-below several folders in a row joined with `" > "`, each title compared whole and ignoring
-case: `"Milk and milk products"` holds 20 leaves, in the folders under it too.
+trade and Prodcom's production datasets, each a `ComextDataflow` under its dataflow's own
+names, its `id` and `label`, its `dissemination_object_type` as printed, the times of its
+last data update and structure change with the zone that Eurostat prints (`update_data`,
+`update_structure`) and the link to its explanation (`esms_html`). Neither list takes a
+filter, so the package filters after the fetch: `search` keeps a leaf whose code, title or
+`path` contains the text, ignoring case, so a folder's title keeps the leaves below it,
+`"Milk and milk products"` 20, in the folders under it too, and a dataflow whose `id` or
+`label` does.
 `meta.vintage` is the table of contents' `creationDate` as printed and `meta.published_at`
 the same time, which Eurostat prints without a zone, so `meta.published_at_naive` is set;
 `meta.retrieved_at` is the older fetch of the two lists, and a note names the second.
@@ -171,17 +175,18 @@ raises `NotFoundError`, which names the closest packaged codelists, or for one o
 eighteen the arguments to leave out for the package's copy.
 
 `meta.vintage` is the codelist's version and `meta.published_at` its last update, `None`
-for one that names none, such as CXT_EU_FLUX; `meta.endpoint` is the codelist's path,
-and for one of the Comext base its full URL there. `search` keeps the records whose code
-or title (label) contains the text, ignoring case. Over MCP `eurostat_list_datasets`
+for one that names none, such as CXT_EU_FLUX; `meta.endpoint` is the operation's name,
+`codeListQuery`, and for a packaged codelist the path it was fetched from, its full URL for
+one of the Comext base. `version` left out answers the package's copy of a packaged
+codelist in English, fetched at `meta.retrieved_at`, where Eurostat's own default is the
+latest, which `"latest"` asks for. `search` keeps the codes whose code or label contains the
+text, ignoring case. Over MCP `eurostat_list_datasets`
 keeps the family's cap and `eurostat_list_codes` takes up to 1,000 codes within the
 family's 64 KB, so every packaged codelist but GEO, the two PRODCOM product lists and
 CXT_NC comes whole. Both tools take `offset`, the rows already shown, and the note of a
-cut answer names `search`, and `path` for `eurostat_list_datasets`, and the `offset` to
-continue with; the next page sends no
-request, since a codelist asked of Eurostat comes from the cache. A codelist that only the
-second base asked has, of which none is known, costs the first base's refusal again for each
-page.
+cut answer names `search` and the `offset` to continue with; the next page sends no
+request, since a codelist asked of Eurostat comes from the cache, and a codelist that only
+the second base has is asked there first, from the cache too.
 
 ### A dataset's structure
 
@@ -232,6 +237,7 @@ tens of thousands of products are cut with a note that names `dimension` and `se
 from pathlib import Path
 
 from xippios.eurostat import download_dataset
+from xippios.eurostat.models import DataFormat
 from xippios.eurostat.parse import parse_sdmx_csv
 
 milk = download_dataset(
@@ -239,6 +245,8 @@ milk = download_dataset(
     "A...THS_T.AT",
     start_period="2022",
     end_period="2023",
+    format=DataFormat.SDMX_CSV,
+    compressed=True,
     dest=Path("milk.csv.gz"),
 )
 milk.data.path  # PosixPath("milk.csv.gz"): the gzip-compressed SDMX-CSV file
@@ -256,13 +264,13 @@ first.last_update  # 2026-10-05 23:00 without a zone: LAST UPDATE, read day firs
 
 `download_dataset(flow_ref, key="", *, provider_ref=None, start_period=None,
 end_period=None, first_n_observations=None, last_n_observations=None, detail=None,
-return_data=None, lang=None, label=None, format="SDMX-CSV", compressed=True, dest)` sends
-one SDMX 2.1 data query (`dataQuery`, `sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), by
-default with `format=SDMX-CSV` and `compressed=true`, and streams the answer to `dest`,
-never holding it in memory or caching it; it returns core's `Downloaded` (path, size,
-content type, Eurostat's file name, retrieval time). The release is then read from the
-file: an SDMX-CSV file's header and first row alone, a JSON-stat file whole, once, as JSON
-is read. It is a bulk task: Python only, so the MCP server
+return_data=None, lang=None, label=None, format=None, compressed=False, dest)` sends one
+SDMX 2.1 data query (`dataQuery`, `sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), each
+setting left out at Eurostat's own default, and streams the answer to `dest`, never holding
+it in memory or caching it; it returns core's `Downloaded` (path, size, content type,
+Eurostat's file name, retrieval time). The release is then read from an SDMX-CSV or
+JSON-stat file: an SDMX-CSV file's header and first row alone, a JSON-stat file whole, once,
+as JSON is read. It is a bulk task: Python only, so the MCP server
 and the router skip it and no agent is handed a file path. `key` is Eurostat's series
 key, the dimensions but time in the dataset's order, dot-separated, empty for every code
 of a dimension, `+` between codes (`"A...THS_T.AT+DE"`); `""` downloads the whole
@@ -279,15 +287,19 @@ sent in the data query's small letters. Each takes a plain string of its values 
 any other is refused before the request. With `label="both"` Eurostat writes a
 dimension's code and its name in one cell, `"AT:Austria"` (`docs/upstream/OBSERVED.md`,
 "A data query with `label=both` writes a code and its name in one column"). `format`,
-`DataFormat`, is `"SDMX-CSV"` or `"JSON"`, a JSON-stat dataset, which
-`parse_json_stat(path)` reads whole into a list of one `Cube`, telling a gzip file from a
-plain one by its first bytes. `compressed=True` asks for either form gzip-compressed, as
-the user guide documents the parameter for the data query without naming a form;
-`compressed=False` leaves the parameter out, and Eurostat answers the plain file. A
-setting left at its default sends what `download_dataset` sent before it took one.
+`DataFormat`, is one of the four forms the user guide gives the data query:
+`"SDMX_2.1_STRUCTURED"`, `"SDMX-CSV"`, which `parse_sdmx_csv(path)` reads, `"JSON"`, a
+JSON-stat dataset, which `parse_json_stat(path)` reads whole into a list of one `Cube`,
+telling a gzip file from a plain one by its first bytes, and `"TSV"`. `format=None`, the
+default, sends none, and Eurostat answers its default form, SDMX-ML 2.1 Generic.
+`compressed=True` asks for any form gzip-compressed, as the user guide documents the
+parameter for the data query without naming a form; `compressed=False`, the default,
+leaves the parameter out, and Eurostat answers the plain file.
 `meta.vintage` is the file's release as printed and `meta.published_at` the same time: an
 SDMX-CSV file's `LAST UPDATE`, which Eurostat prints without a zone, and a JSON-stat
-dataset's `updated`, with its zone; both are `None` for an SDMX-CSV file without a row.
+dataset's `updated`, with its zone; both are `None` for an SDMX-CSV file without a row. No
+parser of the package reads the other three forms, so a file in one of them is written as
+Eurostat sends it, both are `None`, and a note says why.
 A query Eurostat would answer asynchronously raises
 `AsynchronousResponse`, an `InvalidRequestError`, which says to send the same request again
 later, when Eurostat answers it with the file it prepared meanwhile, or to narrow it; one it
@@ -333,9 +345,9 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
 | `getData` (`statistics/1.0/data/{datasetCode}`) | `get_data(dataset_code, filters)`, a JSON-stat cube | `eurostat_get_data` | alpha |
-| `getTocXml` (`catalogue/toc/xml`) and, on the Comext base, `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/all`), packaged | `list_datasets(search, path)`, the datasets and tables of the table of contents and the DS- datasets of the Comext base | `eurostat_list_datasets` | alpha |
+| `getTocXml` (`catalogue/toc/xml`) and, on the Comext base, `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/all`), packaged | `list_datasets(search)`, the datasets and tables of the table of contents and the DS- datasets of the Comext base as their dataflows | `eurostat_list_datasets` | alpha |
 | `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), eighteen codelists packaged in English | `list_codes(codelist, search, lang, version)`, the codes of any codelist of either base | `eurostat_list_codes` | alpha |
-| `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), SDMX-CSV or JSON-stat | `download_dataset(flow_ref, key, dest)`, an SDMX-CSV or JSON-stat file on disk, asked for gzip-compressed by default, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
+| `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), each form of the query | `download_dataset(flow_ref, key, dest)`, a file on disk in the form asked, Eurostat's own default without a setting, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
 | `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/{resourceID}/1.0`), SDMX-ML, and `contentConstraintQuery` for a `DS-` dataset | `get_dataset_structure(dataset_code, lang)`, a dataset's title, last updates, size, periods and dimensions | `eurostat_get_dataset_structure` | alpha |
 | the same | `list_dataset_codes(dataset_code, dimension, search, lang)`, the codes a dataset holds, each with its dimension and label | `eurostat_list_dataset_codes` | alpha |
 
@@ -384,7 +396,7 @@ its schema, which holds no data. `getJsonLd`, `getDatasetWithRelations` and
 records of Eurostat's metadata portal. Out beside them: SDMX 3.0, whose WADL the Comext
 base serves (`docs/upstream/api/comext/sdmx-rest-3.0.wadl`), the same data and structures
 under another version of the standard (https://github.com/xippios/sdk-eurostat/pull/11);
-the SDMX-ML and TSV forms of the answers that the package reads in JSON or SDMX-CSV; and the
+the other forms of the structure answers, which the package reads in JSON or SDMX-ML, as below; and the
 bulk download facility, a service beside the API that Eurostat advises for large
 extractions (https://github.com/xippios/sdk-eurostat/issues/60, closed as not planned).
 
@@ -392,9 +404,8 @@ extractions (https://github.com/xippios/sdk-eurostat/issues/60, closed as not pl
 query but `format`, whose one documented value, `JSON`, it sends. `download_dataset` takes
 the data query's `flowRef`, `key`, `providerRef`, `startPeriod`, `endPeriod`,
 `firstNObservations`, `lastNObservations`, `detail`, `returnData`, `lang`, `label` and
-`compressed`, and of its `format` it takes `SDMX-CSV`, its own default, and `JSON`,
-JSON-stat, and leaves the SDMX-ML forms, the query's default and `SDMX_2.1_STRUCTURED`, and
-`TSV` out, as above. `list_codes` takes the codelist query's
+`compressed`, and each value of its `format`, `SDMX_2.1_STRUCTURED`, `SDMX-CSV`, `JSON` and
+`TSV`, and leaves `format` out by default, for the query's own, SDMX-ML 2.1 Generic. `list_codes` takes the codelist query's
 `version` and `lang`, and its `codelist` is the query's `resourceID`. Of the query's
 `format`, `list_codes` asks for `JSON`, JSON-stat, and leaves its default, SDMX-ML, and
 `TSV` out, as above. Five of the query's parameters are left out of `list_codes`, each for

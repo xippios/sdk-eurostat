@@ -14,9 +14,10 @@ is computed beyond that reading. No dataframe type (sdk-core ADR-0002, sdk-core 
 
 The lists have models of their own. ``Dataset`` is one leaf of the Catalogue
 API's table of contents (``catalogue/toc/xml``,
-``docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md``), or one DS-
-dataset of the Comext base, which that table does not hold, and ``Code`` one code of an
-SDMX codelist; both are what the list tasks return. ``Codelist`` mirrors the SDMX 2.1
+``docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md``),
+``ComextDataflow`` one DS- dataset of the Comext base, which that table does not hold, read
+from its dataflow under the dataflow's own names, and ``Code`` one code of an SDMX
+codelist; they are what the list tasks return. ``Codelist`` mirrors the SDMX 2.1
 API's codelist answer in JSON-stat
 (``sdmx/2.1/codelist/{agencyID}/{resourceID}?format=JSON``,
 ``docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/structure-queries.md``), which
@@ -25,10 +26,10 @@ API's codelist answer in JSON-stat
 mirrors the same API's list of dataflows in JSON
 (``sdmx/2.1/dataflow/ESTAT/all?format=JSON``), the Comext base's list of its datasets;
 ``scripts/refresh_reference.py`` packages the leaves, the codes and the dataflows, and
-``Dataflow.dataset`` reads a dataflow as a ``Dataset``.
+``Dataflow.record`` reads a dataflow as a ``ComextDataflow``.
 
 A dataset's structure comes in SDMX-ML alone (ADR-0001): the ``Sdmx*`` models mirror the
-elements of a structure message that ``parse.parse_sdmx_structure`` reads, the dataflow,
+elements of a structure message that ``_sdmx_ml.read_structure`` reads, the dataflow,
 its data structure, codelists, concept schemes and content constraint, under SDMX-ML's
 names snake_cased. ``DatasetStructure``, ``DatasetDimension`` and ``DatasetCode`` are what
 ``get_dataset_structure`` and ``list_dataset_codes`` return: the dataflow's annotations
@@ -48,9 +49,9 @@ stays the text under upstream's name with its reading beside it, ``obs_value_num
 into the type that keeps all that it sends, naive where it states no zone, with no text
 beside it (https://github.com/xippios/sdk-usda-esr/issues/60, part 3): a leaf's
 ``lastUpdate`` and ``lastModified``, ``TOC_DATE``, and a row's ``LAST UPDATE``,
-``LAST_UPDATE``, both printed day first. A DS- dataset's last data update and structure
-change are times with the zone that its dataflow prints, ``"2026-11-13T11:00:00+0100"``,
-and are read so.
+``LAST_UPDATE``, both printed day first. A Comext dataflow's last data update and structure
+change are times with the zone that it prints, ``"2026-11-13T11:00:00+0100"``, and are read
+so.
 """
 
 import math
@@ -70,6 +71,7 @@ __all__ = [
     "Codelist",
     "CodelistCategory",
     "CodelistExtension",
+    "ComextDataflow",
     "Cube",
     "DataFormat",
     "DataStructureRef",
@@ -173,17 +175,22 @@ class GeoLevel(StrEnum):
 
 
 class DataFormat(StrEnum):
-    """The form of a downloaded file: "SDMX-CSV", the default, or "JSON", JSON-stat.
+    """The form of a downloaded file: "SDMX_2.1_STRUCTURED", "SDMX-CSV", "JSON" or "TSV".
 
-    Two of the values that the user guide gives a data query's ``format``: "SDMX-CSV for
-    SDMX-CSV 1.0 flat format" and "JSON for JSON-stat" (``sdmx2-1/data-query.md``). Its
-    SDMX-ML forms and TSV are left out (README, "Scope").
+    The values that the user guide gives a data query's ``format``, "To get responses in
+    other format than SDMX-ML 2.1 Generic, which is supported by default"
+    (``sdmx2-1/data-query.md``): no member stands for that default, which a download takes
+    with no ``format``.
     """
 
+    SDMX_2_1_STRUCTURED = "SDMX_2.1_STRUCTURED"
+    """SDMX-ML 2.1 Structure Specific Data, written as Eurostat sends it."""
     SDMX_CSV = "SDMX-CSV"
     """SDMX-CSV 1.0 flat format, one row per observation, read by ``parse_sdmx_csv``."""
     JSON = "JSON"
     """JSON-stat, one dataset, read by ``parse_json_stat``."""
+    TSV = "TSV"
+    """Tab Separated Value, written as Eurostat sends it."""
 
 
 class Detail(StrEnum):
@@ -440,16 +447,13 @@ class LeafType(StrEnum):
 
 
 class Dataset(UpstreamModel):
-    """One leaf of Eurostat's table of contents, or one DS- dataset of the Comext base.
+    """One leaf of Eurostat's table of contents: a dataset or a pre-defined table.
 
-    A leaf is a dataset or a pre-defined table: its elements as the TOC's XML prints them,
-    the English title only, plus the folders it sits in. A code classified at several
-    places of the navigation tree is one leaf per place, each with its own ``path``; the
-    TOC also lists a few leaves twice under one folder, which are packaged twice, as
-    listed. A DS- dataset, which the table of contents does not hold, is read from its
-    dataflow in the Comext base's list (``Dataflow.dataset``): no folder, the days of its
-    two times as dates and the times with their zone beside them, and no period or number
-    of values, which the list does not give.
+    A leaf's elements as the TOC's XML prints them, the English title only, plus the
+    folders it sits in. A code classified at several places of the navigation tree is one
+    leaf per place, each with its own ``path``; the TOC also lists a few leaves twice under
+    one folder, which are packaged twice, as listed. A DS- dataset of the Comext base, which
+    the table of contents does not hold, is a ``ComextDataflow``.
 
     Attributes:
         code: The leaf's code, e.g. ``"apro_mk_cola"``.
@@ -460,15 +464,11 @@ class Dataset(UpstreamModel):
             tree, joined with ``" > "``, e.g. ``"Database by themes > Agriculture,
             forestry and fisheries > Agriculture > Animal production > Milk and milk
             products"``; a table listed under a dataset ends with that dataset's title.
-            The package's reading of the tree's nesting, nothing else; ``""`` for a DS-
-            dataset, which sits in no folder of the tree.
+            The package's reading of the tree's nesting, nothing else.
         last_update: The last update of the data, a date, e.g. 2026-10-02 for upstream's
-            ``"02.10.2026"``, printed day first; upstream's ``lastUpdate``. For a DS-
-            dataset the day of its ``UPDATE_DATA`` as printed, in its zone, e.g.
-            2026-11-13 for ``"2026-11-13T11:00:00+0100"``, so every row's is a date.
+            ``"02.10.2026"``, printed day first; upstream's ``lastUpdate``.
         last_modified: The last change of the structure, a date, e.g. 2026-10-02 for
-            ``"02.10.2026"``; upstream's ``lastModified``. For a DS- dataset the day of
-            its ``UPDATE_STRUCTURE`` as printed.
+            ``"02.10.2026"``; upstream's ``lastModified``.
         data_start: The oldest period as printed, e.g. ``"1991-Q1"`` or ``"2000"``;
             ``None`` where the TOC prints none. Upstream's ``dataStart``.
         data_end: The most recent period as printed, e.g. ``"2026-Q2"``; ``None`` where
@@ -479,16 +479,8 @@ class Dataset(UpstreamModel):
         metadata_html: The page that explains the dataset, its reference metadata, e.g.
             ``"https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"``: the
             leaf's ``metadata`` element in the ``html`` format, the guide's "reference
-            metadata (ESMS) access via url", or a DS- dataset's ``ESMS_HTML`` annotation;
-            ``None`` where Eurostat gives none
+            metadata (ESMS) access via url"; ``None`` where Eurostat gives none
             (https://github.com/xippios/sdk-eurostat/issues/40).
-        update_data: A DS- dataset's last update of the data with the zone Eurostat
-            prints, e.g. 2026-11-13 11:00 +01:00 for its dataflow's ``UPDATE_DATA``
-            ``"2026-11-13T11:00:00+0100"``; ``None`` for a leaf of the table of contents,
-            which prints the day alone.
-        update_structure: A DS- dataset's last change of the structure with its zone,
-            its dataflow's ``UPDATE_STRUCTURE``; ``None`` for a leaf of the table of
-            contents.
     """
 
     code: str
@@ -501,44 +493,20 @@ class Dataset(UpstreamModel):
     data_end: str | None = Field(default=None, validation_alias="dataEnd")
     values: int | None = None
     metadata_html: str | None = None
-    update_data: datetime | None = Field(default=None, validation_alias="UPDATE_DATA")
-    update_structure: datetime | None = Field(default=None, validation_alias="UPDATE_STRUCTURE")
 
     @field_validator("last_update", "last_modified", mode="before")
     @classmethod
     def _printed_day_first(cls, value: object) -> object:
         """The table of contents' print, ``"02.10.2026"``, as a date, ``TOC_DATE``.
 
-        An ISO time, ``"2026-11-13T11:00:00+0100"`` as a dataflow prints it, is the day it
-        prints, in its zone, not converted. Any other value is left to pydantic, which
-        reads an ISO date, ``"2026-10-02"``: the form ``dump_upstream`` writes a ``date``
-        in, so a refresh packages a leaf so and the package reads it back.
+        Any other value is left to pydantic, which reads an ISO date, ``"2026-10-02"``: the
+        form ``dump_upstream`` writes a ``date`` in, so a refresh packages a leaf so and the
+        package reads it back.
         """
         if not isinstance(value, str):
             return value
         try:
             return datetime.strptime(value, TOC_DATE).date()
-        except ValueError:
-            pass
-        if "T" not in value:
-            return value
-        try:
-            return datetime.fromisoformat(value).date()
-        except ValueError:
-            return value
-
-    @field_validator("update_data", "update_structure", mode="before")
-    @classmethod
-    def _printed_with_its_zone(cls, value: object) -> object:
-        """A dataflow's time, its zone printed without a colon, as a ``datetime``.
-
-        ``"2026-11-13T11:00:00+0100"`` keeps that zone, midnight included. Any other value
-        is left to pydantic, which reads the form ``dump_upstream`` writes, with a colon.
-        """
-        if not isinstance(value, str):
-            return value
-        try:
-            return datetime.fromisoformat(value)
         except ValueError:
             return value
 
@@ -695,6 +663,47 @@ class DataflowExtension(UpstreamModel):
     annotation: list[Annotation] = Field(default_factory=list)
 
 
+class ComextDataflow(UpstreamModel):
+    """One DS- dataset of the Comext base, as its dataflow in the base's list names it.
+
+    The table of contents holds no DS- dataset, so ``list_datasets`` answers each from its
+    dataflow (``Dataflow.record``): its ``id`` and ``label``, and the annotations it is found
+    and dated by under their types' names snake_cased, each value as the dataflow prints it
+    (conventions §3; sdk-core ADR-0060, decisions 1 and 8). The list gives no folder, period
+    or number of values, so none stands here.
+
+    Attributes:
+        id: The dataset's code, e.g. ``"DS-045409"``; the dataflow's ``id``.
+        label: Its title in English, e.g. ``"EU trade since 1988 by HS2-4-6 and CN8"``.
+        dissemination_object_type: What it is, as ``DISSEMINATION_OBJECT_TYPE``'s title
+            prints it, e.g. ``"DATASET"``; ``None`` where the dataflow carries none.
+        update_data: The last update of its data, ``UPDATE_DATA``'s time with the zone
+            Eurostat prints, e.g. 2026-11-13 11:00 +01:00 for
+            ``"2026-11-13T11:00:00+0100"``; ``None`` where the dataflow carries none.
+        update_structure: The last change of its structure, ``UPDATE_STRUCTURE``'s time
+            with its zone; ``None`` where the dataflow carries none.
+        esms_html: The page that explains it, its reference metadata, ``ESMS_HTML``'s link,
+            e.g. ``"https://ec.europa.eu/eurostat/cache/metadata/en/ext_go_detail_sims.htm"``;
+            ``None`` where the dataflow carries none.
+    """
+
+    id: str
+    label: str
+    dissemination_object_type: str | None = None
+    update_data: datetime | None = None
+    update_structure: datetime | None = None
+    esms_html: str | None = None
+
+    @field_validator("update_data", "update_structure", mode="before")
+    @classmethod
+    def _printed_with_its_zone(cls, value: object, info: ValidationInfo) -> object:
+        """A dataflow's time as a ``datetime`` with the zone it prints, midnight included.
+
+        Eurostat prints the zone without a colon, ``"2026-11-13T11:00:00+0100"``.
+        """
+        return _printed_time(value, info.field_name or "a time")
+
+
 class Dataflow(UpstreamModel):
     """One dataflow of a list of dataflows in JSON: a dataset, its label and its annotations.
 
@@ -713,35 +722,30 @@ class Dataflow(UpstreamModel):
         """The first annotation of ``type_``, e.g. ``"UPDATE_DATA"``; ``None`` when absent."""
         return next((item for item in self.extension.annotation if item.type == type_), None)
 
-    def dataset(self) -> Dataset:
-        """The dataflow as a ``Dataset``, read as a leaf of the table of contents is.
+    def record(self) -> ComextDataflow:
+        """The dataflow as ``list_datasets`` answers it, a ``ComextDataflow``.
 
-        ``code`` is the id, ``type`` ``DISSEMINATION_OBJECT_TYPE``'s title lower-cased
-        (``"DATASET"``, a ``LeafType``), ``title`` the label and ``path`` ``""``;
-        ``update_data`` and ``update_structure`` are ``UPDATE_DATA`` and
-        ``UPDATE_STRUCTURE`` with their zone, and ``last_update`` and ``last_modified`` the
-        days they print, the user guide's "last update of data" and "last table structure
-        change" of a leaf; ``metadata_html`` is ``ESMS_HTML``'s ``href``. The list gives no
-        period and no number of values, so those are ``None``.
+        ``id`` and ``label`` are its own, ``dissemination_object_type`` the title of
+        ``DISSEMINATION_OBJECT_TYPE`` as printed, ``update_data`` and ``update_structure``
+        the times of ``UPDATE_DATA`` and ``UPDATE_STRUCTURE`` with their zone, and
+        ``esms_html`` the ``href`` of ``ESMS_HTML``; nothing is renamed to a leaf's names
+        or read into another value.
 
         Raises:
-            pydantic.ValidationError: The dataflow lacks its type or one of its two times.
+            pydantic.ValidationError: A time that is no ISO 8601 time.
         """
         kind = self.annotation("DISSEMINATION_OBJECT_TYPE")
         updated = self.annotation("UPDATE_DATA")
         modified = self.annotation("UPDATE_STRUCTURE")
         explained = self.annotation("ESMS_HTML")
-        return Dataset.model_validate(
+        return ComextDataflow.model_validate(
             {
-                "code": self.extension.id,
-                "type": None if kind is None or kind.title is None else kind.title.lower(),
-                "title": self.label,
-                "path": "",
-                "lastUpdate": None if updated is None else updated.date,
-                "lastModified": None if modified is None else modified.date,
-                "metadata_html": None if explained is None else explained.href,
-                "UPDATE_DATA": None if updated is None else updated.date,
-                "UPDATE_STRUCTURE": None if modified is None else modified.date,
+                "id": self.extension.id,
+                "label": self.label,
+                "dissemination_object_type": None if kind is None else kind.title,
+                "update_data": None if updated is None else updated.date,
+                "update_structure": None if modified is None else modified.date,
+                "esms_html": None if explained is None else explained.href,
             }
         )
 
@@ -779,7 +783,7 @@ class DataflowCollection(UpstreamModel):
 
 
 # SDMX-ML 2.1 structure messages, the answers of dataflowQuery and contentConstraintQuery
-# that parse.sdmx_structure reads (ADR-0001): one model per element the package reads, its
+# that _sdmx_ml.read_structure reads (ADR-0001): one model per element the package reads, its
 # fields SDMX-ML's attribute and element names snake_cased.
 
 
