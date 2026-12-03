@@ -569,15 +569,15 @@ async def list_datasets_async(
 
     Answers from the package's copies of Eurostat's table of contents and of the Comext
     base's list of its datasets, without a request: every dataset and pre-defined table of
-    the navigation tree, over 10,000 leaves, one per listing in the tree, then the Comext
-    base's trade and production datasets, whose codes start with ``DS-``. Each has its
-    ``code``, what ``get_data`` takes, ``type``, English ``title``, the folders above it
-    (``path``, joined with ``" > "``, empty for a DS- dataset), its last data update and
-    structure change, a date, or a time with its zone for a DS- dataset, its first and last
-    period, number of values and the link to its explanation (``metadata_html``), each
-    ``None`` where Eurostat gives none. ``meta.vintage`` is the table of contents'
-    ``creationDate`` and ``meta.retrieved_at`` the older fetch of the two copies, which a
-    note names: a dataset added since is missing until the package is refreshed.
+    the navigation tree, over 10,000 leaves, one per listing, then the Comext base's trade
+    and production datasets, whose codes start with ``DS-``. Each has its ``code``, what
+    ``get_data`` takes, ``type``, English ``title``, the folders above it (``path``, joined
+    with ``" > "``, empty for a DS- dataset), its last data update and structure change as
+    dates, a DS- dataset's times with their zone too (``update_data``,
+    ``update_structure``), its first and last period, number of values and the link to its
+    explanation (``metadata_html``), each ``None`` where none is given. ``meta.vintage`` is
+    the table of contents' ``creationDate`` and ``meta.retrieved_at`` the older fetch of
+    the two copies, which a note names: a dataset added since is missing until a refresh.
 
     Args:
         search: Text to look for in the code or the English title, ignoring case, e.g.
@@ -608,15 +608,17 @@ async def list_datasets_async(
         for leaf in params.datasets()
         if matches(search, leaf.code, leaf.title) and (folders is None or _below(leaf, folders))
     ]
-    meta = ResultMeta(
-        source=SOURCE,
-        endpoint=toc.endpoint,
-        retrieved_at=min(toc.fetched, flows.fetched),
+    meta = toc.meta(
+        SOURCE,
+        request={"search": search, "path": path},
         vintage=created,
         published_at=_release_time(created, CREATION_DATE),
         published_at_naive=created is not None,
-        request={"search": search, "path": path},
-        notes=[_dataflows_note(flows, infos[params.COMEXT_DATAFLOWS])],
+    ).model_copy(
+        update={
+            "retrieved_at": min(toc.fetched, flows.fetched),
+            "notes": [_dataflows_note(flows, infos[params.COMEXT_DATAFLOWS])],
+        }
     )
     return Result(data=found, meta=meta)
 

@@ -129,6 +129,10 @@ PATH_SEPARATOR = " > "
 TOC_PARAM = "datasetCode"
 """What a TOC leaf's code feeds: the Statistics API's ``datasetCode`` (``getData``)."""
 
+DATAFLOW_TIMES = ("UPDATE_DATA", "UPDATE_STRUCTURE")
+"""The ``Dataset`` fields of a DS- dataset's times, under their upstream names, which a
+leaf of the TOC does not print, so its packaged record holds neither key."""
+
 LANG = "en"
 """The codelists' language: English labels, as the TOC's English titles."""
 
@@ -323,12 +327,17 @@ def read_toc(path: Path) -> Toc:
 
 
 def toc_list(toc: Toc, fetched: datetime) -> PackagedList:
-    """The packaged TOC: every leaf under upstream's field names, in tree order."""
+    """The packaged TOC: every leaf under upstream's field names, in tree order.
+
+    A leaf's record leaves out the times of a dataflow (``DATAFLOW_TIMES``), which a leaf
+    does not print.
+    """
+    records = [
+        {name: value for name, value in leaf.dump_upstream().items() if name not in DATAFLOW_TIMES}
+        for leaf in toc.leaves
+    ]
     return PackagedList(
-        param=TOC_PARAM,
-        endpoint=api.catalogue.PATH,
-        fetched=fetched,
-        records=[leaf.dump_upstream() for leaf in toc.leaves],
+        param=TOC_PARAM, endpoint=api.catalogue.PATH, fetched=fetched, records=records
     )
 
 

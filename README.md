@@ -111,7 +111,7 @@ milk.meta.vintage, milk.meta.published_at  # "20261203T1000", 2026-12-03 10:00 w
 list_datasets(path="Milk and milk products")  # the 20 leaves below the folder
 trade = list_datasets(search="DS-045409").data[0]  # a dataset of the Comext base
 trade.title, trade.path  # ("EU trade since 1988 by HS2-4-6 and CN8", "")
-trade.last_update  # 2026-11-13 11:00+01:00, the time with the zone Eurostat prints
+trade.last_update, trade.update_data  # date(2026, 11, 13), 2026-11-13 11:00+01:00 as printed
 austria = list_codes("geo", search="austria")
 austria.data  # [Code(code="AT", label="Austria")]
 austria.meta.vintage, austria.meta.published_at  # "29.0", 2026-11-25 23:00+01:00
@@ -134,8 +134,8 @@ number of values as Eurostat prints them, and the link to the page that explains
 the Comext base, whose codes start with `DS-`, from its list of dataflows
 (`sdmx/2.1/dataflow/ESTAT/all` there), which the table of contents does not hold: Comext's
 trade and Prodcom's production datasets, each with its title, an empty `path`, its last
-update and structure change as times with the zone that Eurostat prints, and the link to
-its explanation. `path` keeps the leaves below a folder, named by its English title, or
+update and structure change as dates, as a leaf's, and as times with the zone that
+Eurostat prints (`update_data`, `update_structure`), and the link to its explanation. `path` keeps the leaves below a folder, named by its English title, or
 below several folders in a row joined with `" > "`, each title compared whole and ignoring
 case: `"Milk and milk products"` holds 20 leaves, in the folders under it too.
 `meta.vintage` is the table of contents' `creationDate` as printed and `meta.published_at`
@@ -381,10 +381,12 @@ that `list_datasets` reads is one answer of the dataflow query, with `agencyID` 
 `resourceID` `all`, every dataflow, and `format` `JSON`, the form the package reads, its
 default, SDMX-ML, and `TSV` left out, as above. Of the query's other parameters,
 `list_datasets` leaves out `version`, whose segment the query leaves out for the latest;
-`lang`, whose default is English, as the table of contents' titles; `detail`, whose values other than the default leave out the annotations, the times
-and the link among them; `completestub`, which the WADL lists and the user guide gives no
-meaning; `references`, which adds the data structures, which no field of the list reads;
-and `compressed`, the same answer as a gzip file.
+`lang`, whose default is English, as the table of contents' titles; `detail`, whose
+`allstubs` leaves out the annotations, which hold the times and the link, and whose other
+values give the list nothing beyond the default `full`, as the guide's table has them;
+`completestub`, which the WADL lists and the user guide gives no meaning; `references`,
+which adds the data structures, which no field of the list reads; and `compressed`, the
+same answer as a gzip file.
 
 `get_dataset_structure` and `list_dataset_codes` send the dataflow query's `agencyID` as
 `ESTAT`, the dataset's code as its `resourceID`, in capitals, and its `version` as `1.0`,

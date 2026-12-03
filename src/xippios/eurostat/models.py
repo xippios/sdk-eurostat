@@ -358,8 +358,9 @@ class Dataset(UpstreamModel):
     places of the navigation tree is one leaf per place, each with its own ``path``; the
     TOC also lists a few leaves twice under one folder, which are packaged twice, as
     listed. A DS- dataset, which the table of contents does not hold, is read from its
-    dataflow in the Comext base's list (``Dataflow.dataset``): no folder, its times with
-    their zone, and no period or number of values, which the list does not give.
+    dataflow in the Comext base's list (``Dataflow.dataset``): no folder, the days of its
+    two times as dates and the times with their zone beside them, and no period or number
+    of values, which the list does not give.
 
     Attributes:
         code: The leaf's code, e.g. ``"apro_mk_cola"``.
@@ -374,11 +375,11 @@ class Dataset(UpstreamModel):
             dataset, which sits in no folder of the tree.
         last_update: The last update of the data, a date, e.g. 2026-10-02 for upstream's
             ``"02.10.2026"``, printed day first; upstream's ``lastUpdate``. For a DS-
-            dataset the time with its zone, e.g. 2026-11-13 11:00 +01:00 for its
-            dataflow's ``UPDATE_DATA`` ``"2026-11-13T11:00:00+0100"``.
+            dataset the day of its ``UPDATE_DATA`` as printed, in its zone, e.g.
+            2026-11-13 for ``"2026-11-13T11:00:00+0100"``, so every row's is a date.
         last_modified: The last change of the structure, a date, e.g. 2026-10-02 for
-            ``"02.10.2026"``; upstream's ``lastModified``. For a DS- dataset the time of
-            its dataflow's ``UPDATE_STRUCTURE``.
+            ``"02.10.2026"``; upstream's ``lastModified``. For a DS- dataset the day of
+            its ``UPDATE_STRUCTURE`` as printed.
         data_start: The oldest period as printed, e.g. ``"1991-Q1"`` or ``"2000"``;
             ``None`` where the TOC prints none. Upstream's ``dataStart``.
         data_end: The most recent period as printed, e.g. ``"2026-Q2"``; ``None`` where
@@ -392,29 +393,37 @@ class Dataset(UpstreamModel):
             metadata (ESMS) access via url", or a DS- dataset's ``ESMS_HTML`` annotation;
             ``None`` where Eurostat gives none
             (https://github.com/xippios/sdk-eurostat/issues/40).
+        update_data: A DS- dataset's last update of the data with the zone Eurostat
+            prints, e.g. 2026-11-13 11:00 +01:00 for its dataflow's ``UPDATE_DATA``
+            ``"2026-11-13T11:00:00+0100"``; ``None`` for a leaf of the table of contents,
+            which prints the day alone.
+        update_structure: A DS- dataset's last change of the structure with its zone,
+            its dataflow's ``UPDATE_STRUCTURE``; ``None`` for a leaf of the table of
+            contents.
     """
 
     code: str
     type: LeafType
     title: str
     path: str
-    last_update: datetime | date = Field(validation_alias="lastUpdate")
-    last_modified: datetime | date = Field(validation_alias="lastModified")
+    last_update: date = Field(validation_alias="lastUpdate")
+    last_modified: date = Field(validation_alias="lastModified")
     data_start: str | None = Field(default=None, validation_alias="dataStart")
     data_end: str | None = Field(default=None, validation_alias="dataEnd")
     values: int | None = None
     metadata_html: str | None = None
+    update_data: datetime | None = Field(default=None, validation_alias="UPDATE_DATA")
+    update_structure: datetime | None = Field(default=None, validation_alias="UPDATE_STRUCTURE")
 
     @field_validator("last_update", "last_modified", mode="before")
     @classmethod
     def _printed_day_first(cls, value: object) -> object:
         """The table of contents' print, ``"02.10.2026"``, as a date, ``TOC_DATE``.
 
-        An ISO time, ``"2026-11-13T11:00:00+0100"`` as a dataflow prints it or with a colon
-        in its zone as ``dump_upstream`` writes it, is a ``datetime``, midnight included,
-        and an ISO date, ``"2026-10-02"``, the form ``dump_upstream`` writes a ``date`` in,
-        a ``date``: a refresh packages a leaf so, and the package reads it back. Any other
-        value is left to pydantic.
+        An ISO time, ``"2026-11-13T11:00:00+0100"`` as a dataflow prints it, is the day it
+        prints, in its zone, not converted. Any other value is left to pydantic, which
+        reads an ISO date, ``"2026-10-02"``: the form ``dump_upstream`` writes a ``date``
+        in, so a refresh packages a leaf so and the package reads it back.
         """
         if not isinstance(value, str):
             return value
@@ -422,8 +431,25 @@ class Dataset(UpstreamModel):
             return datetime.strptime(value, TOC_DATE).date()
         except ValueError:
             pass
+        if "T" not in value:
+            return value
         try:
-            return datetime.fromisoformat(value) if "T" in value else date.fromisoformat(value)
+            return datetime.fromisoformat(value).date()
+        except ValueError:
+            return value
+
+    @field_validator("update_data", "update_structure", mode="before")
+    @classmethod
+    def _printed_with_its_zone(cls, value: object) -> object:
+        """A dataflow's time, its zone printed without a colon, as a ``datetime``.
+
+        ``"2026-11-13T11:00:00+0100"`` keeps that zone, midnight included. Any other value
+        is left to pydantic, which reads the form ``dump_upstream`` writes, with a colon.
+        """
+        if not isinstance(value, str):
+            return value
+        try:
+            return datetime.fromisoformat(value)
         except ValueError:
             return value
 
@@ -603,10 +629,11 @@ class Dataflow(UpstreamModel):
 
         ``code`` is the id, ``type`` ``DISSEMINATION_OBJECT_TYPE``'s title lower-cased
         (``"DATASET"``, a ``LeafType``), ``title`` the label and ``path`` ``""``;
-        ``last_update`` and ``last_modified`` are ``UPDATE_DATA`` and ``UPDATE_STRUCTURE``,
-        the user guide's "last update of data" and "last table structure change" of a
-        leaf, with their zone; ``metadata_html`` is ``ESMS_HTML``'s ``href``. The list
-        gives no period and no number of values, so those are ``None``.
+        ``update_data`` and ``update_structure`` are ``UPDATE_DATA`` and
+        ``UPDATE_STRUCTURE`` with their zone, and ``last_update`` and ``last_modified`` the
+        days they print, the user guide's "last update of data" and "last table structure
+        change" of a leaf; ``metadata_html`` is ``ESMS_HTML``'s ``href``. The list gives no
+        period and no number of values, so those are ``None``.
 
         Raises:
             pydantic.ValidationError: The dataflow lacks its type or one of its two times.
@@ -624,6 +651,8 @@ class Dataflow(UpstreamModel):
                 "lastUpdate": None if updated is None else updated.date,
                 "lastModified": None if modified is None else modified.date,
                 "metadata_html": None if explained is None else explained.href,
+                "UPDATE_DATA": None if updated is None else updated.date,
+                "UPDATE_STRUCTURE": None if modified is None else modified.date,
             }
         )
 
