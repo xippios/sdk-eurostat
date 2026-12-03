@@ -107,7 +107,7 @@ cola.title  # "Production of main cows' milk products - annual data"
 cola.path  # "Database by themes > Agriculture, forestry and fisheries > ... > Milk and milk products"
 cola.last_update, cola.data_start, cola.data_end  # (date(2026, 11, 5), "1968", "2025")
 cola.metadata_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
-milk.meta.vintage, milk.meta.published_at  # "20261126T2200", 2026-11-26 22:00 without a zone
+milk.meta.vintage, milk.meta.published_at  # "20261203T1000", 2026-12-03 10:00 without a zone
 list_datasets(path="Milk and milk products")  # the 20 leaves below the folder
 trade = list_datasets(search="DS-045409").data[0]  # a dataset of the Comext base
 trade.title, trade.path  # ("EU trade since 1988 by HS2-4-6 and CN8", "")

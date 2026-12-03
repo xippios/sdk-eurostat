@@ -1,5 +1,5 @@
 {
-  "fetched": "2026-12-03T09:38:31Z",
+  "fetched": "2026-12-03T11:29:04Z",
   "lists": [
     {
       "name": "toc",
@@ -8,9 +8,9 @@
       "label": null,
       "version": null,
       "LAST_UPDATED": null,
-      "creationDate": "20261126T2200",
+      "creationDate": "20261203T1000",
       "updated": null,
-      "count": 10461
+      "count": 10464
     },
     {
       "name": "freq",
@@ -171,8 +171,8 @@
       "kind": "codelist",
       "id": "CXT_INDICATORS",
       "label": "INDICATORS",
-      "version": "50.0",
-      "LAST_UPDATED": "2026-11-09T23:00:00+0100",
+      "version": "51.0",
+      "LAST_UPDATED": "2026-11-27T23:00:00+0100",
       "creationDate": null,
       "updated": null,
       "count": 44
@@ -218,7 +218,7 @@
       "version": null,
       "LAST_UPDATED": null,
       "creationDate": null,
-      "updated": "2026-12-03T00:19:33+0100",
+      "updated": "2026-12-03T12:21:11+0100",
       "count": 11
     }
   ]

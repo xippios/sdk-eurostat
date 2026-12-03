@@ -46,7 +46,7 @@ contents and the Comext base's list of its dataflows, which a note names (conven
 Comext base its full URL), ``meta.total`` ``None``. Their release metadata (decision D4
 of https://github.com/xippios/sdk-eurostat/pull/6) comes from ``reference/lists.json``:
 for the table of contents
-``meta.vintage`` is its ``creationDate`` as printed (``"20261126T2200"``) and
+``meta.vintage`` is its ``creationDate`` as printed (``"20261203T1000"``) and
 ``meta.published_at`` the same time without a zone, ``published_at_naive`` set (sdk-core ADR-0041
 decision 2); for a codelist ``meta.vintage`` is its version (``"29.0"``) and
 ``meta.published_at`` its ``LAST_UPDATED`` annotation with the zone Eurostat prints, or

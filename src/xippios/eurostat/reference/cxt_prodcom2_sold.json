@@ -1,7 +1,7 @@
 {
   "param": "product",
   "endpoint": "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_SOLD",
-  "fetched": "2026-11-27T07:27:12Z",
+  "fetched": "2026-12-03T11:28:50Z",
   "records": [
     {
       "code": "07101000",

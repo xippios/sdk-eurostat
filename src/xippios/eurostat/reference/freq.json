@@ -1,7 +1,7 @@
 {
   "param": "freq",
   "endpoint": "sdmx/2.1/codelist/ESTAT/FREQ",
-  "fetched": "2026-11-27T07:26:45Z",
+  "fetched": "2026-12-03T11:28:21Z",
   "records": [
     {
       "code": "P",

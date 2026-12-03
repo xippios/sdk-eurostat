@@ -19,7 +19,7 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   on, writes as ISO dates (`2026-11-05`), the form `dump_upstream` writes a date in, and
   `dataStart`, `dataEnd` and `values` as printed, and from 0.5.0 on `metadata_html`, the
   leaf's `metadata` in the `html` format, the page that explains the dataset. The package
-  reads a date in either form, as the file written on 2026-11-27 holds the printed one, and
+  reads a date in either form, as the file written on 2026-11-27 held the printed one, and
   a leaf without `metadata_html` as one without the link.
 - `<codelist>.json`, the codelist's id lower-cased: the codes and English labels of one
   SDMX codelist, the latest version, in upstream's order, its `param` the dimension it
@@ -72,23 +72,23 @@ fetch.
 
 | File | Origin | Fetched |
 | --- | --- | --- |
-| `toc.json` | `catalogue/toc/xml` | 2026-11-27T07:26:43Z |
-| `freq.json` | `sdmx/2.1/codelist/ESTAT/FREQ` | 2026-11-27T07:26:45Z |
-| `geo.json` | `sdmx/2.1/codelist/ESTAT/GEO` | 2026-11-27T07:26:47Z |
-| `unit.json` | `sdmx/2.1/codelist/ESTAT/UNIT` | 2026-11-27T07:26:49Z |
-| `crops.json` | `sdmx/2.1/codelist/ESTAT/CROPS` | 2026-11-27T07:26:51Z |
-| `strucpro.json` | `sdmx/2.1/codelist/ESTAT/STRUCPRO` | 2026-11-27T07:26:53Z |
-| `milkitem.json` | `sdmx/2.1/codelist/ESTAT/MILKITEM` | 2026-11-27T07:26:55Z |
-| `dairyprod.json` | `sdmx/2.1/codelist/ESTAT/DAIRYPROD` | 2026-11-27T07:26:57Z |
-| `statinfo.json` | `sdmx/2.1/codelist/ESTAT/STATINFO` | 2026-11-27T07:27:23Z |
-| `leg_form.json` | `sdmx/2.1/codelist/ESTAT/LEG_FORM` | 2026-11-27T07:27:04Z |
-| `farmtype.json` | `sdmx/2.1/codelist/ESTAT/FARMTYPE` | 2026-11-27T07:27:06Z |
-| `so_eur.json` | `sdmx/2.1/codelist/ESTAT/SO_EUR` | 2026-11-27T07:27:08Z |
-| `uaarea.json` | `sdmx/2.1/codelist/ESTAT/UAAREA` | 2026-11-27T07:27:10Z |
-| `cxt_prodcom2_sold.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_SOLD` | 2026-11-27T07:27:12Z |
-| `cxt_prodcom2_total.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_TOTAL` | 2026-11-27T07:27:14Z |
-| `cxt_indicators.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_INDICATORS` | 2026-11-27T07:27:16Z |
-| `cxt_nc.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC` | 2026-11-27T07:27:19Z |
-| `cxt_free_iso.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO` | 2026-11-27T07:27:20Z |
-| `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-11-27T07:27:22Z |
-| `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T09:38:31Z |
+| `toc.json` | `catalogue/toc/xml` | 2026-12-03T11:28:20Z |
+| `freq.json` | `sdmx/2.1/codelist/ESTAT/FREQ` | 2026-12-03T11:28:21Z |
+| `geo.json` | `sdmx/2.1/codelist/ESTAT/GEO` | 2026-12-03T11:28:24Z |
+| `unit.json` | `sdmx/2.1/codelist/ESTAT/UNIT` | 2026-12-03T11:28:25Z |
+| `crops.json` | `sdmx/2.1/codelist/ESTAT/CROPS` | 2026-12-03T11:28:29Z |
+| `strucpro.json` | `sdmx/2.1/codelist/ESTAT/STRUCPRO` | 2026-12-03T11:28:35Z |
+| `milkitem.json` | `sdmx/2.1/codelist/ESTAT/MILKITEM` | 2026-12-03T11:28:38Z |
+| `dairyprod.json` | `sdmx/2.1/codelist/ESTAT/DAIRYPROD` | 2026-12-03T11:28:38Z |
+| `statinfo.json` | `sdmx/2.1/codelist/ESTAT/STATINFO` | 2026-12-03T11:28:40Z |
+| `leg_form.json` | `sdmx/2.1/codelist/ESTAT/LEG_FORM` | 2026-12-03T11:28:42Z |
+| `farmtype.json` | `sdmx/2.1/codelist/ESTAT/FARMTYPE` | 2026-12-03T11:28:46Z |
+| `so_eur.json` | `sdmx/2.1/codelist/ESTAT/SO_EUR` | 2026-12-03T11:28:47Z |
+| `uaarea.json` | `sdmx/2.1/codelist/ESTAT/UAAREA` | 2026-12-03T11:28:48Z |
+| `cxt_prodcom2_sold.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_SOLD` | 2026-12-03T11:28:50Z |
+| `cxt_prodcom2_total.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_TOTAL` | 2026-12-03T11:28:52Z |
+| `cxt_indicators.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_INDICATORS` | 2026-12-03T11:28:54Z |
+| `cxt_nc.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC` | 2026-12-03T11:28:58Z |
+| `cxt_free_iso.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO` | 2026-12-03T11:28:58Z |
+| `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-12-03T11:29:02Z |
+| `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T11:29:04Z |
