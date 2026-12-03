@@ -53,9 +53,9 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   is derived from the twenty answers the packaged lists come from and names no upstream
   operation, so it has no origin and no row in the table below.
 
-The script, not the package, parses the TOC's XML, the only XML parsed anywhere, and it
-reads the codelists and the list of dataflows as JSON-stat (decision D1 of
-https://github.com/xippios/sdk-eurostat/pull/6). A record's fields are upstream's
+The script, not the package, parses the TOC's XML, and it reads the codelists and the list
+of dataflows as JSON-stat (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6);
+at run time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001). A record's fields are upstream's
 (`lastUpdate`, `dataStart`), and `path`, `code` and `label` name what the package reads
 out of the tree's nesting and a codelist's `category`. No enum is generated from these lists, too
 large for one, so the package holds no `enums.py`.
