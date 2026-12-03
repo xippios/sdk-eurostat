@@ -195,7 +195,18 @@ def test_a_parameter_that_no_task_takes_is_held_to_the_scope_s_word() -> None:
 
 @pytest.mark.parametrize(
     ("argument", "parameter"),
-    [("flow_ref", "flowRef"), ("key", "key"), ("last_n_observations", "lastNObservations")],
+    [
+        ("flow_ref", "flowRef"),
+        ("key", "key"),
+        ("provider_ref", "providerRef"),
+        ("first_n_observations", "firstNObservations"),
+        ("last_n_observations", "lastNObservations"),
+        ("detail", "detail"),
+        ("return_data", "returnData"),
+        ("lang", "lang"),
+        ("label", "label"),
+        ("compressed", "compressed"),
+    ],
 )
 def test_a_parameter_the_scope_says_a_task_takes_is_held_to_its_arguments(
     argument: str, parameter: str

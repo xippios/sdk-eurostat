@@ -7,9 +7,11 @@ units and flags as text among its measures). Where a test needs a shape the serv
 not send (JSON-stat's dense ``value`` array, the array forms of ``category.index`` and
 ``status``, an incoherent cube), it derives it in memory from a recorded body and says so;
 no fixture is written. ``Lang``, ``GeoLevel`` and
-``LeafType`` are read against the user guide's pages under ``docs/upstream/`` at test time
-(sdk-core ADR-0061, decision 12). A ``Dataset`` of the Comext base is read from the recorded
-list of its dataflows, ``tests/fixtures/dataflow_query/comext_all.json``.
+``LeafType`` are read against the user guide's pages under ``docs/upstream/`` at test time,
+and ``DataFormat``, ``Detail``, ``ReturnData`` and ``Label`` against its data query's page
+and the Open API document (sdk-core ADR-0061, decision 12). A ``Dataset`` of the Comext
+base is read from the recorded list of its dataflows,
+``tests/fixtures/dataflow_query/comext_all.json``.
 """
 
 import inspect

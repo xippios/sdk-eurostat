@@ -15,8 +15,8 @@ snapshot at test time, neither recorded nor hand-written: a dataset whose attrib
 differ from apro_mk_cola's, and its series without observations, as ``detail`` makes them.
 A sample changed in memory to show a refusal, handed straight to the parser, is an input of
 the test, and its test's docstring says so in conventions §10's sentence (sdk-core
-ADR-0064). ``parse_json_stat`` reads a recorded JSON-stat answer written to a file, an
-input of the test too.
+ADR-0064). ``parse_json_stat`` reads the data query recorded with ``format=JSON`` written to
+a file, an input of the test too.
 """
 
 import csv
@@ -446,14 +446,15 @@ def test_parse_sdmx_csv_refuses_csv_the_csv_module_cannot_read(
     )
 
 
-CUBE = FIXTURES / "get_data" / "apro_mk_cola_AT_2022_2023.json"
-"""A recorded JSON-stat answer of the Statistics API, the dataset ``parse_json_stat`` reads."""
+CUBE = FIXTURES / "data_query" / "apro_mk_cola_AT_THS_T_2022_2023_json.json"
+"""The data query recorded with ``format=JSON``, the JSON-stat file that ``download_dataset``
+writes and ``parse_json_stat`` reads."""
 
 
 @pytest.mark.parametrize("packed", [False, True], ids=["plain", "gzip"])
 def test_parse_json_stat_reads_the_dataset_whole(tmp_path: Path, packed: bool) -> None:
     """The file is told gzip or plain by its first bytes, and read as one ``Cube``, its
-    ``updated`` as printed beside it. The recorded JSON-stat answer of the Statistics API,
+    ``updated`` as printed beside it. The recorded JSON-stat answer of the data query,
     written to a file as it came, and gzip-compressed for the second case, is an input of
     the test, not an answer from Eurostat."""
     body = load_fixture(CUBE).response.content

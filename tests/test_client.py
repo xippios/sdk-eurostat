@@ -763,18 +763,33 @@ def test_an_sdmx_csv_answer_is_no_error(case: str) -> None:
     assert classify(downloaded(case)) is None
 
 
+JSON_STAT = "apro_mk_cola_AT_THS_T_2022_2023_json"
+"""The data query recorded with ``format=JSON``, a JSON-stat dataset."""
+
+
+def test_a_json_stat_answer_is_no_error() -> None:
+    """The data query recorded with ``format=JSON`` passes, read or not, served in memory
+    at its own URL as a download hands it, its status and headers as recorded (conventions
+    §10, kind 3), and so does its ``Content-Type`` with a charset, the header replaced in
+    memory (conventions §10, kind 4)."""
+    recorded = recorded_sdmx(JSON_STAT)
+    assert recorded.request.url.params["format"] == "JSON"
+    assert recorded.headers["content-type"] == "application/json"
+    assert classify(recorded) is None
+    assert classify(downloaded(JSON_STAT)) is None
+    assert classify(downloaded(JSON_STAT, "application/json;charset=UTF-8")) is None
+
+
 @pytest.mark.parametrize(
-    ("asked", "content_type", "refused"),
+    ("asked", "content_type"),
     [
-        ("JSON", "application/json", False),
-        ("JSON", "application/json;charset=UTF-8", False),
-        ("JSON", "application/vnd.sdmx.data+csv;version=1.0.0", True),
-        ("JSON", "application/xml", True),
-        ("SDMX-CSV", "application/json", True),
+        ("JSON", "application/vnd.sdmx.data+csv;version=1.0.0"),
+        ("JSON", "application/xml"),
+        ("SDMX-CSV", "application/json"),
     ],
 )
 def test_a_data_query_answer_is_judged_by_the_format_it_asked_for(
-    asked: str, content_type: str, refused: bool
+    asked: str, content_type: str
 ) -> None:
     """A data query asks for SDMX-CSV or, with ``format=JSON``, JSON-stat, and an answer in
     another form is the envelope that queues it. NOT RECORDED: headers composed from the
@@ -783,9 +798,6 @@ def test_a_data_query_answer_is_judged_by_the_format_it_asked_for(
     query's URL, a body that ``classify`` does not read (conventions §10, kind 2)."""
     url = f"{BASE_URL}/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT?format={asked}"
     error = classify(unread(200, "", content_type, url))
-    if not refused:
-        assert error is None
-        return
     assert isinstance(error, AsynchronousResponse)
     media = content_type.split(";", 1)[0]
     assert f" with {media}, not {asked}: " in str(error)
