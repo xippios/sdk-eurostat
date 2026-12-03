@@ -15,9 +15,11 @@ instead, named after the service, and this file says so (conventions §2).
 src/xippios/eurostat/
   _client.py       the one client of both base URLs, url_for, which sends a DS- code to the
                    Comext base, codelist_bases, the order in which the two are asked for a
-                   codelist, READ_TIMEOUT, twice core's, and classify, which maps
+                   codelist, READ_TIMEOUT, twice core's, DATA_MEDIA_TYPES, the media type
+                   of each form of a data query, and classify, which maps
                    EXTRACTION_TOO_BIG to core's QueryTooLarge, an answer Eurostat will
-                   give asynchronously to AsynchronousResponse, a SOAP fault at 400 or 404
+                   give asynchronously, a data query's in another form than it asked
+                   for among them, to AsynchronousResponse, a SOAP fault at 400 or 404
                    to InvalidRequestError or NotFoundError, the page of Eurostat's network
                    for a URL too long to InvalidRequestError and a codelist's 404 without a
                    fault to its UpstreamError
@@ -28,20 +30,27 @@ src/xippios/eurostat/
                    DataflowCollection, a list of dataflows in JSON, whose Dataflow reads as
                    a Dataset, the Sdmx* models of a structure message, DatasetStructure,
                    DatasetDimension and DatasetCode, and the value sets written by hand,
-                   Lang, GeoLevel and LeafType
+                   Lang, GeoLevel and LeafType, and the data query's DataFormat, Detail,
+                   ReturnData and Label
   api/
     statistics.py  getData, statistics/1.0/data/{datasetCode}: the cube with its updated
                    as printed, a PrintedCube
     sdmx.py        codeListQuery, one codelist in one version and language, dataflowQuery
                    and contentConstraintQuery, a dataset's structure in SDMX-ML,
                    dataflowQuery in JSON, dataflow_query_json, a list of dataflows, and
-                   dataQuery, a data query streamed as SDMX-CSV to a file
+                   dataQuery, a data query with each of its settings streamed as SDMX-CSV
+                   or JSON-stat to a file
     catalogue.py   getTocXml, the table of contents streamed to a file, which the reference
                    script alone reads
   parse/
     sdmx_csv.py    parse_sdmx_csv, the SDMX-CSV 1.0 file that download_dataset writes, gzip
-                   or plain, row by row, and last_update_as_printed, the first row's LAST
+                   or plain, row by row, with TIME_PERIOD and OBS_VALUE or without them,
+                   as detail writes it, and last_update_as_printed, the first row's LAST
                    UPDATE as printed, download_dataset's meta.vintage
+    json_stat.py   parse_json_stat, the JSON-stat file that download_dataset writes with
+                   format JSON, gzip or plain, read whole into a Cube, and
+                   updated_as_printed, its updated as printed, download_dataset's
+                   meta.vintage
     sdmx_structure.py  parse_sdmx_structure, an SDMX-ML 2.1 structure message read with
                    ElementTree into SdmxStructure, a document type refused (ADR-0001)
   params.py        CODELISTS, each codelist's base and dimension, which get_data's check of a
@@ -70,11 +79,15 @@ tests/
   test_client.py   classify against the recorded refusals and the documented ones, and the
                    order of the two bases for a codelist
   test_models.py   Cube against the recorded answers and JSON-stat's array forms built
-                   from them, and Lang, GeoLevel and LeafType against the snapshot's pages
+                   from them, Lang, GeoLevel and LeafType against the snapshot's pages, and
+                   DataFormat, Detail, ReturnData and Label against its data query's page
+                   and the Open API document
   test_observed.py docs/upstream/OBSERVED.md as committed: each note's probe and sample,
                    no dated note of what Eurostat answered outside it, and each citation
                    of a note by its heading
-  test_parse.py    parse_sdmx_csv on the samples under tests/fixtures/files/sdmx-csv/
+  test_parse.py    parse_sdmx_csv on the samples under tests/fixtures/files/sdmx-csv/ and
+                   the guide's layouts, and parse_json_stat on the recorded data query in
+                   JSON-stat
   test_readme.py   README.md's scope against the snapshot's WADL files and guide pages:
                    each documented operation once, each parameter and each form of format
                    that a task takes or the scope places beside it, and the two country

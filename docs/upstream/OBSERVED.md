@@ -119,7 +119,7 @@ the first five-character codes of the packaged GEO,
 Eurostat's file name in `Content-Disposition`, `estat_apro_mk_cola_filtered_en.csv`. With
 `compressed=true` the media type stays the same, the file name ends in `.gz`, and the body
 is a gzip file that decompresses to the plain answer byte for byte. `_client.SDMX_CSV` is
-this media type, and `classify` refuses a data query's answer under any other.
+this media type, and `classify` refuses an answer to `format=SDMX-CSV` under any other.
 
 Probe: 2026-10-27 and 2026-10-28, `dataQuery`: apro_mk_cola's key `A...THS_T.AT` for 2022
 and 2023 on the main base, plain and compressed,
@@ -163,12 +163,34 @@ its status, headers and size read and its body not kept.
 
 A data query without a key, `data/{flowRef}`, filters no dimension
 (`docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/data-query.md`). Eurostat
-answered one for ef_m_farmleg, 6.2 million values, with HTTP 200 and SDMX-CSV, at once.
+answered one for ef_m_farmleg, 6.2 million values, with HTTP 200 and SDMX-CSV, at once,
+and one for sdg_13_70a, 308 values of every country and year, alike.
 `download_dataset` sends the key `""` so, for the whole dataset.
 
-Probe: 2026-10-27, `dataQuery`, `GET sdmx/2.1/data/ef_m_farmleg?format=SDMX-CSV`, its
-status and headers read and its body not kept
-([fb9c058](https://github.com/xippios/sdk-eurostat/commit/fb9c0580106445b43bacb3c6b324711ea3a1192a)).
+Probe: 2026-10-27 and 2026-12-03, `dataQuery`:
+`GET sdmx/2.1/data/ef_m_farmleg?format=SDMX-CSV`, its status and headers read and its body
+not kept
+([fb9c058](https://github.com/xippios/sdk-eurostat/commit/fb9c0580106445b43bacb3c6b324711ea3a1192a))
+(2026-10-27); sdg_13_70a without a key, `tests/fixtures/data_query/sdg_13_70a.json`
+(2026-12-03).
+
+### A data query with `label=both` writes a code and its name in one column
+
+The SDMX 2.1 WADL lists a data query's `label` of the type `common:labelType`, whose
+values no file of the snapshot gives (`docs/upstream/api/sdmx-rest.wadl`). The Open API document gives the SDMX 3.0 data query's
+`labels` the values `id`, `name` and `both`, and says that with `both` "two columns are used
+for each dimension / attribute", the code and the localized name
+(`docs/upstream/api/sdmx-rest.yaml`). Eurostat answered `label=both` on an SDMX 2.1 data
+query in SDMX-CSV with the header of the file without it, one column per dimension, each
+cell holding the code and its English name joined by a colon, `AT:Austria`, and the
+attribute `CONF_STATUS` with its code alone, `C`. `parse_sdmx_csv` reads each cell as
+written.
+
+Probe: 2026-12-03, `dataQuery`, apro_mk_cola's key `A...THS_T.AT` for 2022 and 2023 on the
+main base with `label=both`,
+`tests/fixtures/data_query/apro_mk_cola_AT_THS_T_2022_2023_label_both.json`, beside the
+same query with `providerRef` ESTAT and no `label`,
+`tests/fixtures/data_query/apro_mk_cola_AT_THS_T_2022_2023_provider_ESTAT.json`.
 
 ### A codelist in JSON-stat carries one version
 
