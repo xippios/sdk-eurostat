@@ -3,5 +3,4 @@
   seven datasets came and six left, and the leaves of two folders moved to new paths, as
   Eurostat changed them. The eighteen codelists and the Comext base's list of its dataflows
   keep their codes and labels, with newer fetch times, and CXT_INDICATORS is version 51.0.
-  (https://github.com/xippios/sdk-eurostat/issues/36,
-  https://github.com/xippios/sdk-eurostat/issues/40)
+  (https://github.com/xippios/sdk-eurostat/issues/36)
