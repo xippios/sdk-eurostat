@@ -13,11 +13,13 @@ only (its test says why), ``list_codes``'s fetches the STATINFO codelist through
 script's declared fetch. ``list_codes`` has one more for what it asks of Eurostat itself, a
 codelist that the package does not carry, NA_ITEM, with French labels.
 ``download_dataset``'s downloads the slice its fixture holds, apro_mk_cola for Austria in
-thousand tonnes, 2022 and 2023, to a temporary file and reads it with ``parse_sdmx_csv``,
-the live parser test of the file kind ``sdmx-csv`` (sdk-core ADR-0020 decision 6), and
-downloads it once more with ``format="JSON"`` and the default ``compressed=true``, read with
-``parse_json_stat``, the live parser test of the file kind ``json-stat`` and the nightly's
-check of the answer to a compressed JSON-stat download.
+thousand tonnes, 2022 and 2023, to a temporary file with ``format="SDMX-CSV"`` and
+``compressed=True`` and reads it with ``parse_sdmx_csv``, the live parser test of the file
+kind ``sdmx-csv`` (sdk-core ADR-0020 decision 6). It downloads the slice once more with
+``format="JSON"``, plain by Eurostat's default, read with ``parse_json_stat``, the live
+parser test of the file kind ``json-stat``, and once with every setting at Eurostat's
+default, SDMX-ML 2.1 Generic, the nightly's check of the form that the task asks for when
+it is given none.
 ``get_data`` has one more on the Comext base, the smallest slice of the Prodcom dataset
 ``DS-059358`` (Austria, one product, the latest period), which is also the nightly's
 check that the Comext base answers. ``get_dataset_structure`` reads apro_mk_cola's structure
@@ -32,8 +34,8 @@ table of contents stands in ``NO_LIVE_LIST`` with its reason, and so does the Co
 list of its dataflows, which ``test_list_datasets_upstream_comext_list_is_current`` compares
 by the datasets' ids and titles through core's ``assert_list_current``, the comparison's
 assertion.
-The suite asks for 31 answers, eighteen by the comparison, which runs first, and thirteen by
-the tests of this module, and sends 30 requests where the client's cache, which keeps an
+The suite asks for 32 answers, eighteen by the comparison, which runs first, and fourteen by
+the tests of this module, and sends 31 requests where the client's cache, which keeps an
 answer for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
 requests as ``requests sent by the live run: <n>``, the count that ``live.yml``'s log holds.
 The tests send no key. They assert shape and release metadata, never values, which Eurostat
@@ -199,7 +201,13 @@ async def test_get_data_ds_059358() -> None:
 async def test_download_dataset_apro_mk_cola(tmp_path: Path) -> None:
     dest = tmp_path / "milk.csv.gz"
     result = await tasks.download_dataset_async(
-        "apro_mk_cola", "A...THS_T.AT", start_period="2022", end_period="2023", dest=dest
+        "apro_mk_cola",
+        "A...THS_T.AT",
+        start_period="2022",
+        end_period="2023",
+        format=DataFormat.SDMX_CSV,
+        compressed=True,
+        dest=dest,
     )
     assert result.data.path == dest
     assert result.data.bytes == dest.stat().st_size
@@ -224,11 +232,31 @@ async def test_download_dataset_apro_mk_cola(tmp_path: Path) -> None:
     assert result.meta.request["key"] == "A...THS_T.AT"
 
 
+async def test_download_dataset_apro_mk_cola_by_eurostat_s_default(tmp_path: Path) -> None:
+    """The same slice with every setting at Eurostat's own default, no ``format`` and no
+    ``compressed``: SDMX-ML 2.1 Generic, plain, under the media type that ``classify`` takes
+    for no ``format``, written as sent, and the package reads no release from it."""
+    dest = tmp_path / "milk.xml"
+    result = await tasks.download_dataset_async(
+        "apro_mk_cola", "A...THS_T.AT", start_period="2022", end_period="2023", dest=dest
+    )
+    assert result.data.path == dest
+    assert result.data.bytes == dest.stat().st_size
+    assert result.data.bytes > 0
+    assert dest.read_bytes()[:2] != b"\x1f\x8b", "plain, without compressed"
+    assert result.data.content_type is not None
+    assert result.data.content_type.startswith("application/vnd.sdmx.genericdata+xml")
+    assert result.meta.endpoint == "dataQuery"
+    assert (result.meta.vintage, result.meta.published_at) == (None, None)
+    assert "format" not in result.meta.request
+    assert result.meta.request["compressed"] is False
+
+
 async def test_download_dataset_apro_mk_cola_in_json_stat(tmp_path: Path) -> None:
-    """The same slice as one JSON-stat dataset, with ``compressed=true`` as by default, read
-    with ``parse_json_stat`` whether gzip or plain: the answer's media type is the one that
+    """The same slice as one JSON-stat dataset, plain as Eurostat answers without
+    ``compressed``, read with ``parse_json_stat``: the answer's media type is the one that
     ``classify`` takes for ``format=JSON``, and its release the dataset's ``updated``."""
-    dest = tmp_path / "milk.json.gz"
+    dest = tmp_path / "milk.json"
     result = await tasks.download_dataset_async(
         "apro_mk_cola",
         "A...THS_T.AT",
@@ -253,8 +281,9 @@ async def test_download_dataset_apro_mk_cola_in_json_stat(tmp_path: Path) -> Non
     assert result.meta.published_at is not None
     assert result.meta.published_at.tzinfo is not None
     assert result.meta.published_at == cube.updated
+    assert dest.read_bytes()[:2] != b"\x1f\x8b", "plain, without compressed"
     assert result.meta.request["format"] == "JSON"
-    assert result.meta.request["compressed"] is True
+    assert result.meta.request["compressed"] is False
 
 
 async def test_list_datasets_upstream_toc_still_reads() -> None:

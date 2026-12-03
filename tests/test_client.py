@@ -45,7 +45,12 @@ from pathlib import Path
 
 import httpx
 import pytest
-from xippios.core import InvalidRequestError, NotFoundError, QueryTooLarge, UpstreamError
+from xippios.core import (
+    InvalidRequestError,
+    NotFoundError,
+    QueryTooLarge,
+    error_from_response,
+)
 from xippios.core.client import MemoryCache
 from xippios.core.testing import load_fixture, response_from_fixture
 
@@ -53,6 +58,7 @@ from xippios.eurostat import _client, params
 from xippios.eurostat._client import (
     BASE_URL,
     COMEXT_BASE_URL,
+    DATA_MEDIA_TYPES,
     ENV_VARS,
     RATE_LIMIT,
     READ_TIMEOUT,
@@ -593,22 +599,18 @@ def test_other_answers_fall_through_to_core(status: int, body: str) -> None:
 
 
 @pytest.mark.parametrize("base", [BASE_URL, COMEXT_BASE_URL])
-def test_a_codelist_s_404_without_a_fault_is_an_upstream_error(base: str) -> None:
-    """Eurostat names the codelist that a base does not hold in an ``error`` member, as
-    recorded, and a 404 without one says nothing of it, so it is no ``NotFoundError``, on
-    which ``list_codes`` would ask the other base. NOT RECORDED: a page of no shape the API
-    sends (conventions §10, kind 5)."""
-    page = "<html><title>Not Found</title></html>"
+@pytest.mark.parametrize("body", ["", "<html><title>Not Found</title></html>"])
+def test_a_codelist_s_404_without_a_fault_is_left_to_core(base: str, body: str) -> None:
+    """The package maps the shapes that Eurostat documents or was recorded sending (sdk-core
+    ADR-0031, decision 2), and no 404 without a fault is either, so ``classify`` leaves it to
+    core, whose status mapping makes it ``NotFoundError``, on which ``list_codes`` asks the
+    other base. NOT RECORDED: bodies of no shape the API sends, to show that the package
+    leaves them to core (conventions §10, kind 5)."""
     url = f"{base}/sdmx/2.1/codelist/ESTAT/GEO?format=JSON&lang=fr"
-    error = classify(answer(404, page, "text/html; charset=utf-8", url))
-    assert isinstance(error, UpstreamError)
-    assert (error.status, error.body) == (404, page)
-    assert str(error) == (
-        f"Eurostat answered GET {httpx.URL(url).path} with HTTP 404 and no fault that names the "
-        "codelist as missing (text/html): whether Eurostat has it stays open, so send the "
-        "request again later."
-    )
-    assert_host_and_query_free(error)
+    response = answer(404, body, "text/html; charset=utf-8", url)
+    assert classify(response) is None
+    assert isinstance(error_from_response(response, source="eurostat"), NotFoundError)
+    assert not hasattr(_client, "SDMX_CODELIST_PATHS"), "no path of its own for a codelist"
 
 
 STRUCTURE_FIXTURES = Path(__file__).parent / "fixtures" / "dataflow_query"
@@ -781,26 +783,70 @@ def test_a_json_stat_answer_is_no_error() -> None:
 
 
 @pytest.mark.parametrize(
-    ("asked", "content_type"),
+    ("asked", "content_type", "named"),
     [
-        ("JSON", "application/vnd.sdmx.data+csv;version=1.0.0"),
-        ("JSON", "application/xml"),
-        ("SDMX-CSV", "application/json"),
+        ("JSON", "application/vnd.sdmx.data+csv;version=1.0.0", "JSON"),
+        ("JSON", "application/xml", "JSON"),
+        ("SDMX-CSV", "application/json", "SDMX-CSV"),
+        (None, "application/xml", "SDMX-ML 2.1 Generic"),
+        (None, "application/vnd.sdmx.data+csv;version=1.0.0", "SDMX-ML 2.1 Generic"),
+        ("SDMX_2.1_STRUCTURED", "application/xml", "SDMX_2.1_STRUCTURED"),
+        ("SDMX_2.1_STRUCTURED", "application/vnd.sdmx.genericdata+xml", "SDMX_2.1_STRUCTURED"),
+        ("TSV", "application/xml", "TSV"),
     ],
 )
 def test_a_data_query_answer_is_judged_by_the_format_it_asked_for(
-    asked: str, content_type: str
+    asked: str | None, content_type: str, named: str
 ) -> None:
-    """A data query asks for SDMX-CSV or, with ``format=JSON``, JSON-stat, and an answer in
-    another form is the envelope that queues it. NOT RECORDED: headers composed from the
-    WADL's representations of ``dataQuery``, ``application/json``,
-    ``application/vnd.sdmx.data+csv;version=1.0.0`` and ``application/xml``, at a data
-    query's URL, a body that ``classify`` does not read (conventions §10, kind 2)."""
-    url = f"{BASE_URL}/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT?format={asked}"
+    """A data query asks for one form, by ``format`` or, without it, Eurostat's default,
+    SDMX-ML 2.1 Generic (``sdmx2-1/data-query.md``), and an answer in another form is the
+    envelope that queues it, ``application/xml``, as recorded. NOT RECORDED: headers
+    composed from the WADL's representations of ``dataQuery`` at a data query's URL, a body
+    that ``classify`` does not read (conventions §10, kind 2)."""
+    query = "" if asked is None else f"?format={asked}"
+    url = f"{BASE_URL}/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT{query}"
     error = classify(unread(200, "", content_type, url))
     assert isinstance(error, AsynchronousResponse)
     media = content_type.split(";", 1)[0]
-    assert f" with {media}, not {asked}: " in str(error)
+    assert f" with {media}, not {named}: " in str(error)
+
+
+def test_each_form_of_a_data_query_has_a_media_type_of_the_wadl() -> None:
+    """Each form that a data query asks for, Eurostat's default without ``format`` among
+    them, is answered under one media type that the WADL lists for ``dataQuery``, and the
+    two recorded ones are those recorded (``docs/upstream/OBSERVED.md``, "A data query
+    answers SDMX-CSV under one media type, compressed or not")."""
+    wadl = (USER_GUIDE.parent / "api" / "sdmx-rest.wadl").read_text(encoding="utf-8")
+    method = wadl.split('<ns0:resource path="data/{flowRef}">', 1)[1].split("</ns0:method>")[0]
+    listed = set(re.findall(r'mediaType="([^";]+)', method))
+    assert DATA_MEDIA_TYPES == {
+        None: "application/vnd.sdmx.genericdata+xml",
+        "SDMX_2.1_STRUCTURED": "application/vnd.sdmx.structurespecificdata+xml",
+        "SDMX-CSV": "application/vnd.sdmx.data+csv",
+        "JSON": "application/json",
+        "TSV": "text/tab-separated-values",
+    }
+    assert set(DATA_MEDIA_TYPES.values()) <= listed
+    assert recorded_sdmx(JSON_STAT).headers["content-type"] == DATA_MEDIA_TYPES["JSON"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "content_type"),
+    [
+        (None, "application/vnd.sdmx.genericdata+xml;version=2.1"),
+        ("SDMX_2.1_STRUCTURED", "application/vnd.sdmx.structurespecificdata+xml;version=2.1"),
+        ("TSV", "text/tab-separated-values"),
+    ],
+)
+def test_a_data_query_answer_in_the_form_it_asked_for_is_no_error(
+    asked: str | None, content_type: str
+) -> None:
+    """NOT RECORDED: headers composed from the WADL's representations of ``dataQuery``, the
+    form's own media type, at a data query's URL that asks for it, a body that ``classify``
+    does not read (conventions §10, kind 2)."""
+    query = "" if asked is None else f"?format={asked}"
+    url = f"{BASE_URL}/sdmx/2.1/data/apro_mk_cola/A...THS_T.AT{query}"
+    assert classify(unread(200, "", content_type, url)) is None
 
 
 def test_the_content_type_rule_reads_sdmx_data_queries_only() -> None:

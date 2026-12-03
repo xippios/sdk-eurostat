@@ -489,7 +489,7 @@ def test_the_dataflow_fetch_packages_the_comext_list_and_keeps_its_record(
     assert packaged.records == body["link"]["item"], "the dataflows as Eurostat sent them"
     assert_time_between(packaged.fetched, before, datetime.now(UTC))
     flows = packaged.parse(Dataflow, source="eurostat")
-    assert [flow.dataset().code for flow in flows][:2] == ["DS-059358", "DS-059359"]
+    assert [flow.record().id for flow in flows][:2] == ["DS-059358", "DS-059359"]
     info = script.RUN.infos[DATAFLOWS]
     assert info.dump_upstream() == {
         "name": DATAFLOWS,

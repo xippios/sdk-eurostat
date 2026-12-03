@@ -9,8 +9,8 @@ not send (JSON-stat's dense ``value`` array, the array forms of ``category.index
 no fixture is written. ``Lang``, ``GeoLevel`` and
 ``LeafType`` are read against the user guide's pages under ``docs/upstream/`` at test time,
 and ``DataFormat``, ``Detail``, ``ReturnData`` and ``Label`` against its data query's page
-and the Open API document (sdk-core ADR-0061, decision 12). A ``Dataset`` of the Comext
-base is read from the recorded list of its dataflows,
+and the Open API document (sdk-core ADR-0061, decision 12). A ``ComextDataflow`` is read
+from the recorded list of the Comext base's dataflows,
 ``tests/fixtures/dataflow_query/comext_all.json``.
 """
 
@@ -27,6 +27,7 @@ from xippios.core.testing import load_fixture
 
 from xippios.eurostat import tasks
 from xippios.eurostat.models import (
+    ComextDataflow,
     Cube,
     DataflowCollection,
     DataFormat,
@@ -387,40 +388,42 @@ def comext_dataflows() -> tuple[dict[str, Any], DataflowCollection]:
     return body, parse(DataflowCollection, body, source="eurostat", endpoint="dataflowQuery")
 
 
-def test_a_dataflow_reads_as_a_dataset_without_a_folder() -> None:
-    """A dataflow of the Comext base as a leaf would be: its id and label, its type from
-    ``DISSEMINATION_OBJECT_TYPE``, no folder, ``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, the
-    times of the last data update and structure change, with the zone that Eurostat prints,
-    the guide's ``lastUpdate`` and ``lastModified`` of a leaf, and ``ESMS_HTML``'s link,
-    the leaf's ``metadata`` in the ``html`` format."""
+def test_a_dataflow_keeps_its_own_names_and_values() -> None:
+    """A dataflow of the Comext base as ``list_datasets`` answers it: its ``id`` and
+    ``label``, and the annotations it is found by under their types' names snake_cased, each
+    value as the recorded answer prints it, ``DISSEMINATION_OBJECT_TYPE``'s title, ``ESMS_HTML``'s
+    link and the times of ``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, read with the zone
+    Eurostat prints, the type that keeps all of it, so no text stands beside them
+    (conventions §3; sdk-core ADR-0060, decisions 1 and 8)."""
     body, collection = comext_dataflows()
     assert collection.class_ == "collection"
     assert collection.updated == body["updated"]
     flows = collection.link.item
     assert len(flows) == len(body["link"]["item"])
+    item = next(item for item in body["link"]["item"] if item["extension"]["id"] == "DS-045409")
     trade = next(flow for flow in flows if flow.extension.id == "DS-045409")
-    dataset = trade.dataset()
+    record = trade.record()
 
     def printed(kind: str, member: str) -> str:
-        found = trade.annotation(kind)
-        assert found is not None
-        value = getattr(found, member)
-        assert isinstance(value, str)
+        value: str = next(
+            annotation[member]
+            for annotation in item["extension"]["annotation"]
+            if annotation["type"] == kind
+        )
         return value
 
-    assert dataset.code == "DS-045409"
-    assert dataset.type == LeafType.DATASET
-    assert dataset.title == trade.label == "EU trade since 1988 by HS2-4-6 and CN8"
-    assert dataset.path == ""
+    assert record.id == item["extension"]["id"] == "DS-045409"
+    assert record.label == item["label"] == "EU trade since 1988 by HS2-4-6 and CN8"
+    assert record.dissemination_object_type == printed("DISSEMINATION_OBJECT_TYPE", "title")
+    assert record.dissemination_object_type == "DATASET", "as printed, not lower-cased"
     updated = datetime.fromisoformat(printed("UPDATE_DATA", "date"))
     modified = datetime.fromisoformat(printed("UPDATE_STRUCTURE", "date"))
-    assert dataset.update_data == updated
-    assert dataset.update_data is not None
-    assert dataset.update_data.utcoffset() == updated.utcoffset() is not None
-    assert dataset.update_structure == modified
-    assert (dataset.last_update, dataset.last_modified) == (updated.date(), modified.date())
-    assert type(dataset.last_update) is date
-    assert dataset.metadata_html == printed("ESMS_HTML", "href")
+    assert record.update_data == updated
+    assert record.update_data is not None
+    assert record.update_data.utcoffset() == updated.utcoffset() is not None
+    assert record.update_structure == modified
+    assert record.esms_html == printed("ESMS_HTML", "href")
+    assert record.model_dump(mode="json")["update_data"] == updated.isoformat()
     assert trade.annotation("NO_SUCH_ANNOTATION") is None
 
 
@@ -442,14 +445,11 @@ def test_a_dataflow_dumps_as_eurostat_sent_it() -> None:
     [
         ("02.10.2026", date(2026, 10, 2)),
         ("2026-10-02", date(2026, 10, 2)),
-        ("2026-11-13T11:00:00+0100", date(2026, 11, 13)),
-        ("2026-11-13T00:30:00+01:00", date(2026, 11, 13)),
     ],
 )
 def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) -> None:
-    """A leaf's day, printed day first or in ISO, is a ``date``, and so is a DS- dataset's
-    time, the day it prints in its zone, not converted; each reads back from its dump. The
-    record in memory is an input of the test, not an answer from Eurostat."""
+    """A leaf's day, printed day first or in ISO, is a ``date``, and reads back from its
+    dump. The record in memory is an input of the test, not an answer from Eurostat."""
     dataset = Dataset.model_validate(
         {
             "code": "x",
@@ -462,46 +462,45 @@ def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) ->
     )
     assert dataset.last_update == read
     assert type(dataset.last_update) is date
-    assert (dataset.update_data, dataset.update_structure) == (None, None)
+    assert "update_data" not in dataset.model_dump(), "a leaf prints no time of a dataflow"
     again = Dataset.model_validate(dataset.dump_upstream())
     assert again == dataset
     assert type(again.last_modified) is date
 
 
-def test_a_dataset_keeps_a_dataflow_s_times_with_their_zone() -> None:
+def test_a_comext_dataflow_keeps_its_times_with_their_zone() -> None:
     """``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, printed with a zone without a colon, are
     times with that zone, midnight included, and read back from the dump. The record in
     memory is an input of the test, not an answer from Eurostat."""
-    dataset = Dataset.model_validate(
+    record = ComextDataflow.model_validate(
         {
-            "code": "DS-x",
-            "type": "dataset",
-            "title": "x",
-            "path": "",
-            "lastUpdate": "2026-11-13",
-            "lastModified": "2026-11-13",
-            "UPDATE_DATA": "2026-11-13T11:00:00+0100",
-            "UPDATE_STRUCTURE": "2026-11-13T00:00:00+0100",
+            "id": "DS-x",
+            "label": "x",
+            "dissemination_object_type": "DATASET",
+            "update_data": "2026-11-13T11:00:00+0100",
+            "update_structure": "2026-11-13T00:00:00+0100",
         }
     )
-    assert dataset.update_data == datetime.fromisoformat("2026-11-13T11:00:00+01:00")
-    assert dataset.update_structure == datetime.fromisoformat("2026-11-13T00:00:00+01:00")
-    assert dataset.update_data is not None
-    assert dataset.update_data.utcoffset() is not None
-    again = Dataset.model_validate(dataset.dump_upstream())
-    assert again == dataset
+    assert record.update_data == datetime.fromisoformat("2026-11-13T11:00:00+01:00")
+    assert record.update_structure == datetime.fromisoformat("2026-11-13T00:00:00+01:00")
+    assert record.update_data is not None
+    assert record.update_data.utcoffset() is not None
+    assert record.esms_html is None
+    again = ComextDataflow.model_validate(record.dump_upstream())
+    assert again == record
 
 
-def test_data_format_holds_two_forms_of_the_user_guide() -> None:
-    """``DataFormat``, written by hand, holds the two forms of data-query.md's row "format"
-    that ``download_dataset`` takes, in its order: "SDMX-CSV for SDMX-CSV 1.0 flat format"
-    and "JSON for JSON-stat"; the SDMX-ML forms and TSV are left out (README, "Scope").
-    ``download_dataset`` takes SDMX-CSV by default, the form it sent before it took one
-    (sdk-core ADR-0061, decision 12)."""
-    documented = re.findall(r"\*\*([\w.-]+)\*\* for ", data_query_row("format"))
+def test_data_format_holds_every_form_of_the_user_guide() -> None:
+    """``DataFormat``, written by hand, holds the values of data-query.md's row "format", in
+    its order, so a caller can set each (conventions §2; sdk-core ADR-0061, decision 12).
+    Eurostat's default form, SDMX-ML 2.1 Generic, has no value: ``download_dataset`` sends
+    none by default, ``None``, for it (sdk-core ADR-0060, decision 8)."""
+    row = data_query_row("format")
+    documented = re.findall(r"\*\*([\w.-]+)\*\* for ", row)
     assert documented == ["SDMX_2.1_STRUCTURED", "SDMX-CSV", "JSON", "TSV"]
-    assert [member.value for member in DataFormat] == ["SDMX-CSV", "JSON"]
-    assert inspect.signature(tasks.download_dataset).parameters["format"].default == "SDMX-CSV"
+    assert [member.value for member in DataFormat] == documented
+    assert "other format than SDMX-ML 2.1 Generic, which is supported by default" in row
+    assert inspect.signature(tasks.download_dataset).parameters["format"].default is None
 
 
 def test_detail_holds_the_values_of_the_open_api_document() -> None:

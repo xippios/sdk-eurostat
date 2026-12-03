@@ -1,6 +1,7 @@
 """A dataset's structure: the parser, the two wrappers and the two tasks that read it.
 
-``parse_sdmx_structure`` reads the samples of the user guide's SDMX 2.1 page
+``_sdmx_ml.read_structure``, the reader of the SDMX 2.1 API's structure message outside
+``parse/`` (conventions §2), reads the samples of the user guide's SDMX 2.1 page
 (``docs/upstream/user-guide/api-getting-started/sdmx2.1.md``), read from the snapshot at test
 time, and the answers recorded under ``tests/fixtures/dataflow_query/`` and
 ``tests/fixtures/content_constraint_query/``: apro_mk_cola on the main base with its
@@ -42,10 +43,10 @@ from xippios.core.testing import (
 
 from xippios.eurostat import api, get_dataset_structure, list_dataset_codes, params, tasks
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL
+from xippios.eurostat._sdmx_ml import read_structure
 from xippios.eurostat.http import router
 from xippios.eurostat.mcp import server
 from xippios.eurostat.models import DatasetCode, DatasetStructure, Lang, SdmxStructure
-from xippios.eurostat.parse import parse_sdmx_structure
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -82,7 +83,7 @@ def recorded_url(endpoint: str, case: str) -> str:
 
 def sample_values() -> dict[str, list[str]]:
     """The values of each dimension in DS-045409's sample, read by the parser."""
-    structure = parse_sdmx_structure(
+    structure = read_structure(
         recorded_body(CONSTRAINT, "DS-045409"), endpoint="contentConstraintQuery"
     )
     return structure.constraints[0].key_values
@@ -92,7 +93,7 @@ def sample_values() -> dict[str, list[str]]:
 
 
 def test_the_guide_s_dataflow_reads_its_title_annotations_and_structure() -> None:
-    structure = parse_sdmx_structure(guide_sample(1), endpoint="dataflowQuery")
+    structure = read_structure(guide_sample(1), endpoint="dataflowQuery")
     assert isinstance(structure, SdmxStructure)
     (dataflow,) = structure.dataflows
     assert (dataflow.id, dataflow.agency_id, dataflow.version) == ("ISOC_CI_ID_H", "ESTAT", "1.0")
@@ -112,7 +113,7 @@ def test_the_guide_s_dataflow_reads_its_title_annotations_and_structure() -> Non
 
 
 def test_the_guide_s_data_structure_reads_its_dimensions_in_key_order() -> None:
-    structure = parse_sdmx_structure(guide_sample(2), endpoint="dataflowQuery")
+    structure = read_structure(guide_sample(2), endpoint="dataflowQuery")
     (data_structure,) = structure.data_structures
     assert (data_structure.id, data_structure.version) == ("ISOC_CI_ID_H", "28.0")
     dimensions = data_structure.dimensions
@@ -132,7 +133,7 @@ def test_the_guide_s_data_structure_reads_its_dimensions_in_key_order() -> None:
 
 
 def test_the_guide_s_content_constraint_reads_the_values_by_dimension() -> None:
-    structure = parse_sdmx_structure(guide_sample(3), endpoint="contentConstraintQuery")
+    structure = read_structure(guide_sample(3), endpoint="contentConstraintQuery")
     (constraint,) = structure.constraints
     assert constraint.id == "ISOC_CI_ID_H"
     assert list(constraint.key_values) == [
@@ -152,7 +153,7 @@ def test_the_guide_s_content_constraint_reads_the_values_by_dimension() -> None:
 
 
 def test_apro_mk_cola_reads_its_six_dimensions_and_partial_codelists() -> None:
-    structure = parse_sdmx_structure(recorded_body(DATAFLOW, "apro_mk_cola"), endpoint="x")
+    structure = read_structure(recorded_body(DATAFLOW, "apro_mk_cola"), endpoint="x")
     (data_structure,) = structure.data_structures
     assert [d.id for d in data_structure.dimensions] == MILK_DIMENSIONS
     codelists = {codelist.id: codelist for codelist in structure.codelists}
@@ -165,7 +166,7 @@ def test_apro_mk_cola_reads_its_six_dimensions_and_partial_codelists() -> None:
 
 
 def test_ds_045409_reads_its_data_structure_without_codelists() -> None:
-    structure = parse_sdmx_structure(recorded_body(DATAFLOW, "DS-045409"), endpoint="x")
+    structure = read_structure(recorded_body(DATAFLOW, "DS-045409"), endpoint="x")
     (data_structure,) = structure.data_structures
     assert [d.id for d in data_structure.dimensions] == TRADE_DIMENSIONS
     assert [d.codelist.id for d in data_structure.dimensions if d.codelist] == [
@@ -272,7 +273,7 @@ def test_a_document_type_is_refused_before_anything_is_expanded_or_read(content:
     external one it would leave undefined, never reaches the tree, and the error is the
     package's, not a parse error of what follows."""
     with pytest.raises(ValidationError) as refused:
-        parse_sdmx_structure(content, endpoint="dataflowQuery")
+        read_structure(content, endpoint="dataflowQuery")
     assert str(refused.value) == (
         "eurostat dataflowQuery: the answer declares a document type, which the package "
         "refuses: it expands no entity and reads nothing outside the answer"
@@ -314,7 +315,7 @@ def test_a_document_type_is_refused_before_its_entities_are_declared(content: by
     for _ in range(5):
         start = time.perf_counter()
         with pytest.raises(ValidationError, match="declares a document type"):
-            parse_sdmx_structure(content, endpoint="dataflowQuery")
+            read_structure(content, endpoint="dataflowQuery")
         times.append(time.perf_counter() - start)
     assert min(times) < REFUSED_WITHIN
 
@@ -328,7 +329,7 @@ def test_a_recorded_answer_with_a_document_type_is_refused() -> None:
         b"<m:Structure", b'<!DOCTYPE m:Structure [<!ENTITY e "e">]><m:Structure', 1
     )
     with pytest.raises(ValidationError, match="declares a document type"):
-        parse_sdmx_structure(declared, endpoint="dataflowQuery")
+        read_structure(declared, endpoint="dataflowQuery")
 
 
 UNREADABLE = "eurostat dataflowQuery: the answer declares an encoding that the package cannot read"
@@ -344,7 +345,7 @@ def test_an_encoding_python_does_not_read_is_refused(encoding: str) -> None:
     declared = body.replace(b'encoding="UTF-8"', f'encoding="{encoding}"'.encode(), 1)
     assert declared != body
     with pytest.raises(ValidationError) as refused:
-        parse_sdmx_structure(declared, endpoint="dataflowQuery")
+        read_structure(declared, endpoint="dataflowQuery")
     assert str(refused.value) == UNREADABLE, "the answer's own text is not repeated"
     assert refused.value.__cause__ is None
     assert refused.value.__suppress_context__
@@ -362,7 +363,7 @@ def test_an_encoding_python_does_not_read_is_refused(encoding: str) -> None:
 def test_what_is_no_structure_message_is_refused(content: bytes, reason: str) -> None:
     """A text built for the test, an input of the test, not an answer from Eurostat."""
     with pytest.raises(ValidationError, match=f"^eurostat dataflowQuery: {reason}"):
-        parse_sdmx_structure(content, endpoint="dataflowQuery")
+        read_structure(content, endpoint="dataflowQuery")
 
 
 # The wrappers
@@ -825,6 +826,15 @@ def test_the_hints_name_the_two_tasks() -> None:
 def test_list_dataset_codes_states_where_the_main_base_s_periods_stand() -> None:
     description = " ".join((tasks.list_dataset_codes_async.__doc__ or "").split("Args:")[0].split())
     assert '``"time"`` lists no period on the main base' in description
+
+
+def test_list_dataset_codes_says_that_it_filters_after_the_fetch() -> None:
+    """The tool's description says that the package applies ``dimension`` after the fetch,
+    and which requests a call sends whatever it names (conventions §2; sdk-core ADR-0061,
+    decision 2)."""
+    description = " ".join((tasks.list_dataset_codes_async.__doc__ or "").split("Args:")[0].split())
+    assert "applies ``dimension`` and ``search`` after the fetch" in description
+    assert "whatever ``dimension`` names" in description
 
 
 def test_the_descriptions_state_the_most_requests() -> None:
