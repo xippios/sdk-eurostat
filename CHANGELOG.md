@@ -4,6 +4,166 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- `download_dataset(..., format="JSON")` writes the dataset as JSON-stat, which the new
+  `xippios.eurostat.parse.parse_json_stat` reads whole into a list of one `Cube`, telling a
+  gzip file from a plain one by its first bytes. Its `meta.vintage` and
+  `meta.published_at` come from the dataset's `updated`, with Eurostat's zone.
+  (https://github.com/xippios/sdk-eurostat/issues/39)
+- `download_dataset` takes every setting of the data query: `provider_ref`,
+  `first_n_observations`, `detail`, `return_data`, `lang`, `label`, `format` and `compressed`,
+  each left out by default, for Eurostat's own. `detail`, `return_data`, `label` and `format`
+  take the new value sets `Detail`, `ReturnData`, `Label` and `DataFormat` of
+  `xippios.eurostat.models` or their values as text, `lang` takes `Lang`, and a value outside
+  its set is refused before the request.
+  (https://github.com/xippios/sdk-eurostat/issues/39,
+  https://github.com/xippios/sdk-eurostat/issues/122)
+- `xippios.eurostat.errors.AsynchronousResponse`, an `InvalidRequestError`, is raised where
+  Eurostat will answer a query asynchronously, which the package does not poll: the Statistics
+  API's `ASYNCHRONOUS_RESPONSE` and the SDMX API's envelope that queues a download. An
+  `except InvalidRequestError` catches it as before.
+  (https://github.com/xippios/sdk-eurostat/issues/45)
+- `api.sdmx.dataflow_query_json` calls the SDMX 2.1 API's `dataflowQuery` in JSON and returns
+  its list of dataflows, `dataflow_query_json("ESTAT", "all", base_url=COMEXT_BASE_URL)` for
+  the datasets of the Comext base. A DS- id goes to that base by itself.
+  (https://github.com/xippios/sdk-eurostat/issues/36)
+- `Dataset` carries `metadata_html`, the link to the page that explains the dataset, its
+  reference metadata, from the table of contents, and a Comext dataset carries its
+  dataflow's `esms_html`. Each is `None` where Eurostat gives none.
+  (https://github.com/xippios/sdk-eurostat/issues/40)
+- `list_dataflows` lists the trade and production datasets of the Comext base,
+  `list_dataflows(search="DS-")` say, from the package's copy of that base's list of its
+  dataflows, which the table of contents that `list_datasets` reads does not hold. Each is a
+  `ComextDataflow` under its dataflow's own names: `id`, `label`,
+  `dissemination_object_type`, `update_data` and `update_structure` with the zone that
+  Eurostat prints, and `esms_html`. Over MCP it is the tool `eurostat_list_dataflows`, and
+  `meta.vintage` is the list's `updated` as Eurostat prints it.
+  (https://github.com/xippios/sdk-eurostat/issues/36,
+  https://github.com/xippios/sdk-eurostat/issues/125)
+- `list_datasets(search=...)` reads a leaf's `path` beside its code and title, so a folder's
+  English title, `"Milk and milk products"` say, keeps the leaves below it, in the folders
+  under it too. `search` is its one argument, since the table of contents takes none.
+  (https://github.com/xippios/sdk-eurostat/issues/58,
+  https://github.com/xippios/sdk-eurostat/issues/123)
+- `get_dataset_structure(dataset_code)` describes a dataset: its title, last updates, number of
+  values, first and last period, and its dimensions in key order, each with its label, its
+  codelist and how many codes the dataset holds. It reads Eurostat's structure in SDMX-ML, one
+  request, two for a `DS-` dataset, and an unknown dataset raises `NotFoundError`.
+  (ADR-0001, https://github.com/xippios/sdk-eurostat/issues/41)
+- `list_dataset_codes(dataset_code)` lists the codes a dataset holds, one row each with its
+  dimension and label, narrowed by `dimension` and `search`: the values its filters take,
+  fewer than its codelists hold. A `DS-` dataset's codes come from its content constraint and
+  their labels from the codelists that `list_codes` reads.
+  (ADR-0001, https://github.com/xippios/sdk-eurostat/issues/41)
+- `list_codes` lists any of Eurostat's codelists by its id, `list_codes("na_item")` say, where
+  it listed the eighteen that the package carries. Another one is asked of Eurostat, with two
+  requests at most, and cached for five minutes, and the eighteen come from the package in
+  English, as before. Its `meta.endpoint` is `codeListQuery`, and a page after the first over
+  MCP sends no request, on either base.
+  (https://github.com/xippios/sdk-eurostat/issues/35,
+  https://github.com/xippios/sdk-eurostat/issues/59,
+  https://github.com/xippios/sdk-eurostat/issues/128,
+  https://github.com/xippios/sdk-eurostat/issues/129)
+- `list_codes` takes `lang`, `"EN"`, `"FR"` or `"DE"`, the language of the labels, and
+  `version`, one version of a codelist such as `"3.0"`, or `"latest"` for the newest where the
+  package's copy may be older. Left out, `version` answers the package's copy of a packaged
+  codelist in English, and `meta.request` names both.
+  (https://github.com/xippios/sdk-eurostat/issues/35,
+  https://github.com/xippios/sdk-eurostat/issues/130)
+
+### Changed
+
+- The package docstring of `xippios.eurostat.api` names each of its seven wrappers, the five
+  endpoint constants and the folders of their recordings, among them `dataflow_query_json`,
+  the second function on `dataflowQuery`. No answer of the package changes.
+  (https://github.com/xippios/sdk-eurostat/issues/148)
+- The docstrings of `scripts/refresh_reference.py` say that a packaged leaf of the table of
+  contents is its `Dataset` whole, as `dump_upstream` writes it. Two of them, `toc_list`'s
+  and that of the constant `DATAFLOW_TIMES`, now removed with its filter, named update times
+  that `Dataset` does not have, `UPDATE_DATA` and `UPDATE_STRUCTURE`. The packaged
+  `toc.json` is unchanged.
+  (https://github.com/xippios/sdk-eurostat/issues/134,
+  https://github.com/xippios/sdk-eurostat/issues/137)
+- `parse_sdmx_csv` reads a file without `TIME_PERIOD` and `OBS_VALUE`, as
+  `detail="serieskeysonly"` or `"nodata"` writes it: `SdmxCsvRow.time_period` and
+  `obs_value` are `None` there, and stay text for every file the earlier calls wrote.
+  (https://github.com/xippios/sdk-eurostat/issues/39)
+- `download_dataset`'s refusal of a queued query says to send the same request again later,
+  when Eurostat answers it with the file it prepared meanwhile, or to narrow it. It said to
+  narrow it alone.
+  (https://github.com/xippios/sdk-eurostat/issues/45)
+- The client waits 120 seconds for the next bytes of an answer, where it waited core's 60:
+  Eurostat's user guide says that a large cube can take up to one minute.
+  (https://github.com/xippios/sdk-eurostat/issues/48)
+- The packaged lists are refreshed on 2026-12-03, all twenty in one run. The table of
+  contents, now `creationDate` `20261203T1000`, holds 10,464 leaves where it held 10,461:
+  seven datasets came and six left, and the leaves of two folders moved to new paths, as
+  Eurostat changed them. Seventeen of the eighteen codelists and the Comext base's list of
+  its dataflows keep their codes and labels, with newer fetch times, and CXT_INDICATORS is
+  version 51.0, while UNIT, refreshed again on 2026-12-04, gained the code `PC_ENT_AI_SANY`
+  and is version 85.0.
+  (https://github.com/xippios/sdk-eurostat/issues/36,
+  https://github.com/xippios/sdk-eurostat/issues/141)
+- The client's cache keeps answers of up to 16 MiB, where it kept 8, so that the products of
+  Comext's trade datasets with French labels are not fetched again for each page. A cube of
+  `get_data` between the two sizes is kept for five minutes too, within the cache's 64 MiB.
+  (sdk-core ADR-0061, https://github.com/xippios/sdk-eurostat/issues/35)
+
+### Fixed
+
+- `Cube` reads a dimension's `category.index` and the cube's `status` as arrays too, the
+  other form that JSON-stat 2.0 allows for each, where it refused them. `observations()`
+  reads both forms alike.
+  (https://github.com/xippios/sdk-eurostat/issues/48)
+
+### Breaking
+
+- `download_dataset` leaves `format` and `compressed` out by default, for Eurostat's own
+  default, a plain SDMX-ML 2.1 Generic file, where it asked for gzip-compressed SDMX-CSV, and
+  `format="SDMX-CSV", compressed=True` asks for the file it wrote before. `format` takes each
+  of the guide's four forms, and a file in one that no parser reads gives `meta.vintage` and
+  `meta.published_at` as `None`, with a note.
+  (https://github.com/xippios/sdk-core/issues/657,
+  https://github.com/xippios/sdk-eurostat/issues/122)
+- `xippios.eurostat.parse.sdmx_csv` exports `parse_sdmx_csv` alone, the one parser of its
+  file kind: `last_update_as_printed` is the package's own, and `api.sdmx.DATA_FORMAT` is
+  gone with the default it named. A download's `meta.vintage` holds the text it gave.
+  (https://github.com/xippios/sdk-eurostat/issues/127)
+- A refusal of the SDMX API at HTTP 400 written as a SOAP fault, as `download_dataset` gets
+  for a code that the dataset's structure does not allow in its `key`, raises
+  `InvalidRequestError` with Eurostat's fault, and its fault 100, no results, `NotFoundError`.
+  It was core's `UpstreamError`, so an `except UpstreamError` no longer catches it.
+  (https://github.com/xippios/sdk-core/issues/658,
+  https://github.com/xippios/sdk-eurostat/issues/110)
+- A request whose URL is too long for Eurostat's network, such as a `get_data` filter of
+  thousands of codes, raises `InvalidRequestError` with the length of the URL sent and how to
+  send fewer codes. The page that Eurostat's network answers in place of its API was core's
+  `UpstreamError`, so an `except UpstreamError` no longer catches it, and the route answers
+  HTTP 422 where it answered 502.
+  (https://github.com/xippios/sdk-core/issues/658,
+  https://github.com/xippios/sdk-eurostat/issues/48)
+- `get_data` names a filter that is no dimension of a `DS-` dataset, with the dataset's
+  dimensions, where Eurostat refuses the query as too large or queues it without naming the
+  filter, after one more request for the dataset's dataflow. It raises `InvalidRequestError`
+  where the refusal as too large raised core's `QueryTooLarge`, so an `except QueryTooLarge`
+  no longer catches it, while `except InvalidRequestError` does and the route's HTTP 422 is
+  unchanged. Where every filter names a dimension, or the dataflow cannot be read,
+  Eurostat's refusal stands.
+  (https://github.com/xippios/sdk-core/issues/658,
+  https://github.com/xippios/sdk-eurostat/issues/44)
+- `list_codes` raises `NotFoundError` for a codelist that Eurostat does not hold, after both
+  of its bases were asked, and names the closest packaged codelists. A codelist that the
+  package does not carry raised `UnknownCode` without a request, so an `except UnknownCode` or
+  `except InvalidRequestError` no longer catches an unknown one, and the route answers HTTP
+  404 where it answered 422. `""`, `"."`, `".."` and `"all"`, refused without a request as
+  before, raise `InvalidRequestError` itself and no longer its subclass `UnknownCode`, the
+  route's HTTP 422 unchanged.
+  (https://github.com/xippios/sdk-core/issues/658,
+  https://github.com/xippios/sdk-eurostat/issues/35)
+
 ## [0.4.0] - 2026-11-28
 
 ### Added
