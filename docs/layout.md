@@ -93,8 +93,9 @@ tests/
                    exports
   test_readme.py   README.md's scope against the snapshot's WADL files and guide pages:
                    each documented operation once, each parameter and each form of format
-                   that a task takes or the scope places beside it, and the two country
-                   lists against the packaged ones
+                   that a task takes or the scope places beside it, the two country
+                   lists against the packaged ones, and the api package's docstring
+                   against the wrappers, endpoint constants and folders of recordings
   test_refresh_reference.py  the reference script's declaration, readers and cuts, and the
                    frame's run of it, offline
   test_refresh_upstream.py   the snapshot's declaration and hooks, offline

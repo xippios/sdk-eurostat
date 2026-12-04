@@ -6,10 +6,14 @@ serves that a caller cannot set, with its public issue (sdk-core ``docs/conventi
 sdk-core ADR-0060, decision 8). The tests read the operations and their parameters from the
 WADL files, so a capture that documents a new one fails here until the scope names it or a
 task takes it. The README and ``get_data``'s docstring say which of Eurostat's two country
-lists a filter takes, and the last test holds the codes they name against the packaged lists.
+lists a filter takes, and a test holds the codes they name against the packaged lists. The
+package docstring of ``xippios.eurostat.api`` names each wrapper, endpoint constant and folder
+of recordings, and the last test holds it against the modules and ``tests/fixtures/``.
 """
 
+import importlib
 import inspect
+import pkgutil
 import re
 import xml.etree.ElementTree as ElementTree
 from collections import Counter
@@ -17,9 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from xippios.eurostat import params, tasks
+from xippios.eurostat import api, params, tasks
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures"
 API = ROOT / "docs" / "upstream" / "api"
 GUIDE = ROOT / "docs" / "upstream" / "user-guide" / "api-detailed-guidelines"
 WADL = "{http://wadl.dev.java.net/2009/02}"
@@ -268,3 +273,37 @@ def test_the_two_country_lists_hold_the_codes_the_texts_name() -> None:
     for text in (readme, docstring):
         for code in ("EL", "UK", "GR", "GB", "GEO", "CXT_FREE_ISO"):
             assert re.search(rf"\b{code}\b", text), code
+
+
+def test_the_api_package_names_each_wrapper_constant_and_folder_of_recordings() -> None:
+    """The package docstring of ``xippios.eurostat.api`` names each wrapper of every module of
+    ``api/``, each endpoint constant and each folder of recordings under ``tests/fixtures/``,
+    which is a wrapper's (sdk-core ``docs/conventions.md`` §2 and §10,
+    ``docs/review-checklist.md`` item 14), so a wrapper added in a module of its own or beside
+    the others fails here until the docstring names it. A wrapper is a public coroutine
+    function that its module defines. ``files/`` holds the parser tests' samples, no
+    wrapper's recordings."""
+    docstring = " ".join((api.__doc__ or "").split())
+    modules = [
+        importlib.import_module(f"{api.__name__}.{info.name}")
+        for info in pkgutil.iter_modules(api.__path__)
+    ]
+    wrappers = {
+        name
+        for module in modules
+        for name, value in vars(module).items()
+        if not name.startswith("_")
+        and inspect.iscoroutinefunction(value)
+        and value.__module__ == module.__name__
+    }
+    endpoints = {
+        name
+        for module in modules
+        for name, value in vars(module).items()
+        if name.endswith("ENDPOINT") and isinstance(value, str)
+    }
+    folders = {path.name for path in FIXTURES.iterdir() if path.is_dir()} - {"files"}
+    assert wrappers >= folders
+    assert endpoints
+    assert [name for name in sorted(wrappers | endpoints) if f"``{name}``" not in docstring] == []
+    assert [name for name in sorted(folders) if f"``{name}/``" not in docstring] == []
