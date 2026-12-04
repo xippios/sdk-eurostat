@@ -1,7 +1,7 @@
 {
   "param": "unit",
   "endpoint": "sdmx/2.1/codelist/ESTAT/UNIT",
-  "fetched": "2026-12-03T11:28:25Z",
+  "fetched": "2026-12-04T00:17:13Z",
   "records": [
     {
       "code": "TOTAL",
@@ -2238,6 +2238,10 @@
     {
       "code": "PC_ENT_AESELL",
       "label": "Percentage of enterprises receiving e-commerce orders over the last calendar year"
+    },
+    {
+      "code": "PC_ENT_AI_SANY",
+      "label": "Percentage of enterprises that use open-source or closed-source AI software, used free of charge or for a fee"
     },
     {
       "code": "PC_TURN",

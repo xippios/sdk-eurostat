@@ -206,7 +206,7 @@ the latest, and the reference refresh packages the version it answers.
 Probe: 2026-10-27, `codeListQuery`, `GET sdmx/2.1/codelist/ESTAT/UNIT?format=JSON&lang=en`,
 written here as `api.sdmx.code_list_query` builds it, since no record holds the request as
 sent, version 84.0, which kept no answer; the refresh of 2026-11-27 packaged UNIT at 84.0
-again, `src/xippios/eurostat/reference/lists.json`.
+again, and that of 2026-12-04 at 85.0, `src/xippios/eurostat/reference/lists.json`.
 
 ### The main base does not serve the Comext base's CXT_FREQ
 

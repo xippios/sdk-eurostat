@@ -241,7 +241,7 @@ refresh moves), and a search of a word or a folder narrows it to what it looks f
 ``list_codes`` takes up to 1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision
 4): a code of the main base's codelists is about 45 to 70 bytes, so a codelist comes whole up
 to the byte bound, every packaged one but GEO's thousands, the two PRODCOM product lists,
-whose labels are long, and CXT_NC's tens of thousands, which are cut with the note; UNIT's 773
+whose labels are long, and CXT_NC's tens of thousands, which are cut with the note; UNIT's 774
 codes, the most of those that come whole, are about 57 KB as compact JSON.
 
 The caps of ``list_datasets``, ``list_dataflows`` and ``list_codes`` are paged,
