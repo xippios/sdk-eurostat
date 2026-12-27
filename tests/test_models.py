@@ -468,6 +468,27 @@ def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) ->
     assert type(again.last_modified) is date
 
 
+def test_a_dataset_of_an_earlier_release_reads_without_the_added_fields() -> None:
+    """A leaf's record that a caller kept from 0.5.0 has no short description and no folder,
+    and reads as before, both ``None`` (sdk-core ``docs/conventions.md`` §12: an added field
+    is a patch). The record in memory is an input of the test, not an answer from Eurostat."""
+    record = {
+        "code": "x",
+        "type": "table",
+        "title": "x",
+        "path": "y",
+        "lastUpdate": "2026-10-02",
+        "lastModified": "2026-10-02",
+        "dataStart": None,
+        "dataEnd": None,
+        "values": None,
+        "metadata_html": None,
+    }
+    dataset = Dataset.model_validate(record)
+    assert (dataset.short_description, dataset.folder) == (None, None)
+    assert dataset.dump_upstream() == record | {"shortDescription": None, "folder": None}
+
+
 def test_a_comext_dataflow_keeps_its_times_with_their_zone() -> None:
     """``UPDATE_DATA`` and ``UPDATE_STRUCTURE``, printed with a zone without a colon, are
     times with that zone, midnight included, and read back from the dump. The record in

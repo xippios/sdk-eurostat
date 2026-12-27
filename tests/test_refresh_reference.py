@@ -1,6 +1,6 @@
 """``scripts/refresh_reference.py``'s declaration on its samples, and the packaged files.
 
-The script declares the twenty lists in one ``Lists`` and hands it to core's ``run``,
+The script declares the twenty-one lists in one ``Lists`` and hands it to core's ``run``,
 which fetches and writes the files and the provenance rows, and no ``enums.py``, since no
 list declares an enum (sdk-core ADR-0062): core tests that frame, and these tests hold
 what the script declares and what it writes beside the lists, ``lists.json`` and the
@@ -52,6 +52,7 @@ from xippios.eurostat.models import (
     Dataflow,
     DataflowCollection,
     Dataset,
+    Folder,
     LeafType,
 )
 
@@ -67,6 +68,7 @@ HEADER = "| File | Origin | Fetched |"
 TOC_URL = f"{BASE_URL}/catalogue/toc/xml"
 STATINFO_URL = f"{BASE_URL}/sdmx/2.1/codelist/ESTAT/STATINFO"
 FREQ_URL = f"{BASE_URL}/sdmx/2.1/codelist/ESTAT/FREQ"
+FOLDERS = "folders"
 DATAFLOWS = "comext_dataflows"
 DATAFLOWS_URL = f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/all"
 COMEXT_ALL = ROOT / "tests" / "fixtures" / "dataflow_query" / "comext_all.json"
@@ -89,6 +91,32 @@ def load_script() -> ModuleType:
 
 script = load_script()
 LISTED = {listed.name: listed for listed in script.LISTS.lists}
+
+
+def folder_above(sample: Path) -> dict[ET.Element, ET.Element | None]:
+    """Each folder and each leaf of a sample, in the tree's order, with the folder that holds
+    it: the nearest ``branch`` above, ``None`` for a folder at the top."""
+    found: dict[ET.Element, ET.Element | None] = {}
+
+    def walk(element: ET.Element, above: ET.Element | None) -> None:
+        for child in element:
+            if child.tag in (script.BRANCH, script.LEAF):
+                found[child] = above
+            walk(child, child if child.tag == script.BRANCH else above)
+
+    walk(ET.parse(sample).getroot(), None)
+    return found
+
+
+def code_of(element: ET.Element | None) -> str | None:
+    return None if element is None else element.findtext(script.CODE)
+
+
+def in_english(element: ET.Element, name: str) -> str | None:
+    """The text of ``element``'s child ``name`` in English, ``None`` where it is empty."""
+    children = element.findall(script._tag(name))
+    (text,) = [child.text for child in children if child.get("language") == "en"]
+    return text or None
 
 
 def statinfo() -> tuple[dict[str, Any], Codelist]:
@@ -172,21 +200,24 @@ def files_of(reference: Path) -> dict[str, bytes]:
 
 
 def test_the_lists_are_the_packaged_lists_in_one_declaration() -> None:
-    """One ``Lists`` of twenty ``Listed``, the TOC first, the codelists in
-    ``params.CODELISTS``' order and the Comext base's list of dataflows last, each a
-    finished table of its endpoint and the parameter it feeds."""
+    """One ``Lists`` of twenty-one ``Listed``, the TOC first, the codelists in
+    ``params.CODELISTS``' order, the Comext base's list of dataflows and the TOC's folders
+    last, each a finished table of its endpoint and the parameter it feeds."""
     lists = script.LISTS
     assert lists.package == params.PACKAGE
     assert tuple(lists.packaged) == params.PACKAGED_LISTS
     assert [listed.name for listed in lists.lists] == list(params.PACKAGED_LISTS)
-    assert len(lists.lists) == 20
-    assert params.PACKAGED_LISTS[-1] == params.COMEXT_DATAFLOWS == DATAFLOWS
+    assert len(lists.lists) == 21
+    assert params.PACKAGED_LISTS[-2:] == (params.COMEXT_DATAFLOWS, params.FOLDERS)
+    assert (params.COMEXT_DATAFLOWS, params.FOLDERS) == (DATAFLOWS, FOLDERS)
     flows = LISTED[DATAFLOWS]
     assert (flows.endpoint, flows.param) == (DATAFLOWS_URL, "datasetCode")
     assert lists.client is client
     assert lists.quota_header is None, "Eurostat reports its quota in no header"
     toc = LISTED[params.TOC]
     assert (toc.endpoint, toc.param) == ("catalogue/toc/xml", "datasetCode")
+    folders = LISTED[params.FOLDERS]
+    assert (folders.endpoint, folders.param) == ("catalogue/toc/xml", "folder")
     for resource_id, origin in params.CODELISTS.items():
         listed = LISTED[resource_id.lower()]
         assert listed.endpoint == script.codelist_endpoint(resource_id)
@@ -356,6 +387,58 @@ def test_read_toc_reads_the_link_to_a_leaf_s_explanation() -> None:
     )
 
 
+@pytest.mark.parametrize("sample", [TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES])
+def test_read_toc_reads_every_folder_with_the_one_above_it(sample: Path) -> None:
+    """Each ``branch`` of the tree is a ``Folder``, in the tree's order: its code, its English
+    title and the code of the folder above it, ``None`` at the top
+    (https://github.com/xippios/sdk-eurostat/issues/154)."""
+    folders = script.read_toc(sample).folders
+    assert [(folder.code, folder.title, folder.parent) for folder in folders] == [
+        (code_of(element), in_english(element, "title"), code_of(above))
+        for element, above in folder_above(sample).items()
+        if element.tag == script.BRANCH
+    ]
+    assert all(isinstance(folder, Folder) for folder in folders)
+    assert folders[0].parent is None, "the sample keeps the folders up to the top"
+    assert len(folders) > 1
+    assert all(folder.parent for folder in folders[1:]), "one branch of the tree"
+
+
+def test_read_toc_reads_the_folder_a_leaf_stands_in() -> None:
+    """A leaf's ``folder`` is the code of the nearest folder above it, one of the tree's
+    folders; a pre-defined table under a dataset stands in that dataset's folder
+    (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
+        toc = script.read_toc(sample)
+        assert [leaf.folder for leaf in toc.leaves] == [
+            code_of(above)
+            for element, above in folder_above(sample).items()
+            if element.tag == script.LEAF
+        ]
+        assert {leaf.folder for leaf in toc.leaves} <= {folder.code for folder in toc.folders}
+    leaves = script.read_toc(TOC_SAMPLE).leaves
+    table = next(leaf for leaf in leaves if leaf.type == LeafType.TABLE)
+    dataset = next(leaf for leaf in leaves if table.path.endswith(f" > {leaf.title}"))
+    assert table.folder == dataset.folder, "the folder, not the dataset above the table"
+
+
+def test_read_toc_reads_the_short_description_in_english_as_printed() -> None:
+    """A leaf's ``shortDescription`` in English, the text as Eurostat prints it, the HTML it
+    may hold among it, and ``None`` where the element is empty, as on the samples' datasets
+    (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    described = 0
+    for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
+        elements = [element for element in folder_above(sample) if element.tag == script.LEAF]
+        leaves = script.read_toc(sample).leaves
+        for element, leaf in zip(elements, leaves, strict=True):
+            assert leaf.short_description == in_english(element, "shortDescription")
+            described += leaf.short_description is not None
+    assert described, "the samples keep a leaf with a short description"
+    cola, _, table = script.read_toc(TOC_SAMPLE).leaves
+    assert cola.short_description is None
+    assert table.short_description.startswith("<p>"), "the markup as printed"
+
+
 def test_toc_parser_reads_a_stream_in_pieces() -> None:
     data = TOC_SAMPLE.read_bytes()
     root_tag_end = data.index(b">", data.index(b"<nt:tree")) + 1
@@ -395,6 +478,8 @@ def test_toc_list_is_a_packaged_list_of_the_leaves(tmp_path: Path) -> None:
         "dataEnd",
         "values",
         "metadata_html",
+        "shortDescription",
+        "folder",
     }
     first = written["records"][0]
     assert first["lastUpdate"] == toc.leaves[0].last_update.isoformat(), (
@@ -416,9 +501,53 @@ def test_toc_list_writes_the_packaged_toc_again_unchanged(tmp_path: Path) -> Non
     committed = (REFERENCE / "toc.json").read_bytes()
     packaged = PackagedList.model_validate_json(committed)
     leaves = packaged.parse(Dataset, source="eurostat")
-    toc = script.Toc(creation_date=params.list_info()[params.TOC].creation_date, leaves=leaves)
+    created = params.list_info()[params.TOC].creation_date
+    toc = script.Toc(creation_date=created, leaves=leaves, folders=[])
     script.toc_list(toc, packaged.fetched).write(tmp_path / "toc.json")
     assert (tmp_path / "toc.json").read_bytes() == committed
+
+
+def test_folder_list_is_a_packaged_list_of_the_folders(tmp_path: Path) -> None:
+    """The folders are a packaged list of their own, from the operation the leaves come from,
+    each record its ``Folder`` whole, with the TOC's ``creationDate`` in its record of the
+    index."""
+    toc = script.read_toc(TOC_SAMPLE)
+    script.folder_list(toc, FETCHED).write(tmp_path / "folders.json")
+    written = json.loads((tmp_path / "folders.json").read_text(encoding="utf-8"))
+    assert list(written) == ["param", "endpoint", "fetched", "records"]
+    assert written["param"] == "folder", "what a folder's code is on a leaf"
+    assert written["endpoint"] == "catalogue/toc/xml"
+    assert written["fetched"] == "2026-10-27T12:00:00Z"
+    assert all(list(record) == ["code", "title", "parent"] for record in written["records"])
+    packaged = PackagedList.model_validate(written)
+    assert packaged.parse(Folder, source="eurostat") == toc.folders
+    info = script.folder_info(toc)
+    assert (info.name, info.kind) == (FOLDERS, "folder")
+    assert info.creation_date == toc.creation_date
+    assert info.count == len(toc.folders)
+
+
+def test_folder_list_writes_the_packaged_folders_again_unchanged(tmp_path: Path) -> None:
+    """The package's ``folders.json``, read into its folders and written again with its own
+    ``fetched``, is the same file byte for byte, without a request."""
+    committed = (REFERENCE / "folders.json").read_bytes()
+    packaged = PackagedList.model_validate_json(committed)
+    folders = packaged.parse(Folder, source="eurostat")
+    toc = script.Toc(creation_date=None, leaves=[], folders=folders)
+    script.folder_list(toc, packaged.fetched).write(tmp_path / "folders.json")
+    assert (tmp_path / "folders.json").read_bytes() == committed
+
+
+def test_the_packaged_folders_and_leaves_are_of_one_answer() -> None:
+    """Both lists come from one download of the TOC, so each leaf stands in a folder that
+    ``folders.json`` holds, as each folder below the top does, and both name the same release
+    and the same fetch."""
+    codes = {folder.code for folder in params.folders()}
+    assert {leaf.folder for leaf in params.datasets()} <= codes
+    assert {folder.parent for folder in params.folders()} <= codes | {None}
+    infos = params.list_info()
+    assert infos[FOLDERS].creation_date == infos[params.TOC].creation_date is not None
+    assert params.packaged(FOLDERS).fetched == params.packaged(params.TOC).fetched
 
 
 def test_codelist_list_keeps_upstream_order_and_labels() -> None:
@@ -552,10 +681,78 @@ def test_only_the_comext_list_writes_its_file_its_record_and_its_row(
     )
 
 
-def test_a_run_sends_one_request_per_list_at_most() -> None:
-    """The maintainer's consent of 2026-12-03 to the refresh: twenty requests, one per list,
-    each sent once, which the frame's single attempt and the script's cap hold."""
-    assert script.MOST_REQUESTS == len(script.LISTS.lists) == 20
+def test_a_run_sends_one_request_per_answer_at_most() -> None:
+    """The maintainer's consent of 2026-12-03 to the refresh: twenty requests, each sent once,
+    which the frame's single attempt and the script's cap hold. The folders are the one list
+    without a request of its own: they come with the leaves, in the TOC's one answer."""
+    assert script.OF_THE_TOC == (params.TOC, params.FOLDERS)
+    answers = [name for name in LISTED if name != params.FOLDERS]
+    assert script.MOST_REQUESTS == len(answers) == 20
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["--only", "toc"], ["--only", "folders"], ["--only=toc"], ["--only", "folders", "toc"]],
+)
+def test_only_the_toc_writes_its_leaves_and_its_folders_from_one_request(
+    copied_package: Path,
+    respx_mock: respx.MockRouter,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    """``--only toc``, offline: one request, whose answer gives ``toc.json`` and
+    ``folders.json``, their records in ``lists.json`` and their rows, every other file, record
+    and row kept as committed. Naming either list refreshes both, since a leaf names its folder
+    by its code, and the run needs no ``folders.json`` before it, as the first one had none."""
+    route = serve_toc(respx_mock)
+    (copied_package / "folders.json").unlink(missing_ok=True)
+    before = files_of(copied_package)
+    index_before = {info["name"]: info for info in json.loads(before["lists.json"])["lists"]}
+    rows_before = readme_rows(copied_package)
+    assert script.main(argv) == 0
+    assert sent_urls(route) == [TOC_URL]
+    assert "requests sent: 1; quota left: not reported" in capsys.readouterr().out
+    after = files_of(copied_package)
+    changed = sorted(name for name in after if after[name] != before.get(name))
+    assert changed == ["README.md", "folders.json", "lists.json", "toc.json"]
+    expected = script.read_toc(TOC_SAMPLE)
+    toc = PackagedList.model_validate_json(after["toc.json"])
+    folders = PackagedList.model_validate_json(after["folders.json"])
+    assert toc.parse(Dataset, source="eurostat") == expected.leaves
+    assert folders.parse(Folder, source="eurostat") == expected.folders
+    assert folders.fetched == toc.fetched, "one answer"
+    index = {info["name"]: info for info in json.loads(after["lists.json"])["lists"]}
+    assert list(index) == list(params.PACKAGED_LISTS)
+    assert index["toc"] == script.toc_info(expected).dump_upstream()
+    assert index[FOLDERS] == script.folder_info(expected).dump_upstream()
+    others = set(params.PACKAGED_LISTS) - set(script.OF_THE_TOC)
+    assert {name: index[name] for name in others} == {name: index_before[name] for name in others}
+    rows = readme_rows(copied_package)
+    assert list(rows) == [f"{name}.json" for name in params.PACKAGED_LISTS]
+    for name in others:
+        assert rows[f"{name}.json"] == rows_before[f"{name}.json"], f"{name} kept as committed"
+    for name in script.OF_THE_TOC:
+        assert rows[f"{name}.json"] == (
+            f"| `{name}.json` | `catalogue/toc/xml` | {toc.fetched:%Y-%m-%dT%H:%M:%SZ} |"
+        )
+
+
+def test_the_folders_are_fetched_with_the_toc_alone(respx_mock: respx.MockRouter) -> None:
+    """The folders' declared fetch sends nothing: it reads the TOC that the run fetched before
+    it, and stops the run where there is none."""
+    script.RUN.start(samples=False)
+    with pytest.raises(SystemExit, match=r"cut from the table of contents .* Nothing was written"):
+        sync(LISTED[FOLDERS].fetch)()
+    assert not respx_mock.calls
+    route = serve_toc(respx_mock)
+    toc = sync(LISTED[params.TOC].fetch)()
+    folders = sync(LISTED[FOLDERS].fetch)()
+    script.RUN.start(samples=False)
+    assert route.call_count == 1
+    assert isinstance(toc, PackagedList)
+    assert isinstance(folders, PackagedList)
+    assert folders.parse(Folder, source="eurostat") == script.read_toc(TOC_SAMPLE).folders
+    assert folders.fetched == toc.fetched
 
 
 def test_a_request_past_the_run_s_most_is_refused_before_it_is_sent(
@@ -700,8 +897,9 @@ def test_only_two_lists_writes_their_files_their_records_and_their_rows(
 ) -> None:
     """``--only toc statinfo``, offline: ``getTocXml`` downloads the TOC sample and
     ``codeListQuery`` answers the STATINFO sample. The frame writes both files and their
-    rows, and the script's ``after`` their records in ``lists.json``, every other file,
-    record and row kept as committed, and the index's ``fetched`` the latest of all."""
+    rows, the TOC's folders with them, and the script's ``after`` their records in
+    ``lists.json``, every other file, record and row kept as committed, and the index's
+    ``fetched`` the latest of all."""
     toc_route = serve_toc(respx_mock)
     codelist_route = serve_statinfo(respx_mock)
     before = files_of(copied_package)
@@ -713,7 +911,13 @@ def test_only_two_lists_writes_their_files_their_records_and_their_rows(
     assert sent_urls(codelist_route) == [f"{STATINFO_URL}?format=JSON&lang=en"]
     after = files_of(copied_package)
     changed = sorted(name for name in after if after[name] != before.get(name))
-    assert changed == ["README.md", "lists.json", "statinfo.json", "toc.json"]
+    assert changed == [
+        "README.md",
+        "folders.json",
+        "lists.json",
+        "statinfo.json",
+        "toc.json",
+    ]
     expected = script.read_toc(TOC_SAMPLE)
     toc = PackagedList.model_validate_json(after["toc.json"])
     assert (toc.param, toc.endpoint) == ("datasetCode", "catalogue/toc/xml")
@@ -729,6 +933,8 @@ def test_only_two_lists_writes_their_files_their_records_and_their_rows(
             assert new == script.toc_info(expected).dump_upstream()
         elif old["name"] == "statinfo":
             assert new == script.codelist_info(codelist).dump_upstream()
+        elif old["name"] == FOLDERS:
+            assert new == script.folder_info(expected).dump_upstream()
         else:
             assert new == old, f"{old['name']} kept as committed"
     latest = max(datetime.fromisoformat(index_before["fetched"]), toc.fetched, codes.fetched)
@@ -736,8 +942,8 @@ def test_only_two_lists_writes_their_files_their_records_and_their_rows(
     rows = readme_rows(copied_package)
     assert list(rows) == list(rows_before)
     for name, row in rows.items():
-        if name == "toc.json":
-            assert row == f"| `toc.json` | `catalogue/toc/xml` | {toc.fetched:%Y-%m-%dT%H:%M:%SZ} |"
+        if name in ("toc.json", "folders.json"):
+            assert row == f"| `{name}` | `catalogue/toc/xml` | {toc.fetched:%Y-%m-%dT%H:%M:%SZ} |"
         elif name == "statinfo.json":
             assert row == (
                 "| `statinfo.json` | `sdmx/2.1/codelist/ESTAT/STATINFO` | "
@@ -809,11 +1015,11 @@ def test_only_refuses_an_unknown_name_before_any_request(
 def test_the_trade_codelists_follow_the_prodcom_lists_in_the_index() -> None:
     """The three lists of the trade datasets were added with ``--only``: the index and the
     README list them after the Prodcom lists, in ``params.CODELISTS``' order, and the
-    Comext base's list of dataflows after them, the last added."""
+    Comext base's list of dataflows and the TOC's folders after them, the last added."""
     names = [info.name for info in params.index().lists]
-    assert names[-1] == DATAFLOWS
-    assert list(readme_rows(REFERENCE))[-1] == f"{DATAFLOWS}.json"
-    names, rows = names[:-1], list(readme_rows(REFERENCE))[:-1]
+    assert names[-2:] == [DATAFLOWS, FOLDERS]
+    assert list(readme_rows(REFERENCE))[-2:] == [f"{DATAFLOWS}.json", f"{FOLDERS}.json"]
+    names, rows = names[:-2], list(readme_rows(REFERENCE))[:-2]
     assert names[-6:] == [
         "cxt_prodcom2_sold",
         "cxt_prodcom2_total",

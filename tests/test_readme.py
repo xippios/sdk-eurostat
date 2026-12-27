@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from xippios.eurostat import api, params, tasks
+from xippios.eurostat import api, models, params, tasks
 from xippios.eurostat.api import sdmx, statistics
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -252,6 +252,32 @@ def test_the_scope_counts_the_operations_it_places() -> None:
     assert counted(r"(\w+) of them") == len(SERVED) + len(waiting())
     assert counted(r"(\w+) are left out") == len(left_out())
     assert len(SERVED) + len(waiting()) + len(left_out()) == len(operations())
+
+
+def test_each_element_of_a_leaf_is_a_field_or_left_out_by_name() -> None:
+    """The scope counts the fields of a leaf that ``list_datasets`` answers and names, by its
+    XML name, each element of the table of contents' leaf that no field holds, as the sample
+    has them (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    leaf = "{urn:eu.europa.ec.eurostat.navtree}leaf"
+    sample = ElementTree.parse(FIXTURES / "files" / "toc" / "apro_mk.xml").getroot()
+    elements = {child.tag.partition("}")[2] for found in sample.iter(leaf) for child in found}
+    fields = {field.validation_alias or name for name, field in models.Dataset.model_fields.items()}
+    held = elements & fields
+    assert held == {
+        "code",
+        "title",
+        "lastUpdate",
+        "lastModified",
+        "dataStart",
+        "dataEnd",
+        "values",
+        "shortDescription",
+    }
+    assert counted(r"beside its (\w+) fields") == len(models.Dataset.model_fields)
+    (named,) = re.findall(r"beside its \w+ fields, each for its reason.*?: (.*?)\. ", scope())
+    left = elements - fields - {"children"}
+    assert left == {"source", "unit", "metadata", "downloadLink"}
+    assert {name for name in left if f"`{name}`" not in named} == set()
 
 
 def test_every_parameter_of_a_served_operation_is_an_argument_or_named() -> None:

@@ -7,9 +7,9 @@ The fixtures are ``tests/fixtures/get_data/<case>.json``, recorded on the main b
 sends exactly the recorded URL, parameter order included. The user guide's documented
 asynchronous ``warning``, which Eurostat answers in another shape
 (``docs/upstream/OBSERVED.md``, "The asynchronous answer comes as an `error` array"), keeps
-a test that serves its documented body. ``list_datasets``, ``list_dataflows``, and
-``list_codes`` for a packaged codelist in English, send nothing: their tests read the
-packaged files under
+a test that serves its documented body. ``list_datasets``, ``list_folders``,
+``list_dataflows``, and ``list_codes`` for a packaged codelist in English, send nothing:
+their tests read the packaged files under
 ``src/xippios/eurostat/reference/`` and take the expected values from them. What
 ``list_codes`` asks of Eurostat replays ``tests/fixtures/code_list_query/<case>.json``, a
 codelist of each base, French and German labels, an older version and the main base's
@@ -77,6 +77,7 @@ from xippios.eurostat import (
     list_codes,
     list_dataflows,
     list_datasets,
+    list_folders,
     models,
     params,
     tasks,
@@ -92,6 +93,7 @@ from xippios.eurostat.models import (
     DataFormat,
     Dataset,
     Detail,
+    Folder,
     GeoLevel,
     Label,
     Lang,
@@ -708,6 +710,19 @@ def test_list_dataflows_route_end_to_end(respx_mock: respx.MockRouter) -> None:
     assert not respx_mock.calls
 
 
+def test_list_folders_route_end_to_end(respx_mock: respx.MockRouter) -> None:
+    """The router serves the folders as a GET, its one argument in the query, and answers from
+    the packaged list without a request (sdk-core ADR-0007)."""
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as http:
+        answer = http.get("/eurostat/list_folders", params={"search": MILK})
+    assert answer.status_code == 200
+    assert [row["code"] for row in answer.json()["data"]] == [MILK_FOLDER]
+    assert answer.json()["meta"]["request"] == {"search": MILK}
+    assert not respx_mock.calls
+
+
 def test_get_data_route_answers_a_refusal_with_422(replay_fixture: ReplayFixture) -> None:
     replay_fixture(GET_DATA, "unknown_dimension")
     app = FastAPI()
@@ -1053,6 +1068,14 @@ MILK = "Milk and milk products"
 """A folder of the table of contents, the one the samples of ``tests/fixtures/files/toc/``
 keep."""
 
+MILK_FOLDER = "apro_mk"
+"""That folder's code."""
+
+
+def folder_records() -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = packaged_file("folders")["records"]
+    return records
+
 
 def flow_records() -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = packaged_file(DATAFLOWS)["records"]
@@ -1162,6 +1185,109 @@ def test_list_datasets_carries_the_link_to_a_leaf_s_explanation() -> None:
     assert (
         cola.metadata_html == "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
     )
+
+
+def test_list_datasets_answers_a_table_s_short_description_and_folder() -> None:
+    """The pre-defined table ``tag00041`` carries its short description in English, and the
+    code of the folder it stands in, though the tree lists it under a dataset of that folder;
+    a dataset has no short description (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    (table,) = list_datasets(search="tag00041").data
+    (record,) = [r for r in packaged_file("toc")["records"] if r["code"] == "tag00041"]
+    assert table.type == LeafType.TABLE
+    assert table.short_description == record["shortDescription"]
+    assert "raw milk production on farms" in (table.short_description or "")
+    assert table.folder == record["folder"] == MILK_FOLDER
+    (cola,) = list_datasets(search="apro_mk_cola").data
+    assert (cola.short_description, cola.folder) == (None, MILK_FOLDER)
+
+
+def test_list_datasets_search_reads_neither_the_short_description_nor_the_folder() -> None:
+    """A search answers the leaves it answered before the two fields joined: it reads a leaf's
+    code, title and ``path``, so a word of ``tag00041``'s short description alone and the code
+    of its folder do not find it."""
+    (table,) = list_datasets(search="tag00041").data
+    word = "buffaloes"
+    assert word in (table.short_description or "")
+    for search in (word, MILK_FOLDER):
+        found = list_datasets(search=search).data
+        assert all(search in f"{leaf.code} {leaf.title} {leaf.path}".casefold() for leaf in found)
+        assert table not in found
+
+
+def test_list_folders_answers_every_folder_of_the_tree() -> None:
+    """Each folder of the table of contents, in the tree's order, as the package holds it: its
+    code, its English title and the code of the folder above it
+    (https://github.com/xippios/sdk-eurostat/issues/154)."""
+    result = list_folders()
+    folders = result.data
+    assert len(folders) == index_record("folders")["count"]
+    assert all(isinstance(folder, Folder) for folder in folders)
+    assert [folder.dump_upstream() for folder in folders] == folder_records()
+    assert all(set(folder.model_dump()) == {"code", "title", "parent"} for folder in folders)
+    tops = {folder.title for folder in folders if folder.parent is None}
+    assert tops == {leaf.path.split(" > ")[0] for leaf in list_datasets().data}
+
+
+def test_list_folders_finds_a_folder_and_list_datasets_the_leaves_in_it() -> None:
+    """A folder is found by its title, with the code of the folder above it, and the leaves
+    that ``list_datasets`` answers for that title name the folder, or one under it."""
+    (milk,) = list_folders(search=MILK).data
+    assert (milk.code, milk.title, milk.parent) == (MILK_FOLDER, MILK, "apro_anip")
+    under = {folder.code for folder in list_folders().data if folder.parent == milk.code}
+    leaves = list_datasets(search=MILK).data
+    assert {leaf.folder for leaf in leaves} == {milk.code} | under
+    cola = next(leaf for leaf in leaves if leaf.code == "apro_mk_cola")
+    assert cola.path.endswith(f" > {milk.title}")
+    assert cola.folder == milk.code
+
+
+def test_list_folders_search_reads_the_three_fields_ignoring_case() -> None:
+    """``search`` keeps a folder whose code, title or ``parent`` holds the text, by core's
+    ``matches`` (sdk-core ADR-0061, decision 2), so a folder's code answers the folder and
+    those right under it, one step down the tree."""
+    result = list_folders(search="APRO_MK")
+    expected = [
+        record
+        for record in folder_records()
+        if any("apro_mk" in (record[name] or "").casefold() for name in ("code", "title", "parent"))
+    ]
+    assert [folder.dump_upstream() for folder in result.data] == expected
+    assert result.data[0].code == MILK_FOLDER
+    assert any(folder.parent == MILK_FOLDER for folder in result.data), "a folder under it"
+    assert result.meta.request == {"search": "APRO_MK"}
+    assert list_folders(search="no folder is called this").data == []
+
+
+def test_list_folders_returns_a_new_list_each_call() -> None:
+    first = list_folders(search=MILK)
+    first.data.clear()
+    assert list_folders(search=MILK).data
+
+
+def test_list_folders_takes_no_argument_but_search_and_says_that_it_filters() -> None:
+    """The table of contents takes no parameter, so ``search`` is the one argument, as on
+    ``list_datasets`` (sdk-core ADR-0061, decision 4), and the docstring says that the package
+    filters after the fetch and names the three fields it reads (decision 2)."""
+    assert list(inspect.signature(list_folders).parameters) == ["search"]
+    with pytest.raises(TypeError):
+        list_folders(parent=MILK_FOLDER)  # type: ignore[call-arg]
+    doc = inspect.getdoc(tasks.list_folders_async)
+    assert doc is not None
+    description, args = doc.split("Args:", 1)
+    assert "the package filters after the fetch" in " ".join(description.split())
+    assert all(name in args for name in ("code", "title", "``parent``"))
+
+
+def test_list_folders_meta_is_the_table_of_contents() -> None:
+    """The folders come from the answer that holds the leaves, so both tasks state the same
+    operation, fetch and release (sdk-core ADR-0041, decisions 1 and 2)."""
+    result = list_folders()
+    assert result.meta == list_datasets().meta
+    assert result.meta.endpoint == packaged_file("folders")["endpoint"] == "catalogue/toc/xml"
+    assert result.meta.retrieved_at == fetched("folders")
+    assert result.meta.vintage == index_record("folders")["creationDate"]
+    assert result.meta.published_at_naive is True
+    assert list_folders(search=MILK).meta.request == {"search": MILK}
 
 
 def test_list_datasets_takes_no_argument_but_search() -> None:
@@ -1765,13 +1891,14 @@ async def test_list_datasets_tool_cuts_the_whole_list_with_its_note() -> None:
     ("tool", "arguments", "record"),
     [
         ("eurostat_list_datasets", {}, "toc"),
+        ("eurostat_list_folders", {}, "folders"),
         ("eurostat_list_codes", {"codelist": "geo"}, "geo"),
     ],
 )
 async def test_a_list_tool_continues_at_its_offset_without_a_request(
     respx_mock: respx.MockRouter, tool: str, arguments: dict[str, Any], record: str
 ) -> None:
-    """Both list tools answer these from packaged tables, so their caps are paged (sdk-core
+    """The list tools answer these from packaged tables, so their caps are paged (sdk-core
     ADR-0047): the note of a cut answer names the ``offset`` to continue with, and the
     next page runs the task again and sends nothing."""
     first = await mcp_call(server, tool, arguments)
@@ -1859,11 +1986,32 @@ async def test_list_datasets_tool_end_to_end() -> None:
         "data_end",
         "values",
         "metadata_html",
+        "short_description",
+        "folder",
     }
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_update"]), "an ISO date"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_modified"])
     assert payload["meta"]["endpoint"] == "catalogue/toc/xml"
     assert payload["meta"]["request"] == {"search": "apro_mk_cola"}
+
+
+@pytest.mark.anyio
+async def test_list_folders_tool_cuts_the_whole_list_and_finds_a_folder() -> None:
+    """The tool answers a folder with its three fields, and cuts the whole tree with a note
+    that names ``search`` and the ``offset`` to continue with (conventions §8)."""
+    payload = await mcp_call(server, "eurostat_list_folders", {"search": MILK})
+    assert "note" not in payload
+    assert payload["data"] == [{"code": MILK_FOLDER, "title": MILK, "parent": "apro_anip"}]
+    assert payload["meta"]["endpoint"] == "catalogue/toc/xml"
+    cap = tasks.MCP_CAPS["list_folders"]
+    whole = await mcp_call(server, "eurostat_list_folders", {})
+    shown = len(whole["data"])
+    assert whole["note"] == (
+        f"showing {shown} of {index_record('folders')['count']} rows (cap: {cap.max_rows} rows "
+        f"or {cap.max_bytes} bytes); pass search, a part of the code, of the title or of the "
+        "code of the folder above (apro_mk, milk), to see the rest; continue with "
+        f"offset={shown}"
+    )
 
 
 @pytest.mark.anyio
@@ -2868,10 +3016,12 @@ TASKS = [
     "list_dataflows",
     "list_dataset_codes",
     "list_datasets",
+    "list_folders",
 ]
 """The four tasks that the boundary of a source package left this one, the two of a
-dataset's structure (https://github.com/xippios/sdk-eurostat/issues/105) and the list of
-the Comext base's dataflows."""
+dataset's structure (https://github.com/xippios/sdk-eurostat/issues/105), the list of
+the Comext base's dataflows and the folders of the table of contents
+(https://github.com/xippios/sdk-eurostat/issues/154)."""
 
 TOOLS = {
     "eurostat_get_data",
@@ -2880,12 +3030,13 @@ TOOLS = {
     "eurostat_list_dataflows",
     "eurostat_list_dataset_codes",
     "eurostat_list_datasets",
+    "eurostat_list_folders",
 }
-"""The tools of the six tasks that are not bulk tasks."""
+"""The tools of the seven tasks that are not bulk tasks."""
 
 
 @pytest.mark.anyio
-async def test_the_package_serves_seven_tasks_and_six_tools() -> None:
+async def test_the_package_serves_eight_tasks_and_seven_tools() -> None:
     """The slices (``get_series``, ``get_latest_period``, ``get_cross_section``), the
     production and trade tasks (``get_sold_production``, ``get_total_production``,
     ``get_trade``, ``get_trade_hs``, ``download_trade``) and the lists cut from one codelist
@@ -2899,9 +3050,11 @@ async def test_the_package_serves_seven_tasks_and_six_tools() -> None:
         "list_dataflows",
         "list_dataset_codes",
         "list_datasets",
+        "list_folders",
     }
     assert {tool.name for tool in await server.list_tools()} == TOOLS
     assert "eurostat_list_dataflows" in tasks.MCP_INSTRUCTIONS
+    assert "eurostat_list_folders" in tasks.MCP_INSTRUCTIONS
     assert "Freq" not in models.__all__
     assert not hasattr(models, "Freq")
 
@@ -2938,6 +3091,7 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
     "list_codes": (["codelist"], ["search", "lang", "version"]),
     "list_datasets": ([], ["search"]),
     "list_dataflows": ([], ["search"]),
+    "list_folders": ([], ["search"]),
     "get_dataset_structure": (["dataset_code"], ["lang"]),
     "list_dataset_codes": (["dataset_code"], ["dimension", "search", "lang"]),
 }
