@@ -1,17 +1,22 @@
 """SDMX-ML 2.1 structure messages: the answers of the SDMX 2.1 API's structure queries.
 
 An answer of the API, read in memory, and no file that a task writes, so it is read here and
-not in ``parse/``, which holds one parser of a file per kind (conventions §2). Eurostat gives
-a dataset's structure in SDMX-ML alone (ADR-0001): ``api.sdmx.dataflow_query`` and
-``api.sdmx.content_constraint_query`` hand their answers' bodies to ``read_structure``,
-which reads them with the standard library's
+not in ``parse/``, which holds one parser of a file per kind (conventions §2). Four wrappers
+hand their answers' bodies to ``read_structure``: ``api.sdmx.dataflow_query`` and
+``api.sdmx.content_constraint_query``, a dataset's structure, which Eurostat gives in SDMX-ML
+alone and the tasks read at run time (ADR-0001), and ``api.sdmx.category_scheme_query`` and
+``api.sdmx.categorisation_query``, the navigation tree, which the reference script alone reads
+for the packaged copies (https://github.com/xippios/sdk-eurostat/issues/168). It reads them
+with the standard library's
 ``xml.etree.ElementTree`` (sdk-core ADR-0020, decision 3) into ``models.SdmxStructure``,
 validated by core's ``parse``. The guide's samples
 (``docs/upstream/user-guide/api-getting-started/sdmx2.1.md``) and the answers recorded under
-``tests/fixtures/dataflow_query/`` and ``tests/fixtures/content_constraint_query/`` show the
-elements read, by SDMX-ML's names:
+``tests/fixtures/dataflow_query/``, ``tests/fixtures/content_constraint_query/``,
+``tests/fixtures/category_scheme_query/`` and ``tests/fixtures/categorisation_query/`` show
+the elements read, by SDMX-ML's names:
 
-- ``m:Structure``, the message, whose ``m:Structures`` holds the structures by kind;
+- ``m:Structure``, the message, whose ``m:Structures`` holds the structures by kind, and the
+  ``m:Prepared`` of its ``m:Header``;
 - ``s:Dataflow``: its ``id``, ``agencyID`` and ``version``, its ``c:Name`` in each
   language (``xml:lang``), its ``c:Annotation`` elements (``AnnotationType``,
   ``AnnotationTitle``, ``AnnotationURL``) and its ``s:Structure`` ``Ref``;
@@ -21,7 +26,11 @@ elements read, by SDMX-ML's names:
 - ``s:Codelist``: its identity, ``isPartial`` and its ``s:Code`` elements with their names;
 - ``s:ConceptScheme``: its ``s:Concept`` elements with their names;
 - ``s:ContentConstraint``: the ``c:Value`` elements of each ``c:KeyValue`` of the
-  ``s:CubeRegion`` elements that include them (``include`` true, its default).
+  ``s:CubeRegion`` elements that include them (``include`` true, its default);
+- ``s:CategoryScheme``: its identity, names and annotations and its ``s:Category`` elements,
+  which nest, each with its names and annotations;
+- ``s:Categorisation``: its identity, names and annotations and the ``Ref`` of its
+  ``s:Source``, a dataflow, and of its ``s:Target``, a category.
 
 Every other element is left unread. The answer is data from outside the package, so a
 document that declares a document type is refused where its declaration starts, before
@@ -200,6 +209,29 @@ def _items(element: ElementTree.Element, tag: str) -> list[dict[str, Any]]:
     ]
 
 
+def _categories(scheme: ElementTree.Element) -> list[dict[str, Any]]:
+    """Every category of a scheme, each before those below it, with the path of its ids.
+
+    Read without recursion, so that an answer nested past Python's limit is read too.
+    """
+    tag = f"{_STRUCTURE}Category"
+    found: list[dict[str, Any]] = []
+    waiting = [("", child) for child in reversed(scheme.findall(tag))]
+    while waiting:
+        above, category = waiting.pop()
+        path = f"{above}{category.get('id')}"
+        found.append(
+            {
+                "id": category.get("id"),
+                "path": path,
+                "Name": _names(category),
+                "Annotations": _annotations(category),
+            }
+        )
+        waiting.extend((f"{path}.", child) for child in reversed(category.findall(tag)))
+    return found
+
+
 def _key_values(element: ElementTree.Element) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for region in element.findall(f"{_STRUCTURE}CubeRegion"):
@@ -213,20 +245,14 @@ def _key_values(element: ElementTree.Element) -> dict[str, list[str]]:
     return found
 
 
-def read_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
-    """Read an SDMX-ML 2.1 structure message into ``SdmxStructure``.
+def _structures(content: bytes, endpoint: str) -> dict[str, Any]:
+    """The message's ``Prepared`` and its structures by kind, as ``SdmxStructure`` reads them.
 
-    Args:
-        content: The answer's body as sent, e.g. the dataflow of apro_mk_cola with its
-            descendants.
-        endpoint: The operation that answered it, e.g. ``"dataflowQuery"``, which a
-            refusal names.
+    The element tree goes when this returns, before the models are built, so the two never
+    stand in memory together: the categorisations' tree takes more than their 24 MB.
 
     Raises:
-        ValidationError: The document declares a document type or an encoding the package
-            cannot read, is not well-formed, is no SDMX-ML structure message, or holds a
-            structure that ``SdmxStructure`` does not read, an ``s:Code`` without an ``id``
-            say.
+        ValidationError: As ``read_structure``, but for a structure the model does not read.
     """
     root = _root(content, endpoint)
     if root.tag != f"{_MESSAGE}Structure":
@@ -235,7 +261,8 @@ def read_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
     if structures is None:
         structures = ElementTree.Element(f"{_MESSAGE}Structures")
     s = _STRUCTURE
-    raw = {
+    return {
+        "Prepared": root.findtext(f"{_MESSAGE}Header/{_MESSAGE}Prepared"),
         "Dataflows": [_dataflow(item) for item in structures.iterfind(f"{s}Dataflows/{s}Dataflow")],
         "DataStructures": [
             {**_identified(item), "DimensionList": _dimensions(item)}
@@ -253,5 +280,39 @@ def read_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
             {**_identified(item), "CubeRegion": _key_values(item)}
             for item in structures.iterfind(f"{s}Constraints/{s}ContentConstraint")
         ],
+        "CategorySchemes": [
+            {
+                **_identified(item),
+                "Annotations": _annotations(item),
+                "Category": _categories(item),
+            }
+            for item in structures.iterfind(f"{s}CategorySchemes/{s}CategoryScheme")
+        ],
+        "Categorisations": [
+            {
+                **_identified(item),
+                "Annotations": _annotations(item),
+                "Source": _ref(item.find(f"{s}Source")),
+                "Target": _ref(item.find(f"{s}Target")),
+            }
+            for item in structures.iterfind(f"{s}Categorisations/{s}Categorisation")
+        ],
     }
-    return parse(SdmxStructure, raw, source=SOURCE, endpoint=endpoint)
+
+
+def read_structure(content: bytes, *, endpoint: str) -> SdmxStructure:
+    """Read an SDMX-ML 2.1 structure message into ``SdmxStructure``.
+
+    Args:
+        content: The answer's body as sent, e.g. the dataflow of apro_mk_cola with its
+            descendants.
+        endpoint: The operation that answered it, e.g. ``"dataflowQuery"``, which a
+            refusal names.
+
+    Raises:
+        ValidationError: The document declares a document type or an encoding the package
+            cannot read, is not well-formed, is no SDMX-ML structure message, or holds a
+            structure that ``SdmxStructure`` does not read, an ``s:Code`` without an ``id``
+            or an ``s:Categorisation`` without its target say.
+    """
+    return parse(SdmxStructure, _structures(content, endpoint), source=SOURCE, endpoint=endpoint)

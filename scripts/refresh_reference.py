@@ -1,6 +1,6 @@
 """Refresh the packaged reference data from upstream (``/refresh-reference-data``).
 
-The script declares Eurostat's twenty-one packaged lists in one ``Lists`` and hands it to
+The script declares Eurostat's twenty-three packaged lists in one ``Lists`` and hands it to
 core's ``run`` (sdk-core ADR-0062), which fetches every list through the declared fetch,
 then writes each to ``reference/<name>.json`` with ``PackagedList.write`` and the
 provenance rows of ``reference/README.md``, and no ``enums.py``, since no list declares an
@@ -11,13 +11,14 @@ through the package's client, ``RetryPolicy(max_attempts=1)`` for the run, so a 
 writes the first file, so a run that fails writes nothing and is run again, and it prints
 the requests it sent, a failed run's too, and the quota left, which Eurostat reports in no
 header. Each list is one request but the folders, which come with the table of contents, so
-a run sends twenty at most, and the script holds that number itself: ``MOST_REQUESTS``, the
-maintainer's consent of 2026-12-03, through the client's ``before_request`` hook
-(``capped``), which refuses a request past it before it is sent, so that the run stops and
-writes nothing. ``--only <list> [<list> ...]`` fetches the lists named by their files
-(``statinfo``, ``cxt_prodcom2_sold``, ``toc``) alone and keeps every other list's file and
-row; ``toc`` and ``folders`` are refreshed together, whichever is named, from one request
-(``with_the_toc``). ``--render-only`` writes the rows from the packaged files without a
+a run sends twenty-two at most, and the script holds that number itself: ``MOST_REQUESTS``,
+decided in https://github.com/xippios/sdk-eurostat/issues/168, through the client's
+``before_request`` hook (``capped``), which refuses a request past it before it is sent, so
+that the run stops and writes nothing. ``--only <list> [<list> ...]`` fetches the lists named
+by their files (``statinfo``, ``cxt_prodcom2_sold``, ``toc``) alone and keeps every other
+list's file and row; ``toc`` and ``folders`` are refreshed together, whichever is named, from
+one request, and ``categories`` and ``categorisations`` together, from two
+(``with_its_pair``). ``--render-only`` writes the rows from the packaged files without a
 request.
 
 The lists (conventions §3, sdk-core ADR-0041):
@@ -58,6 +59,18 @@ The lists (conventions §3, sdk-core ADR-0041):
   (``models.Dataflow``, ``dump_upstream`` with the members it did not send dropped);
   ``param`` ``datasetCode``, as the TOC's, and ``endpoint`` the full URL on the Comext
   base (``DATAFLOWS_ENDPOINT``).
+- ``categories.json``: the SDMX 2.1 API's category schemes, its navigation tree, in SDMX-ML
+  through ``api.sdmx.category_scheme_query`` for ``resourceID`` ``all``: each scheme and each
+  category below it (``models.SchemeCategory``) with its id, the ids above it, its English
+  name, the tree it stands in and the page that explains it
+  (https://github.com/xippios/sdk-eurostat/issues/168). Its ``param`` is ``category``, the
+  field of a categorisation that names one.
+- ``categorisations.json``: the same API's categorisations, what stands in each category,
+  through ``api.sdmx.categorisation_query`` for ``all``: a dataset or a pre-defined table, an
+  extraction or a link, told apart by its ``dissemination_object_type``
+  (``models.Categorisation``). The answer is about 24 MB, which the package's reader holds in
+  memory while it reads it (``_sdmx_ml``, ADR-0001).
+  Both keep the members that Eurostat gives a row a value for, and no other (``_sent``).
 
 Each fetch builds its finished ``PackagedList``, its ``fetched`` the time its answer
 arrived, and keeps what upstream gives the list as its release for the index. The
@@ -68,10 +81,11 @@ them:
   own (``params.ListIndex``): ``fetched``, the latest ``fetched`` among the packaged
   lists, and ``lists``, one record per packaged list with what upstream gives each as
   its release (the TOC's ``creationDate``, for its folders too, a codelist's ``version`` and
-  ``LAST_UPDATED``, the list of dataflows' ``updated``), since a packaged file holds its
+  ``LAST_UPDATED``, the list of dataflows' ``updated``, the categories' and the
+  categorisations' ``Prepared``), since a packaged file holds its
   four keys and a ``note`` and nothing else (sdk-core ADR-0041, decision 5;
   https://github.com/xippios/sdk-core/issues/81).
-  It names no upstream operation: it is derived from the twenty answers. After a run
+  It names no upstream operation: it is derived from the twenty-two answers. After a run
   with ``--only`` the records of the lists it fetched are replaced and every other is
   kept as committed, and the index's ``fetched`` becomes the latest ``fetched`` among all
   the packaged lists, the previous index's or this run's, whichever is later.
@@ -90,8 +104,9 @@ Run from the repository root, without a key (the API takes none)::
 
     uv run python scripts/refresh_reference.py
 
-Twenty keyless requests, the TOC, eighteen codelists and the Comext base's list of
-dataflows, each sent once and paced by the package's client, to ``ec.europa.eu`` on its two
+Twenty-two keyless requests, the TOC, eighteen codelists, the Comext base's list of
+dataflows, the category schemes and the categorisations, each sent once and paced by the
+package's client, to ``ec.europa.eu`` on its two
 bases, ``/eurostat/api/dissemination`` and ``/eurostat/api/comext/dissemination``.
 """
 
@@ -117,7 +132,16 @@ from xippios.core.refresh import Listed, Lists, run
 
 from xippios.eurostat import api, params
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE, client
-from xippios.eurostat.models import Codelist, DataflowCollection, Dataset, Folder
+from xippios.eurostat.models import (
+    Categorisation,
+    Codelist,
+    DataflowCollection,
+    Dataset,
+    Folder,
+    SchemeCategory,
+    SdmxAnnotation,
+    SdmxStructure,
+)
 from xippios.eurostat.params import ListInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -144,14 +168,27 @@ item (``toc.md``, "type (dataset, table, folder)"): no parameter of upstream's t
 
 OF_THE_TOC = (params.TOC, params.FOLDERS)
 """The two lists cut from the one answer of ``getTocXml``: a leaf names its folder by its
-code, so a run refreshes both or neither (``with_the_toc``)."""
+code, so a run refreshes both or neither (``with_its_pair``)."""
+
+OF_THE_TREE = (params.CATEGORIES, params.CATEGORISATIONS)
+"""The two lists of the navigation tree: a categorisation names its category by the ids that
+the categories give it, so a run refreshes both or neither (``with_its_pair``)."""
+
+CATEGORY_PARAM = "category"
+"""What a category's ids are on a categorisation, ``Categorisation.category``: no parameter of
+upstream's takes them."""
+
+CATEGORISATION_PARAM = "categorisation"
+"""The user guide's word for what places a dataset in a category (``sdmx2.1.md``): no parameter
+of upstream's takes one."""
 
 LANG = "en"
 """The codelists' language: English labels, as the TOC's English titles and short
 descriptions."""
 
 ALL = "all"
-"""The ``resourceID`` of every dataflow: "The keyword 'all' can be used as a wildcard with the
+"""The ``resourceID`` of every dataflow, category scheme or categorisation: "The keyword 'all'
+can be used as a wildcard with the
 agencyID or resourceID parameter to retrieve a "catalog" of content"
 (``structure-queries.md``)."""
 
@@ -159,10 +196,17 @@ DATAFLOWS_ENDPOINT = f"{COMEXT_BASE_URL}/{api.sdmx.dataflow_path(params.AGENCY, 
 """The packaged list of dataflows' ``endpoint``: its full URL on the Comext base, as for the
 Comext base's codelists (conventions §4)."""
 
-MOST_REQUESTS = 20
+CATEGORIES_ENDPOINT = api.sdmx.category_scheme_path(params.AGENCY, ALL)
+CATEGORISATIONS_ENDPOINT = api.sdmx.categorisation_path(params.AGENCY, ALL)
+"""The ``endpoint`` of the navigation tree's two lists, each its path on the main base."""
+
+NO_NAME = "MISSING_CONTENT"
+"""What Eurostat prints for the name of a categorisation that has none."""
+
+MOST_REQUESTS = 22
 """The most requests a run sends: one per declared list but the folders, which come with the
-table of contents, as the maintainer consented on 2026-12-03 to twenty, each sent once
-(``capped``)."""
+table of contents, as https://github.com/xippios/sdk-eurostat/issues/168 decided, each sent
+once (``capped``)."""
 
 TOC_SAMPLES: dict[str, tuple[str, ...]] = {
     "apro_mk": ("apro_mk_cola", "apro_mk_farm"),
@@ -499,6 +543,100 @@ def dataflow_info(collection: DataflowCollection) -> ListInfo:
     )
 
 
+NO_ANNOTATION = SdmxAnnotation()
+"""What stands for an annotation that a structure lacks: no title and no link."""
+
+
+def _annotation(annotations: Iterable[SdmxAnnotation], type_: str) -> SdmxAnnotation:
+    """The first annotation of ``type_``, or ``NO_ANNOTATION``."""
+    return next((item for item in annotations if item.type == type_), NO_ANNOTATION)
+
+
+def read_categories(structure: SdmxStructure) -> list[SchemeCategory]:
+    """Every category scheme of the answer, each followed by its categories, in its order."""
+    rows: list[SchemeCategory] = []
+    for scheme in structure.category_schemes:
+        perspective = _annotation(scheme.annotations, "DISSEMINATION_PERSPECTIVE_ID").title
+        rows.append(
+            SchemeCategory(
+                category_scheme=scheme.id,
+                id=scheme.id,
+                label=scheme.name.get(LANG),
+                dissemination_perspective_id=perspective,
+                esms_html=_annotation(scheme.annotations, "ESMS_HTML").url,
+            )
+        )
+        rows.extend(
+            SchemeCategory(
+                category_scheme=scheme.id,
+                category=item.path,
+                id=item.id,
+                label=item.name.get(LANG),
+                dissemination_perspective_id=perspective,
+                esms_html=_annotation(item.annotations, "ESMS_HTML").url,
+            )
+            for item in scheme.categories
+        )
+    return rows
+
+
+def read_categorisations(structure: SdmxStructure) -> list[Categorisation]:
+    """Every categorisation of the answer, in its order.
+
+    Raises:
+        pydantic.ValidationError: One marks its primary place with no truth value.
+    """
+    rows: list[Categorisation] = []
+    for place in structure.categorisations:
+        printed = place.annotations
+        name = place.name.get(LANG)
+        rows.append(
+            Categorisation.model_validate(
+                {
+                    "source": place.source.id,
+                    "category_scheme": place.target.category_scheme,
+                    "category": place.target.id,
+                    "dissemination_object_type": _annotation(
+                        printed, "DISSEMINATION_OBJECT_TYPE"
+                    ).title,
+                    "dissemination_perspective_id": _annotation(
+                        printed, "DISSEMINATION_PERSPECTIVE_ID"
+                    ).title,
+                    "dissemination_primary_location": _annotation(
+                        printed, "DISSEMINATION_PRIMARY_LOCATION"
+                    ).title,
+                    "dissemination_parent_id": _annotation(
+                        printed, "DISSEMINATION_PARENT_ID"
+                    ).title,
+                    "external_code": _annotation(printed, "EXTERNAL_CODE").title,
+                    "external_url": _annotation(printed, "EXTERNAL_URL").url,
+                    "label": None if name == NO_NAME else name,
+                }
+            )
+        )
+    return rows
+
+
+def tree_list(
+    param: str,
+    endpoint: str,
+    rows: Sequence[SchemeCategory] | Sequence[Categorisation],
+    fetched: datetime,
+) -> PackagedList:
+    """A packaged list of the navigation tree: each row with the members it has a value for."""
+    return PackagedList(
+        param=param,
+        endpoint=endpoint,
+        fetched=fetched,
+        records=[_sent(row.dump_upstream()) for row in rows],
+    )
+
+
+def tree_info(name: str, kind: str, structure: SdmxStructure, count: int) -> ListInfo:
+    """The record in ``lists.json`` of one of the tree's lists: its answer's ``Prepared``."""
+    return ListInfo(name=name, kind=kind, prepared=structure.prepared, count=count)
+
+
 def _utc(moment: datetime) -> str:
     return f"{moment.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
 
@@ -692,7 +830,7 @@ async def fetch_toc() -> PackagedList:
 async def fetch_folders() -> PackagedList:
     """The packaged folders, cut from the TOC that this run fetched: no request of their own.
 
-    The frame fetches the lists in the declared order, the TOC first, and ``with_the_toc``
+    The frame fetches the lists in the declared order, the TOC first, and ``with_its_pair``
     names it in every run that names the folders.
 
     Raises:
@@ -749,6 +887,38 @@ async def fetch_dataflows() -> PackagedList:
     return dataflow_list(answer.payload, answer.retrieved_at)
 
 
+async def fetch_categories() -> PackagedList:
+    """The packaged categories through ``api.sdmx.category_scheme_query``: one request.
+
+    Raises:
+        SystemExit: The answer holds no category scheme; nothing is written then.
+    """
+    answer = await api.sdmx.category_scheme_query(params.AGENCY, ALL)
+    rows = read_categories(answer.payload)
+    if not rows:
+        raise SystemExit("Eurostat's answer holds no category scheme. Nothing was written.")
+    RUN.infos[params.CATEGORIES] = tree_info(
+        params.CATEGORIES, "category", answer.payload, len(rows)
+    )
+    return tree_list(CATEGORY_PARAM, CATEGORIES_ENDPOINT, rows, answer.retrieved_at)
+
+
+async def fetch_categorisations() -> PackagedList:
+    """The packaged categorisations through ``api.sdmx.categorisation_query``: one request.
+
+    Raises:
+        SystemExit: The answer holds no categorisation; nothing is written then.
+    """
+    answer = await api.sdmx.categorisation_query(params.AGENCY, ALL)
+    rows = read_categorisations(answer.payload)
+    if not rows:
+        raise SystemExit("Eurostat's answer holds no categorisation. Nothing was written.")
+    RUN.infos[params.CATEGORISATIONS] = tree_info(
+        params.CATEGORISATIONS, "categorisation", answer.payload, len(rows)
+    )
+    return tree_list(CATEGORISATION_PARAM, CATEGORISATIONS_ENDPOINT, rows, answer.retrieved_at)
+
+
 def _codelist(resource_id: str) -> Listed:
     """The declaration of one packaged codelist, its file the id lower-cased."""
 
@@ -780,13 +950,26 @@ LISTS = Lists(
             endpoint=api.catalogue.PATH,
             param=FOLDER_PARAM,
         ),
+        Listed(
+            params.CATEGORIES,
+            fetch=fetch_categories,
+            endpoint=CATEGORIES_ENDPOINT,
+            param=CATEGORY_PARAM,
+        ),
+        Listed(
+            params.CATEGORISATIONS,
+            fetch=fetch_categorisations,
+            endpoint=CATEGORISATIONS_ENDPOINT,
+            param=CATEGORISATION_PARAM,
+        ),
     ),
     packaged=params.PACKAGED_LISTS,
     client=client,
     quota_header=None,
 )
-"""The twenty-one packaged lists, the TOC, the codelists in ``params.CODELISTS``' order, the
-Comext base's list of dataflows and the TOC's folders, each a table and no enum. Eurostat
+"""The twenty-three packaged lists, the TOC, the codelists in ``params.CODELISTS``' order, the
+Comext base's list of dataflows, the TOC's folders, and the navigation tree's categories and
+categorisations, each a table and no enum. Eurostat
 reports its quota in no header: the user guide states a fair-use rule without a number
 (``asynchronous-api.md``) and no such header."""
 
@@ -961,28 +1144,36 @@ def write_beside(package: str, written: Mapping[str, PackagedList]) -> None:
             print(f"{sample.path.relative_to(SAMPLES)}: {len(sample.text.encode())} bytes")  # noqa: T201
 
 
-def with_the_toc(given: Sequence[str]) -> list[str]:
-    """The command line ``given``, both lists of the TOC under ``--only`` where it names one.
+def with_its_pair(given: Sequence[str]) -> list[str]:
+    """The command line ``given``, both lists of a pair under ``--only`` where it names one.
 
     ``toc.json`` and ``folders.json`` are cut from one answer and a leaf names its folder by
     its code, so a run that refreshed one alone could leave a leaf in a folder that the other
-    file lacks. The option is read as the frame's parser reads it, an abbreviation and
-    ``--only=toc`` too, and every other argument is handed on as given.
+    file lacks. ``categories.json`` and ``categorisations.json`` are two answers, and a
+    categorisation names its category by the ids that the other file holds, so naming one
+    fetches both, two requests. The option is read as the frame's parser reads it, an
+    abbreviation and ``--only=toc`` too, and every other argument is handed on as given.
     """
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--only", nargs="+", default=[], metavar="LIST")
     known, others = parser.parse_known_args(list(given))
     only: list[str] = known.only
-    if not set(OF_THE_TOC) & set(only):
-        return list(given)
-    return [*others, "--only", *only, *(name for name in OF_THE_TOC if name not in only)]
+    beside = [
+        name
+        for pair in (OF_THE_TOC, OF_THE_TREE)
+        if set(pair) & set(only)
+        for name in pair
+        if name not in only
+    ]
+    return [*others, "--only", *only, *beside] if beside else list(given)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run core's frame on ``LISTS``, writing the index and any samples in its ``after``.
 
     The client is held to ``MOST_REQUESTS`` requests for the run (``capped``), and a run that
-    names one of the TOC's two lists refreshes both (``with_the_toc``).
+    names one of the TOC's two lists or of the navigation tree's refreshes both
+    (``with_its_pair``).
 
     ``--samples``, the script's own option, is read first and handed on to no parser: it
     takes no other option, so the run fetches every list, and the client keeps the sampled
@@ -1008,7 +1199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             capped(declaration.client, MOST_REQUESTS),
             sampling(declaration.client) if samples else nullcontext(),
         ):
-            return run(replace(declaration, after=after), with_the_toc(given))
+            return run(replace(declaration, after=after), with_its_pair(given))
     finally:
         RUN.start(samples=False)
 

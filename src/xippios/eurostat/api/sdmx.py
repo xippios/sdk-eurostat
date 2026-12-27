@@ -1,6 +1,7 @@
-"""The SDMX 2.1 API's operations: codelist, dataflow, content constraint and data queries.
+"""The SDMX 2.1 API's operations: codelist, structure and data queries.
 
-``codeListQuery``, ``dataflowQuery``, ``contentConstraintQuery`` and ``dataQuery``.
+``codeListQuery``, ``dataflowQuery``, ``contentConstraintQuery``, ``categorySchemeQuery``,
+``categorisationQuery`` and ``dataQuery``.
 
 Reference: ``docs/upstream/api/sdmx-rest.wadl``, resources under
 ``dissemination/sdmx/2.1/``. The same operations on the second base, for the ``DS-``
@@ -59,6 +60,18 @@ code alone. ``get_dataset_structure`` and ``list_dataset_codes`` call them.
 base's ``all``, the list of the DS- datasets, which ``list_dataflows`` serves. Without
 ``base_url`` it asks the Comext base for a DS- id and the main base for any other
 (``_client.url_for``); ``all`` is no DS- code, so the refresh names the Comext base.
+
+``GET sdmx/2.1/categoryscheme/{agencyID}/{resourceID}`` and ``GET
+sdmx/2.1/categorisation/{agencyID}/{resourceID}``: the resources of these paths, method
+``GET`` with the ids ``categorySchemeQuery`` and ``categorisationQuery``, which the WADL also
+gives to each path without ``resourceID``, without both ids and with ``/{version}``. The
+first's query takes ``compressed``, ``detail``, ``completestub`` and ``references``, the
+second's ``compressed`` alone. They are the guide's "Navigation artefacts"
+(``docs/upstream/user-guide/api-getting-started/sdmx2.1.md``), a "Hierarchy of categories" and
+the references of "one dataset into a category", and the guide asks for each with
+``resourceID`` ``all``. ``category_scheme_query`` and ``categorisation_query`` read them as the
+two wrappers above read a structure, and ``scripts/refresh_reference.py`` alone calls them, for
+the copies that ``list_categories`` and ``list_categorisations`` serve.
 
 ``GET sdmx/2.1/data/{flowRef}/{key}``: the resources ``data/{flowRef}``,
 ``data/{flowRef}/{key}`` and ``data/{flowRef}/{key}/{providerRef}``, method ``GET`` with the
@@ -120,10 +133,16 @@ from xippios.eurostat._sdmx_ml import read_structure
 from xippios.eurostat.models import Codelist, DataflowCollection, SdmxStructure
 
 __all__ = [
+    "CATEGORISATION_ENDPOINT",
+    "CATEGORY_SCHEME_ENDPOINT",
     "CODELIST_ENDPOINT",
     "CONTENT_CONSTRAINT_ENDPOINT",
     "DATAFLOW_ENDPOINT",
     "DATA_ENDPOINT",
+    "categorisation_path",
+    "categorisation_query",
+    "category_scheme_path",
+    "category_scheme_query",
     "code_list_query",
     "code_list_url",
     "codelist_path",
@@ -147,6 +166,12 @@ DATAFLOW_ENDPOINT = "dataflowQuery"
 
 CONTENT_CONSTRAINT_ENDPOINT = "contentConstraintQuery"
 """The content constraint operation's name, the WADL's method id."""
+
+CATEGORY_SCHEME_ENDPOINT = "categorySchemeQuery"
+"""The category scheme operation's name, the WADL's method id."""
+
+CATEGORISATION_ENDPOINT = "categorisationQuery"
+"""The categorisation operation's name, the WADL's method id."""
 
 
 def codelist_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
@@ -274,6 +299,12 @@ async def dataflow_query(
 ) -> Answer[SdmxStructure]:
     """Call ``dataflowQuery``: a dataflow in SDMX-ML, with the structures it references.
 
+    With ``references="descendants"`` it holds a dataset's data structure and concept scheme.
+    The two operations that answer one of them alone, ``dataStructureQuery`` and
+    ``conceptSchemeQuery``, have no wrapper, since each repeats what stands here
+    (``docs/upstream/OBSERVED.md``, "A data structure query repeats the dataflow's data
+    structure" and "A concept scheme query repeats the dataflow's concept scheme").
+
     Args:
         agency_id: ``agencyID``, e.g. ``"ESTAT"``.
         resource_id: ``resourceID``, the dataflow's id, e.g. ``"APRO_MK_COLA"``, or the
@@ -391,6 +422,99 @@ async def content_constraint_query(
     """
     path = content_constraint_path(agency_id, resource_id, version)
     return await _structure(f"{base_url}/{path}", {}, CONTENT_CONSTRAINT_ENDPOINT)
+
+
+def category_scheme_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
+    """The path of a category scheme, e.g. ``"sdmx/2.1/categoryscheme/ESTAT/all"``.
+
+    With a version, its segment follows. The guide's wildcard ``all`` as ``resource_id`` names
+    every scheme of the agency. An empty id or version, and one that is a dot segment, is a
+    caller's to refuse.
+    """
+    return _structure_path("categoryscheme", agency_id, resource_id, version)
+
+
+async def category_scheme_query(
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    references: str | None = None,
+    detail: str | None = None,
+    base_url: str = BASE_URL,
+) -> Answer[SdmxStructure]:
+    """Call ``categorySchemeQuery``: category schemes in SDMX-ML, each with its categories.
+
+    Args:
+        agency_id: ``agencyID``, e.g. ``"ESTAT"``.
+        resource_id: ``resourceID``, the guide's wildcard ``"all"`` for every scheme of the
+            agency, or a scheme's id, e.g. ``"agric"``.
+        version: ``version``, ``"1.0"`` for each of Eurostat's schemes; ``None`` leaves the
+            segment out.
+        references: ``references``, e.g. ``"none"``; ``None`` leaves it out (upstream:
+            ``none``).
+        detail: ``detail``, e.g. ``"allstubs"`` for the schemes without their categories;
+            ``None`` leaves it out (upstream: ``full``).
+        base_url: The base to ask, ``_client.BASE_URL``, the default, or
+            ``_client.COMEXT_BASE_URL``.
+
+    Returns:
+        Core's ``Answer``: the parsed ``SdmxStructure``, its ``category_schemes`` holding the
+        schemes, as ``payload``, and ``retrieved_at``, the time the answer arrived.
+
+    Raises:
+        XippiosError: The taxonomy error for a refusal.
+        ValidationError: The answer is no SDMX-ML structure message, or declares a
+            document type.
+    """
+    params: dict[str, str] = {}
+    if references is not None:
+        params["references"] = references
+    if detail is not None:
+        params["detail"] = detail
+    path = category_scheme_path(agency_id, resource_id, version)
+    return await _structure(f"{base_url}/{path}", params, CATEGORY_SCHEME_ENDPOINT)
+
+
+def categorisation_path(agency_id: str, resource_id: str, version: str | None = None) -> str:
+    """The path of a categorisation, e.g. ``"sdmx/2.1/categorisation/ESTAT/all"``.
+
+    With a version, its segment follows. The guide's wildcard ``all`` as ``resource_id`` names
+    every categorisation of the agency. An empty id or version, and one that is a dot segment,
+    is a caller's to refuse.
+    """
+    return _structure_path("categorisation", agency_id, resource_id, version)
+
+
+async def categorisation_query(
+    agency_id: str,
+    resource_id: str,
+    *,
+    version: str | None = None,
+    base_url: str = BASE_URL,
+) -> Answer[SdmxStructure]:
+    """Call ``categorisationQuery``: categorisations in SDMX-ML, datasets placed in categories.
+
+    Args:
+        agency_id: ``agencyID``, e.g. ``"ESTAT"``.
+        resource_id: ``resourceID``, the guide's wildcard ``"all"`` for every categorisation
+            of the agency, an answer of about 24 MB, or a categorisation's id.
+        version: ``version``, ``"1.0"`` for each of Eurostat's categorisations; ``None``
+            leaves the segment out.
+        base_url: The base to ask, ``_client.BASE_URL``, the default, or
+            ``_client.COMEXT_BASE_URL``.
+
+    Returns:
+        Core's ``Answer``: the parsed ``SdmxStructure``, its ``categorisations`` holding the
+        places, as ``payload``, and ``retrieved_at``, the time the answer arrived.
+
+    Raises:
+        XippiosError: The taxonomy error for a refusal.
+        ValidationError: The answer is no SDMX-ML structure message, or declares a
+            document type.
+    """
+    path = categorisation_path(agency_id, resource_id, version)
+    return await _structure(f"{base_url}/{path}", {}, CATEGORISATION_ENDPOINT)
 
 
 def data_path(flow_ref: str, key: str = "", provider_ref: str | None = None) -> str:

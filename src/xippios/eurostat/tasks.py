@@ -40,9 +40,10 @@ the filter that is no dimension of the dataset (``docs/upstream/OBSERVED.md``, "
 base judges a query's size before its dimensions"), and each one's description says so
 (sdk-core ADR-0061, decision 8).
 
-``list_datasets``, ``list_folders``, ``list_dataflows``, and ``list_codes`` for a packaged
-codelist in English and without a version, answer from the packaged lists (``params``)
-without a request, by sdk-core ADR-0041 decision 1: ``meta.retrieved_at`` is the list's ``fetched``,
+``list_datasets``, ``list_folders``, ``list_dataflows``, ``list_categories``,
+``list_categorisations``, and ``list_codes`` for a packaged codelist in English and without a
+version, answer from the packaged lists (``params``) without a request, by sdk-core ADR-0041
+decision 1: ``meta.retrieved_at`` is the list's ``fetched``,
 ``meta.endpoint`` the operation it was fetched from (``catalogue/toc/xml``,
 ``sdmx/2.1/codelist/ESTAT/<ID>``, or for a list of the Comext base its full URL),
 ``meta.total`` ``None``. Their release metadata (decision D4 of
@@ -53,9 +54,10 @@ the table of contents, its leaves and its folders alike, ``meta.vintage`` is its
 ``published_at_naive`` set (sdk-core ADR-0041 decision 2); for the Comext base's list of
 its dataflows ``meta.vintage`` is its ``updated`` as printed
 (``"2026-12-03T12:21:11+0100"``) and ``meta.published_at`` the same time with its zone;
-for a codelist ``meta.vintage`` is its version (``"29.0"``) and
-``meta.published_at`` its ``LAST_UPDATED`` annotation with the zone Eurostat prints, or
-``None`` for a codelist without one (CXT_EU_FLUX).
+for the categories and the categorisations the time that Eurostat prepared the answer,
+its ``Prepared``, in the same two forms; for a codelist ``meta.vintage`` is its version
+(``"29.0"``) and ``meta.published_at`` its ``LAST_UPDATED`` annotation with the zone Eurostat
+prints, or ``None`` for a codelist without one (CXT_EU_FLUX).
 
 ``list_codes`` asks Eurostat for any other codelist, for French or German labels and for a
 version (``api.sdmx.code_list_query``), on the two bases in the order of
@@ -83,6 +85,14 @@ else in English, as JSON-stat gives a label that Eurostat has not translated
 ``meta.retrieved_at`` is the oldest of the answers' times, a packaged codelist's fetch among
 them. A dataset that Eurostat does not hold raises ``NotFoundError`` naming the closest codes
 of the table of contents.
+
+``list_categories`` and ``list_categorisations`` answer Eurostat's navigation tree as its
+SDMX 2.1 API gives it, the category schemes and the categorisations, from the package's
+copies (https://github.com/xippios/sdk-eurostat/issues/168): they hold the tree of
+pre-defined tables, the saved extractions and the links to the Comext base's datasets,
+which the table of contents that ``list_folders`` and ``list_datasets`` read lacks
+(``docs/upstream/OBSERVED.md``, "The category schemes hold a tree that the table of contents
+lacks" and "The categorisations place datasets where the table of contents does not").
 
 ``download_dataset`` is the bulk task, named in ``BULK_TASKS`` and so Python-only: the
 adapters skip it, no tool or route returns a file path (sdk-core ADR-0040 decision 4). It
@@ -138,6 +148,7 @@ from xippios.eurostat._client import (
 from xippios.eurostat.api.statistics import ENDPOINT
 from xippios.eurostat.errors import AsynchronousResponse
 from xippios.eurostat.models import (
+    Categorisation,
     Code,
     Codelist,
     ComextDataflow,
@@ -152,6 +163,7 @@ from xippios.eurostat.models import (
     Label,
     Lang,
     ReturnData,
+    SchemeCategory,
     SdmxCodelist,
     SdmxDataflow,
     SdmxDataStructure,
@@ -166,6 +178,8 @@ __all__ = [
     "download_dataset",
     "get_data",
     "get_dataset_structure",
+    "list_categories",
+    "list_categorisations",
     "list_codes",
     "list_dataflows",
     "list_dataset_codes",
@@ -182,7 +196,10 @@ MCP_INSTRUCTIONS = (
     "start with DS-; "
     "eurostat_get_dataset_structure gives a dataset's dimensions, in key order, with their "
     "codelists, and eurostat_list_dataset_codes the codes it holds, the values its filters "
-    "take; eurostat_list_codes lists the codes of any of Eurostat's codelists whole."
+    "take; eurostat_list_codes lists the codes of any of Eurostat's codelists whole; "
+    "eurostat_list_categories and eurostat_list_categorisations hold Eurostat's navigation "
+    "tree with what the table of contents lacks: the tree of pre-defined tables, saved "
+    "extractions and links to Comext."
 )
 """The server's instructions, which core's ``ToolSet.from_tasks`` reads from this module
 (sdk-core ADR-0063, decision 7)."""
@@ -226,6 +243,20 @@ MCP_CAPS: Mapping[str, ResultCap] = {
         paged=True,
         note="pass search, a part of the id or of the label (DS-, trade), to see the rest",
     ),
+    "list_categories": ResultCap(
+        paged=True,
+        note=(
+            "pass search, a part of the scheme's id, of the category's or of its label (agric, "
+            "apro_mk, milk), to see the rest"
+        ),
+    ),
+    "list_categorisations": ResultCap(
+        paged=True,
+        note=(
+            "pass search, a part of a dataset's code, of the category's id or of a link's "
+            "title (apro_mk_cola, t_apro_mk, DS-045409), to see the rest"
+        ),
+    ),
     "list_codes": ResultCap(
         max_rows=1000,
         paged=True,
@@ -251,6 +282,10 @@ first page, so the bytes cut that page at 104 rows, as measured on the packaged 
 a refresh moves), and a search of a word or a folder narrows it to what it looks for.
 ``list_folders`` keeps them as well: a folder takes 81 bytes on average, so the rows cut its
 nearly 2,000 folders, and a search of a folder's code answers it with those right under it.
+``list_categories`` and ``list_categorisations`` keep them too, 196 bytes a
+category and 305 a categorisation on average, so the rows cut the over 2,000
+categories and the over 11,000 categorisations, and a search of a dataset's code answers its
+places whole.
 ``list_codes`` takes up to 1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision
 4): a code of the main base's codelists takes about 35 to 85 bytes as compact JSON, on average
 by codelist, so a codelist comes whole up to the byte bound, every packaged one but GEO's
@@ -258,10 +293,11 @@ thousands, the two PRODCOM product lists, whose labels are long, and CXT_NC's te
 thousands, which are cut with the note; UNIT's 776 codes, the most of those that come whole,
 are about 58 KB.
 
-The caps of ``list_datasets``, ``list_folders``, ``list_dataflows`` and ``list_codes`` are
+The caps of ``list_datasets``, ``list_folders``, ``list_dataflows``, ``list_categories``,
+``list_categorisations`` and ``list_codes`` are
 paged, ``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names
 the offset to continue with: the next page runs the task again and sends nothing, since the
-four tasks read packaged tables (sdk-core ADR-0047, as amended), and a codelist that
+six tasks read packaged tables (sdk-core ADR-0047, as amended), and a codelist that
 ``list_codes`` asked Eurostat for comes from the client's cache, which holds bodies up to
 ``_client.CACHE_MAX_BYTES`` for five minutes (sdk-core ADR-0061, decision 9). A codelist that
 only the second base of the two asked has costs the first base's refusal once: the next page
@@ -709,6 +745,22 @@ async def list_folders_async(*, search: str | None = None) -> Result[list[Folder
 list_folders = sync(list_folders_async)
 
 
+def _printed_meta(name: str, search: str | None, printed: str | None) -> ResultMeta:
+    """``meta`` of the packaged list ``name``, whose release Eurostat prints in ISO 8601.
+
+    ``printed`` is that time as printed, from the index: the ``vintage``, and as read the
+    ``published_at`` (sdk-core ADR-0041 decision 2).
+    """
+    published = _release_time(printed)
+    return params.packaged(name).meta(
+        SOURCE,
+        request={"search": search},
+        vintage=printed,
+        published_at=published,
+        published_at_naive=published is not None and published.tzinfo is None,
+    )
+
+
 async def list_dataflows_async(*, search: str | None = None) -> Result[list[ComextDataflow]]:
     """Find the Comext base's datasets, Comext trade and Prodcom production, by id or label.
 
@@ -726,21 +778,75 @@ async def list_dataflows_async(*, search: str | None = None) -> Result[list[Come
         search: Text to look for, ignoring case, in a dataflow's ``id`` or ``label``, e.g.
             ``"DS-"`` or ``"trade"``. ``None`` keeps every dataflow.
     """
-    flows = params.packaged(params.COMEXT_DATAFLOWS)
     updated = params.list_info()[params.COMEXT_DATAFLOWS].updated
-    published = _release_time(updated)
     found = [flow for flow in params.dataflows() if matches(search, flow.id, flow.label)]
-    meta = flows.meta(
-        SOURCE,
-        request={"search": search},
-        vintage=updated,
-        published_at=published,
-        published_at_naive=published is not None and published.tzinfo is None,
-    )
-    return Result(data=found, meta=meta)
+    return Result(data=found, meta=_printed_meta(params.COMEXT_DATAFLOWS, search, updated))
 
 
 list_dataflows = sync(list_dataflows_async)
+
+
+async def list_categories_async(*, search: str | None = None) -> Result[list[SchemeCategory]]:
+    """Find the categories of Eurostat's navigation tree, those ``list_folders`` lacks too.
+
+    Answers from the package's copy of the category schemes of Eurostat's SDMX 2.1 API,
+    without a request: the sections that ``list_folders`` answers, and a second tree of
+    pre-defined tables, ``dissemination_perspective_id`` ``"T"``, which the table of contents
+    does not hold. A row is a scheme or a category, with its scheme, its ``category``, the ids
+    from the top of the scheme down to it, as ``list_categorisations`` names it, its English
+    ``label`` and the page that explains it (``esms_html``). The copy takes no filter, so the
+    package filters after the fetch, by ``search``. ``meta.vintage`` is the time that Eurostat
+    prepared the answer and ``meta.retrieved_at`` the copy's fetch: a category added since is
+    missing until a refresh.
+
+    Args:
+        search: Text to look for, ignoring case, in a row's ``category_scheme``, ``category``,
+            ``id`` or ``label``, e.g. ``"apro_anip"`` for that category and those below it, or
+            ``"t_agric"`` for one scheme. ``None`` keeps every row.
+    """
+    found = [
+        row
+        for row in params.categories()
+        if matches(search, row.category_scheme, row.category, row.id, row.label)
+    ]
+    prepared = params.list_info()[params.CATEGORIES].prepared
+    return Result(data=found, meta=_printed_meta(params.CATEGORIES, search, prepared))
+
+
+list_categories = sync(list_categories_async)
+
+
+async def list_categorisations_async(*, search: str | None = None) -> Result[list[Categorisation]]:
+    """Find where a dataset, a table, an extraction or a link stands in the navigation tree.
+
+    Answers from the package's copy of the categorisations of Eurostat's SDMX 2.1 API, without
+    a request, with the places that ``list_datasets`` lacks: the tree of pre-defined tables,
+    saved extractions of a dataset (``"EXTRACTION"``) and links to the Comext base's datasets
+    (``"EXTERNAL_LINK"``). A row has its ``source``, a dataset's code in capitals, its
+    ``category``, as ``list_categories`` names it, and whether this is its primary place. The
+    copy takes no filter, so the package filters after the fetch, by ``search``.
+    ``meta.vintage`` is the time that Eurostat prepared the answer and ``meta.retrieved_at``
+    the copy's fetch: a place added since is missing until a refresh.
+
+    Args:
+        search: Text to look for, ignoring case, in a row's ``source``, ``external_code``,
+            ``category_scheme``, ``category`` or ``label``, e.g. ``"apro_mk_cola"`` for the
+            places of one dataset, or ``"t_apro_mk"`` for what stands in one category. Give
+            one, since the whole list is far more than one answer shows; ``None`` keeps every
+            row.
+    """
+    found = [
+        row
+        for row in params.categorisations()
+        if matches(
+            search, row.source, row.external_code, row.category_scheme, row.category, row.label
+        )
+    ]
+    prepared = params.list_info()[params.CATEGORISATIONS].prepared
+    return Result(data=found, meta=_printed_meta(params.CATEGORISATIONS, search, prepared))
+
+
+list_categorisations = sync(list_categorisations_async)
 
 
 CODES_OF_A_DATASET = (

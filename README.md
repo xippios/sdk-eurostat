@@ -133,10 +133,10 @@ list_codes("geo", lang="FR")  # French labels, asked of Eurostat
 list_codes("milkitem", version="3.0")  # one version of a codelist, asked of Eurostat
 ```
 
-`list_datasets`, `list_folders`, `list_dataflows`, and `list_codes` for eighteen codelists
-in English, answer from lists packaged with this version, without a request:
-`meta.retrieved_at` is when the package fetched the list, `meta.endpoint` the operation it
-came from.
+`list_datasets`, `list_folders`, `list_dataflows`, `list_categories`,
+`list_categorisations`, and `list_codes` for eighteen codelists in English, answer from
+lists packaged with this version, without a request: `meta.retrieved_at` is when the
+package fetched the list, `meta.endpoint` the operation it came from.
 `list_datasets(*, search=None)` reads Eurostat's table of contents
 (`catalogue/toc/xml`): every dataset and pre-defined table of the navigation tree, over
 10,000 leaves, one per listing in the tree, each with its code, type, English title, the
@@ -246,6 +246,52 @@ names the closest codes of the table of contents; a dimension the dataset lacks 
 `InvalidRequestError` after the dataflow is asked. Over MCP `eurostat_list_dataset_codes`
 takes up to 1,000 codes within the family's 64 KB and takes no `offset`: a trade dataset's
 tens of thousands of products are cut with a note that names `dimension` and `search`.
+
+### The navigation tree
+
+```python
+from xippios.eurostat import list_categories, list_categorisations
+
+tables = list_categories(search="t_agric")  # a tree that list_folders lacks
+tables.data[0].label  # "Agriculture, forestry and fisheries"
+tables.data[0].dissemination_perspective_id  # "T", the tree of pre-defined tables
+places = list_categorisations(search="tag00041").data  # a table's places
+[(place.category_scheme, place.category) for place in places]
+# [("agric", "agr.apro_anip.apro_mk"), ("t_agric", "t_agr.t_apro.t_apro_mk")]
+list_categorisations(search="DS-045409").data[0].category  # "ext_go.ext_go_detail"
+places = list_categorisations(search="aei_sec").data
+places[0].dissemination_object_type  # "EXTRACTION", a saved view of a dataset
+places[0].dissemination_parent_id  # "NRG_BAL_S", the dataset it is cut from
+```
+
+`list_datasets` and `list_folders` answer Eurostat's table of contents, which is the way to
+find a dataset. These two answer the navigation tree of its SDMX 2.1 API, which holds what the
+table of contents lacks beside what it holds (`docs/upstream/OBSERVED.md`, "The category
+schemes hold a tree that the table of contents lacks" and "The categorisations place datasets
+where the table of contents does not"). They too read copies that ship with this version
+(https://github.com/xippios/sdk-eurostat/issues/168): a call sends no request and answers the
+tree of the day of the refresh, `meta.retrieved_at`, so a place that Eurostat added since is
+missing until the next one.
+
+`list_categories(*, search=None)` answers the category schemes and their categories
+(`categorySchemeQuery`), one row each: its `category_scheme`, its `category`, the ids from the
+scheme's top down to it, joined with dots, `None` for the scheme itself, its own `id`, a
+folder's code where the table of contents holds it, its English `label`, the tree it stands in
+(`dissemination_perspective_id`) and the page that explains it (`esms_html`).
+`list_categorisations(*, search=None)` answers what stands in each category
+(`categorisationQuery`): the `source`, a dataset's or an extraction's code in capitals, the
+`category_scheme` and `category`, which read as in `list_categories`, whether it is a dataset,
+an extraction or a link (`dissemination_object_type`), whether Eurostat marks the place as the
+primary one, the dataset above a table or an extraction (`dissemination_parent_id`), and for a
+link the code it points to (`external_code`), a dataset of the Comext base or `COMEXT`, its
+website, with its title in `label`. A dataset has no title here, and `list_datasets` gives it.
+
+Neither query takes a filter, so the package filters after the fetch: `search` keeps a row
+that holds the text, ignoring case, in its scheme, its category or its label, in a
+category's `id`, or in a place's `source` or `external_code`. `meta.vintage` is the time that
+Eurostat prepared the answer as printed and `meta.published_at` the same time with its zone.
+Over MCP `eurostat_list_categories` and `eurostat_list_categorisations` keep the family's 200
+rows or 64 KB: search for a code or a category, or continue with `offset`.
 
 ### Bulk download
 
@@ -368,8 +414,10 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), each form of the query | `download_dataset(flow_ref, key, dest)`, a file on disk in the form asked, Eurostat's own default without a setting, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
 | `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/{resourceID}/1.0`), SDMX-ML, and `contentConstraintQuery` for a `DS-` dataset | `get_dataset_structure(dataset_code, lang)`, a dataset's title, last updates, size, periods and dimensions | `eurostat_get_dataset_structure` | alpha |
 | the same | `list_dataset_codes(dataset_code, dimension, search, lang)`, the codes a dataset holds, each with its dimension and label | `eurostat_list_dataset_codes` | alpha |
+| `categorySchemeQuery` (`sdmx/2.1/categoryscheme/ESTAT/all`), packaged | `list_categories(search)`, the categories of the navigation tree, the tree of pre-defined tables among them | `eurostat_list_categories` | alpha |
+| `categorisationQuery` (`sdmx/2.1/categorisation/ESTAT/all`), packaged | `list_categorisations(search)`, the datasets, tables, extractions and links in each category | `eurostat_list_categorisations` | alpha |
 
-Five of these eight tasks choose the base URL by a code: `get_data`, `download_dataset`,
+Five of these ten tasks choose the base URL by a code: `get_data`, `download_dataset`,
 `get_dataset_structure` and `list_dataset_codes` request a dataset whose code starts with
 `DS-`, Eurostat's Comext and Prodcom datasets, on
 `https://ec.europa.eu/eurostat/api/comext/dissemination`, and every other on the main base
@@ -380,6 +428,7 @@ base first and every other on the main base first, and on the other one where th
 has no such codelist; of the eighteen packaged, twelve are the main base's and six the
 Comext base's, CXT_PRODCOM2_SOLD and CXT_NC among them, the products of the Prodcom and
 trade datasets. `list_datasets` and `list_folders` list the main base's table of contents,
+`list_categories` and `list_categorisations` the main base's navigation tree,
 and `list_dataflows` the Comext and Prodcom datasets from the Comext base's list of its
 dataflows, since the Comext base answers
 `catalogue/toc/xml` with HTTP 404, though its WADL lists it (`docs/upstream/OBSERVED.md`,
@@ -388,28 +437,31 @@ dataflows, since the Comext base answers
 ## Scope
 
 The WADL files of Eurostat's main base (`docs/upstream/api/`) document 24 operations, and
-the package's scope is its data, its lists and its releases, 15 of them: the 17 that the
+the package's scope is its data, its lists and its releases, 13 of them: the 17 that the
 maintainer decided on 2026-11-27
 (https://github.com/xippios/sdk-eurostat/issues/82#issuecomment-7219313682), less two that
-Eurostat no longer supports (https://github.com/xippios/sdk-eurostat/issues/153).
-Six are served today, as the status table above names them: the Statistics API's
-`getData` and the SDMX 2.1 API's `dataQuery`, `codeListQuery`, `dataflowQuery` and
-`contentConstraintQuery`, wrapped, and `getTocXml`, whose answer the package ships, the
-table of contents, refreshed before each release with its copies of eighteen codelists and
-of the Comext base's list of its datasets. The dataflow query serves one dataset's
-structure, and its list of every dataflow of the Comext base, the one list of that base's
-datasets, is the copy that `list_dataflows` reads.
-The other nine wait for their public issues:
+Eurostat no longer supports and two that repeat an answer the package reads already
+(https://github.com/xippios/sdk-eurostat/issues/153).
+Eight are served today, as the status table above names them: the Statistics API's
+`getData` and the SDMX 2.1 API's `dataQuery`, `codeListQuery`, `dataflowQuery`,
+`contentConstraintQuery`, `categorySchemeQuery` and `categorisationQuery`, and the Catalogue
+API's `getTocXml`. The package ships the answers of three of them, the table of contents, the
+category schemes and the categorisations, refreshed before each release with its copies of
+eighteen codelists and of the Comext base's list of its datasets. The dataflow query serves
+one dataset's structure, and its list of every dataflow of the Comext base, the one list of
+that base's datasets, is the copy that `list_dataflows` reads.
+The other five wait for their public issues:
 
-- four structure queries of the SDMX 2.1 API, `dataStructureQuery`, `conceptSchemeQuery`,
-  `categorySchemeQuery` and `categorisationQuery`
-  (https://github.com/xippios/sdk-eurostat/issues/62);
 - the Catalogue API's DCAT catalogue, RSS feed of updates and metabase file, `getDcatRdf`,
   `getRss` and `getMetabase` (https://github.com/xippios/sdk-eurostat/issues/61);
 - the asynchronous API's `getStatus` and `getData`, which follow a queued extraction to its
   answer (https://github.com/xippios/sdk-eurostat/issues/57).
 
-Nine are left out. Eurostat refuses the Statistics API's lookups of the geo codes by level
+Eleven are left out. The SDMX 2.1 API's `dataStructureQuery` and `conceptSchemeQuery` answer
+a dataset's data structure and its concepts, which the dataflow that `get_dataset_structure`
+reads holds already (`docs/upstream/OBSERVED.md`, "A data structure query repeats the
+dataflow's data structure" and "A concept scheme query repeats the dataflow's concept
+scheme"). Eurostat refuses the Statistics API's lookups of the geo codes by level
 and of a country's label, `getGeoCategoricalResponse` and `getCountryLabelResponse`, as
 methods that "are not supported anymore" (`docs/upstream/OBSERVED.md`, "The lookup of geo
 codes by level is no longer supported" and "The lookup of a country's label is no longer
@@ -486,6 +538,24 @@ form that holds a data structure (https://github.com/xippios/sdk-eurostat/issues
 leave `JSON` and `TSV` out. Of the content constraint query, which they send for a `DS-`
 dataset alone, `list_dataset_codes` and `get_dataset_structure` send the `agencyID`,
 `resourceID` and `version` of its dataflow and leave out its `compressed`.
+
+The copies that `list_categories` and `list_categorisations` read are each one answer. Of the
+category scheme query, `list_categories` reads the one with `agencyID` `ESTAT` and
+`resourceID` `all`, every scheme, and leaves out its `version`, for the one version that each
+scheme has; its `detail`, whose `allstubs` leaves the categories out; its `references`, which
+would add the artefacts that use a scheme, the categorisations of `list_categorisations`; its
+`completestub`, which the user guide gives no meaning; and its `compressed`, the same answer as
+a gzip file. Of the categorisation query, `list_categorisations` reads the one with `agencyID`
+`ESTAT` and `resourceID` `all`, and leaves out its `version` and its `compressed`, for the same
+reasons.
+
+Neither query takes a language, and an answer holds each name in every language that Eurostat
+gives it in: the copies keep the English one, and leave the French and German ones out for the
+reason given for a leaf's titles. Of the annotations `list_categories` leaves out those that
+order and draw a category on Eurostat's website and the links to its explanatory notes, and
+`list_categorisations` leaves out a place's order and position type, its publication date, its
+themes, its `EB_SCHEMA`, an extraction's type and a link's reference metadata, which
+`list_dataflows` gives (https://github.com/xippios/sdk-eurostat/issues/168).
 
 ## Upstream terms and attribution
 
