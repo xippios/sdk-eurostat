@@ -401,9 +401,13 @@ does not name, tells three trees apart:
 Compared by their ids with the 1,913 folder codes of the packaged table of contents, 184 of the
 2,142 schemes and categories are no folder: the 178 of `T` and six of `ALL_DATA`, `prom`,
 `prom_`, `ext_go_detail`, `rail_go_h`, `rail_ac_h` and `hsw_exp`. The other way, one folder is
-neither, `data`, the "Database by themes" above the nine schemes. The answer was prepared at
-11:15 CET, before the packaged table of contents was fetched on the same day, so no later
-publication explains the difference. `list_categories` answers all three trees.
+neither, `data`, the "Database by themes" above the nine schemes. The answer's `Prepared`,
+11:15 CET, is later than the `creationDate` of that table of contents, `20261227T1000`, which
+is printed without a zone, whether that is read as UTC or as CET. So a publication between the
+two may explain a part of the difference, and nothing in the two answers rules that out. Every
+leaf of the six versions of the table of contents packaged up to 2026-12-27 stands below
+"Database by themes", "EU policies" or "Cross cutting topics", the tops of the other two trees
+beside `T`. `list_categories` answers all three trees.
 
 Probe: 2026-12-27, `categorySchemeQuery`, the agency's `all`, 1,572,613 bytes, a sample of
 them at `tests/fixtures/category_scheme_query/all.json`; the folders in
@@ -429,9 +433,11 @@ the table of contents has no such leaf, in four kinds:
 Those 74 and 45 others, 119 in all, name such a category. The other way, 540 of the table of
 contents' 10,330 places by code and folder have no categorisation, though each of its codes has
 one elsewhere. The name of every categorisation but the 18 links reads `MISSING_CONTENT`, and
-`EXTERNAL_URL` holds an address on 177 of the 563 that carry it. The answer was prepared at
-11:03 CET, before the packaged table of contents was fetched on the same day.
-`list_categorisations` answers them all, those of a category that no scheme holds too.
+`EXTERNAL_URL` holds an address on 177 of the 563 that carry it. The answer's `Prepared`,
+11:03 CET, is later than that table of contents' `creationDate` too, read as UTC or as CET. So a
+publication between the two may explain a part of these differences, and nothing in the two
+answers rules that out. `list_categorisations` answers them all, those of a category that no
+scheme holds too.
 
 Probe: 2026-12-27, `categorisationQuery`, the agency's `all`, 24,190,086 bytes, a sample of
 them at `tests/fixtures/categorisation_query/all.json`; the leaves in

@@ -554,8 +554,10 @@ gives it in: the copies keep the English one, and leave the French and German on
 reason given for a leaf's titles. Of the annotations `list_categories` leaves out those that
 order and draw a category on Eurostat's website and the links to its explanatory notes, and
 `list_categorisations` leaves out a place's order and position type, its publication date, its
-themes, its `EB_SCHEMA`, an extraction's type and a link's reference metadata, which
-`list_dataflows` gives (https://github.com/xippios/sdk-eurostat/issues/168).
+themes and subjects, its `EB_SCHEMA`, an extraction's type, a link's
+`EXTERNAL_AVAILABLE_IN_API`, which reads `true` on each link to a dataset of the Comext base and
+is missing from those to `COMEXT`, and a link's reference metadata, which `list_dataflows` gives
+(https://github.com/xippios/sdk-eurostat/issues/168).
 
 ## Upstream terms and attribution
 
