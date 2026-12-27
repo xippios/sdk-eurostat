@@ -117,6 +117,9 @@ milk.meta.vintage, milk.meta.published_at  # "20261227T1000", 2026-12-27 10:00 w
 farms = list_datasets(search="tag00041").data[0]  # a pre-defined table
 farms.short_description  # "Total raw milk production on farms from cows, ewes, goats and buffaloes. ..."
 farms.folder  # "apro_mk", the code of the folder it stands in
+farms.source  # "Eurostat", the institution named for its data; another one on some leaves
+list_datasets(search="Volume of timber (FAO)").data[0].source
+# "Food and Agriculture Organization of the United Nations (FAO)"
 list_folders(search="Milk and milk products").data
 # [Folder(code="apro_mk", title="Milk and milk products", parent="apro_anip")]
 list_datasets(search="Milk and milk products")  # the 20 leaves below the folder

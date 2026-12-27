@@ -503,7 +503,12 @@ comma or an "and", so the package keeps the English text whole as printed
 Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
 `20261120T1004`: of its 10,454 leaves 265 named another institution in `source`, among them
 "European Environment Agency (EEA)", every `unit` was empty and no leaf held a second
-`downloadLink`. Sample `tests/fixtures/files/toc/ai.xml`.
+`downloadLink`. Sample `tests/fixtures/files/toc/ai.xml`. The table of contents fetched on
+2026-12-27 by the same request, `GET catalogue/toc/xml`, creationDate `20261227T1000`, named
+Eurostat alone on 10,373 of its 10,641 leaves and another institution on 268, 179 of them
+without Eurostat and 89 beside it, and left the `source` of none empty. An English text that
+reads "Eurostat" and nothing more counts as Eurostat alone, a longer one with that word in it
+as another institution beside Eurostat, and one without the word as another alone.
 
 ### The Comext base answers the table of contents with HTTP 404
 

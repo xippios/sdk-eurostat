@@ -276,10 +276,10 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 keep the default cap. The list tasks' caps add the note that names ``search``, and for
 ``list_datasets`` the folders it reads too. ``list_dataflows`` keeps the family's 200 rows
 or 64 KB, which its eleven dataflows stay far below. ``list_datasets`` keeps them too: no
-agent needs the whole table of contents at once (over 10,000 leaves, 610 bytes a
-row on average as compact JSON with a leaf's short description and folder, and 623 on the
-first page, so the bytes cut that page at 104 rows, as measured on the packaged lists, which
-a refresh moves), and a search of a word or a folder narrows it to what it looks for.
+agent needs the whole table of contents at once (over 10,000 leaves, 632 bytes a
+row on average as compact JSON with a leaf's short description, folder and source, and 647 on
+the first page, so the bytes cut that page at 100 rows, as measured on the packaged lists,
+which a refresh moves), and a search of a word or a folder narrows it to what it looks for.
 ``list_folders`` keeps them as well: a folder takes 81 bytes on average, so the rows cut its
 nearly 2,000 folders, and a search of a folder's code answers it with those right under it.
 ``list_categories`` and ``list_categorisations`` keep them too, 196 bytes a

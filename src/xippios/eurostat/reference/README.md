@@ -13,7 +13,7 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
 ```
 
 - `toc.json`: every leaf of the Catalogue API's table of contents, datasets and
-  pre-defined tables (about 7.6 MB, the largest file here), with its code, type, English title, the folders above it
+  pre-defined tables (about 7.9 MB, the largest file here), with its code, type, English title, the folders above it
   (`path`, their English titles joined with ` > `), `lastUpdate` and `lastModified`,
   which the table of contents prints day first (`05.11.2026`) and the script, from 0.4.0
   on, writes as ISO dates (`2026-11-05`), the form `dump_upstream` writes a date in, and

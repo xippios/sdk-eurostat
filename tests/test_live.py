@@ -126,7 +126,7 @@ NO_LIVE_LIST: dict[str, str] = {
     ),
     params.CATEGORIES: (
         "The tree changes between two releases: the folders of the table of contents, the "
-        "same sections, differed between each two of its six packaged copies, two of them "
+        "same sections, differed between each two of its six packaged versions, two of them "
         "fetched a day apart, so a nightly comparison would fail soon after each release. "
         "test_list_categories_upstream_schemes_still_read reads the answer each night."
     ),
