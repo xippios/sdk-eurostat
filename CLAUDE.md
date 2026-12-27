@@ -18,7 +18,7 @@ this file.
 | Credentials | none; the API is open |
 | Rate limit | 30 requests per minute, burst 1; a self-imposed pace, upstream documents no rate in numbers (sdk-core ADR-0033); the user guide states a fair-use rule without a number: past thresholds it does not give on concurrent requests, requests and extraction cost per day, 7 and 30 days, requests are answered asynchronously (`docs/upstream/user-guide/api-detailed-guidelines/asynchronous-api.md`, "Fair use of the service"); enforced client-side in `_client.py` |
 | Write tools | no, this package is read-only |
-| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes with `format="SDMX-CSV"`, plain by default and gzip-compressed with `compressed=True`, the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, with `TIME_PERIOD` and `OBS_VALUE` or without them, as `detail="serieskeysonly"` or `"nodata"` writes it; the JSON-stat dataset that it writes with `format="JSON"`, the file kind `json-stat`, gzip or plain, read whole into a list of one `Cube` by `parse/json_stat.py`; the parser tests read the samples under `tests/fixtures/files/`, those of `sdmx-csv/` and `json-stat/`, the bodies of recorded data queries, and of two of the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020); the script's third answer, the Comext base's list of its dataflows in JSON, is read by `models.DataflowCollection`, its recording under `tests/fixtures/dataflow_query/`; and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's structure queries, read by `_sdmx_ml.py`, outside `parse/`, which holds the parsers of files alone, with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
+| Files | parsed in `parse/`, one module per file kind: the SDMX-CSV 1.0 file that `download_dataset` writes with `format="SDMX-CSV"`, plain by default and gzip-compressed with `compressed=True`, the file kind `sdmx-csv`, read row by row by `parse/sdmx_csv.py` with the standard library's `gzip` and `csv` and core's `decode_csv`, with `TIME_PERIOD` and `OBS_VALUE` or without them, as `detail="serieskeysonly"` or `"nodata"` writes it; the JSON-stat dataset that it writes with `format="JSON"`, the file kind `json-stat`, gzip or plain, read whole into a list of one `Cube` by `parse/json_stat.py`; the parser tests read the samples under `tests/fixtures/files/`, those of `sdmx-csv/` and `json-stat/`, the bodies of recorded data queries, and of two of the answers `scripts/refresh_reference.py` reads (`toc/`, `codelist/`), their provenance in its `README.md` (sdk-core ADR-0020); the script's third answer, the Comext base's list of its dataflows in JSON, is read by `models.DataflowCollection`, its recording under `tests/fixtures/dataflow_query/`; its fourth and fifth, the category schemes and the categorisations in SDMX-ML, are read by `_sdmx_ml.py`, their samples under `tests/fixtures/category_scheme_query/` and `tests/fixtures/categorisation_query/`; and at run time one kind of answer, the SDMX-ML structure message of the SDMX 2.1 API's queries for a dataset's structure, read by `_sdmx_ml.py` too, outside `parse/`, which holds the parsers of files alone, with the standard library's `ElementTree`, which refuses a document type declaration (ADR-0001) |
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API.
@@ -83,22 +83,32 @@ since the path alone names the main base's operation (conventions §4, as
 https://github.com/xippios/sdk-eurostat/pull/13 decided).
 CXT_FREE_ISO feeds `partner` too; its `param` is `reporter`, the first of the two in the
 data structures' order.
+Five lists ship beside the codelists. Four come from the main base, their `endpoint` a
+path: the table of contents (`toc`) and its folders (`folders`), cut from one answer, and
+the navigation tree's category schemes (`categories`) and categorisations
+(`categorisations`). The Comext base's list of its dataflows (`comext_dataflows`) has the
+full URL.
 `scripts/refresh_reference.py --only <file> [<file> ...]` refreshes the lists of those
 files (`--only statinfo`) and keeps every other list's file, `lists.json` record and
-provenance row; the index's `fetched` is the latest among all lists.
+provenance row, but `toc` and `folders` are refreshed together, from one request, and
+`categories` and `categorisations` together, from two, whichever is named; the index's
+`fetched` is the latest among all lists.
 
 What Eurostat does that its documentation does not state stands in
 `docs/upstream/OBSERVED.md` once, each note with the probe that showed it: the empty cube
 for a code that matches nothing, the shapes of its refusals and of its asynchronous
 answers, how the Comext base judges a query's size before its dimensions, the page that
-refuses a URL too long, SDMX-CSV's media type, the file that a queued query is answered
-with later, a whole dataset without a key, the cell that `label=both` writes, a codelist's
-one version, the main base's refusal of CXT_FREQ, the English labels of a codelist in
-French or German, the codelists that the Comext base's data structures name, the SOAP
-fault of a structure query, what a Comext dataflow lacks, the Comext base's list of its
-dataflows in JSON, a leaf's empty number of values, the Comext base's HTTP 404 for the
-table of contents and the website's request budget. This section holds what the package
-does with it and cites a note by its heading.
+refuses a URL too long, the two lookups of the Statistics API that are no longer
+supported, SDMX-CSV's media type, the file that a queued query is answered with later, a
+whole dataset without a key, the cell that `label=both` writes, a codelist's one version,
+the main base's refusal of CXT_FREQ, the English labels of a codelist in French or German,
+the codelists that the Comext base's data structures name, the SOAP fault of a structure
+query, what a Comext dataflow lacks, the Comext base's list of its dataflows in JSON, the
+data structure query and the concept scheme query that repeat the dataflow, the category
+schemes and the categorisations beside the table of contents, a leaf's empty number of
+values, its short description, its source and the sub-title it lacks, the Comext base's
+HTTP 404 for the table of contents and the website's request budget. This section holds
+what the package does with it and cites a note by its heading.
 
 `get_data` checks before its request the codes of each filter whose dimension exactly one
 packaged codelist of the dataset's base feeds (`tasks.CHECKED_FILTERS`): a code the
@@ -190,7 +200,12 @@ and each description states the most requests one call sends. `classify` reads a
 on any path, a codelist's too, at HTTP 404 as `NotFoundError` ("A structure query answers
 an unknown dataflow with a SOAP fault"), and at HTTP 400 as `InvalidRequestError` with
 Eurostat's fault, or `NotFoundError` where its faults are all 100, as the user guide's FAQ
-and fault table have them.
+and fault table have them. No task calls `api.sdmx.category_scheme_query` or
+`api.sdmx.categorisation_query`: `scripts/refresh_reference.py` asks them for the
+navigation tree, in SDMX-ML too, and `list_categories` and `list_categorisations` read its
+packaged copies without a request, as https://github.com/xippios/sdk-eurostat/issues/168
+decided ("The category schemes hold a tree that the table of contents lacks"; "The
+categorisations place datasets where the table of contents does not").
 
 Three kinds of fixture beyond the recorded `<wrapper>/<case>.json`:
 
@@ -211,5 +226,9 @@ DS-045409's content constraint answers about 1 MB, over the cap, so
 `scripts/cut_constraint_sample.py` cuts the answer recorded whole by whole elements as it
 has them, every key value but `product`'s, which keeps the codes of CN chapter 12, and marks
 it `sample: true` with the whole answer's `original_bytes` and `sha256` (conventions §10).
-The fixture keeps the recorded request, headers and `recorded_at`, its provenance; a test
-of it asserts shapes, never its sizes.
+`tests/fixtures/category_scheme_query/all.json` and
+`tests/fixtures/categorisation_query/all.json` are two more, of answers of about 1.6 MB and
+24 MB, which `scripts/cut_navigation_samples.py` cuts and marks alike: it keeps the
+category schemes of `KEPT_SCHEMES` and the categorisations in a category of
+`KEPT_TARGETS`, each whole. Each of the three keeps the recorded request, headers and
+`recorded_at`, its provenance; a test of it asserts shapes, never its sizes.
