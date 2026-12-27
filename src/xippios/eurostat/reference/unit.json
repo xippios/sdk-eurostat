@@ -1,7 +1,7 @@
 {
   "param": "unit",
   "endpoint": "sdmx/2.1/codelist/ESTAT/UNIT",
-  "fetched": "2026-12-04T00:17:13Z",
+  "fetched": "2026-12-27T13:09:13Z",
   "records": [
     {
       "code": "TOTAL",
@@ -1798,6 +1798,14 @@
     {
       "code": "RCH_MV12MAVR",
       "label": "Moving 12 months average rate of change"
+    },
+    {
+      "code": "C_RCH_M",
+      "label": "Contribution to monthly rate of change"
+    },
+    {
+      "code": "C_RCH_A",
+      "label": "Contribution to annual rate of change"
     },
     {
       "code": "PC_PNT",

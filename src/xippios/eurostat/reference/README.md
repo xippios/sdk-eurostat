@@ -78,7 +78,7 @@ fetch.
 | `toc.json` | `catalogue/toc/xml` | 2026-12-03T11:28:20Z |
 | `freq.json` | `sdmx/2.1/codelist/ESTAT/FREQ` | 2026-12-03T11:28:21Z |
 | `geo.json` | `sdmx/2.1/codelist/ESTAT/GEO` | 2026-12-03T11:28:24Z |
-| `unit.json` | `sdmx/2.1/codelist/ESTAT/UNIT` | 2026-12-04T00:17:13Z |
+| `unit.json` | `sdmx/2.1/codelist/ESTAT/UNIT` | 2026-12-27T13:09:13Z |
 | `crops.json` | `sdmx/2.1/codelist/ESTAT/CROPS` | 2026-12-03T11:28:29Z |
 | `strucpro.json` | `sdmx/2.1/codelist/ESTAT/STRUCPRO` | 2026-12-03T11:28:35Z |
 | `milkitem.json` | `sdmx/2.1/codelist/ESTAT/MILKITEM` | 2026-12-03T11:28:38Z |
@@ -91,7 +91,7 @@ fetch.
 | `cxt_prodcom2_sold.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_SOLD` | 2026-12-03T11:28:50Z |
 | `cxt_prodcom2_total.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_PRODCOM2_TOTAL` | 2026-12-03T11:28:52Z |
 | `cxt_indicators.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_INDICATORS` | 2026-12-03T11:28:54Z |
-| `cxt_nc.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC` | 2026-12-03T11:28:58Z |
+| `cxt_nc.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC` | 2026-12-27T13:09:29Z |
 | `cxt_free_iso.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO` | 2026-12-03T11:28:58Z |
 | `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-12-03T11:29:02Z |
 | `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T11:29:04Z |

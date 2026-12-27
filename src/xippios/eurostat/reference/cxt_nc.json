@@ -1,7 +1,7 @@
 {
   "param": "product",
   "endpoint": "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC",
-  "fetched": "2026-12-03T11:28:58Z",
+  "fetched": "2026-12-27T13:09:29Z",
   "records": [
     {
       "code": "00",
@@ -1086,6 +1086,14 @@
     {
       "code": "02013000",
       "label": "Fresh or chilled bovine meat, boneless"
+    },
+    {
+      "code": "02013010",
+      "label": "Tenderloin, rib steak, flank steak, sirloin and rump steak, of bovine animals, boneless, fresh or chilled"
+    },
+    {
+      "code": "02013090",
+      "label": "Fresh or chilled bovine meat, boneless (excl. tenderloin, rib steak, flank steak, sirloin and rump steak)"
     },
     {
       "code": "020130XX",
@@ -4933,11 +4941,11 @@
     },
     {
       "code": "03028931",
-      "label": "Fresh or chilled redfish \"Sebastes marinus\""
+      "label": "Fresh or chilled redfish \"Sebastes norvegicus\""
     },
     {
       "code": "03028939",
-      "label": "Fresh or chilled redfish \"Sebastes spp.\" (excl. Sebastes marinus)"
+      "label": "Fresh or chilled redfish \"Sebastes spp.\" (excl. Sebastes norvegicus)"
     },
     {
       "code": "03028940",
@@ -6393,11 +6401,11 @@
     },
     {
       "code": "03038931",
-      "label": "Frozen redfish \"Sebastes marinus\""
+      "label": "Frozen redfish \"Sebastes norvegicus\""
     },
     {
       "code": "03038939",
-      "label": "Frozen redfish \"Sebastes spp.\" (excl. Sebastes marinus)"
+      "label": "Frozen redfish \"Sebastes spp.\" (excl. Sebastes norvegicus)"
     },
     {
       "code": "03038940",
@@ -7181,7 +7189,7 @@
     },
     {
       "code": "03044710",
-      "label": "Fresh or chilled fillets of picked dogfish \"Squalus acanthias\" and catsharks \"Scyliorhinus spp.\""
+      "label": "Fresh or chilled fillets of piked dogfish \"Squalus acanthias\" and catsharks \"Scyliorhinus spp.\""
     },
     {
       "code": "03044720",
@@ -7193,7 +7201,7 @@
     },
     {
       "code": "03044790",
-      "label": "Fresh or chilled fillets of dogfish and other sharks (excl. picked dogfish \"Squalus acanthias\", catsharks \"Scyliorhinus spp.\", porbeagle shark \"Lamna nasus\" and blue shark \"Prionace glauca\")"
+      "label": "Fresh or chilled fillets of dogfish and other sharks (excl. piked dogfish \"Squalus acanthias\", catsharks \"Scyliorhinus spp.\", porbeagle shark \"Lamna nasus\" and blue shark \"Prionace glauca\")"
     },
     {
       "code": "030447XX",
@@ -7297,7 +7305,7 @@
     },
     {
       "code": "03045610",
-      "label": "Fresh or chilled meat, whether or not minced, of picked dogfish \"Squalus acanthias\" and catsharks \"Scyliorhinus spp.\" (excl. fillets)"
+      "label": "Fresh or chilled meat, whether or not minced, of piked dogfish \"Squalus acanthias\" and catsharks \"Scyliorhinus spp.\" (excl. fillets)"
     },
     {
       "code": "03045620",
@@ -7309,7 +7317,7 @@
     },
     {
       "code": "03045690",
-      "label": "Fresh or chilled meat, whether or not minced, of dogfish and other sharks (excl. fillets, picked dogfish \"Squalus acanthias\", catsharks \"Scyliorhinus spp.\", porbeagle shark \"Lamna nasus\" and blue shark \"Prionace glauca\")"
+      "label": "Fresh or chilled meat, whether or not minced, of dogfish and other sharks (excl. fillets, piked dogfish \"Squalus acanthias\", catsharks \"Scyliorhinus spp.\", porbeagle shark \"Lamna nasus\" and blue shark \"Prionace glauca\")"
     },
     {
       "code": "030456XX",
@@ -7649,11 +7657,11 @@
     },
     {
       "code": "03048921",
-      "label": "Frozen fillets of redfish \"Sebastes marinus\""
+      "label": "Frozen fillets of redfish \"Sebastes norvegicus\""
     },
     {
       "code": "03048929",
-      "label": "Frozen fillets of redfish \"Sebastes spp.\" (excl. Sebastes marinus)"
+      "label": "Frozen fillets of redfish \"Sebastes spp.\" (excl. Sebastes norvegicus)"
     },
     {
       "code": "03048930",
@@ -7909,7 +7917,7 @@
     },
     {
       "code": "03049610",
-      "label": "Frozen meat, whether or not minced, of picked dogfish \"Squalus acanthias\" and catsharks \"Scyliorhinus spp.\""
+      "label": "Frozen meat, whether or not minced, of piked dogfish \"Squalus acanthias\" and catsharks \"Scyliorhinus spp.\""
     },
     {
       "code": "03049620",
@@ -7921,7 +7929,7 @@
     },
     {
       "code": "03049690",
-      "label": "Frozen meat, whether or not minced, of dogfish and other sharks (excl. picked dogfish \"Squalus acanthias\", catsharks \"Scyliorhinus spp.\", porbeagle shark \"Lamna nasus\" and blue shark \"Prionace glauca\")"
+      "label": "Frozen meat, whether or not minced, of dogfish and other sharks (excl. piked dogfish \"Squalus acanthias\", catsharks \"Scyliorhinus spp.\", porbeagle shark \"Lamna nasus\" and blue shark \"Prionace glauca\")"
     },
     {
       "code": "030496XX",
@@ -16361,7 +16369,7 @@
     },
     {
       "code": "0810",
-      "label": "Fresh strawberries, raspberries, blackberries, back, white or red currants, gooseberries and other edible fruits (excl. nuts, bananas, dates, figs, pineapples, avocados, guavas, mangoes, mangosteens, papaws \"papayas\", citrus fruit, grapes, melons, apples, pears, quinces, apricots, cherries, peaches, plums and sloes)"
+      "label": "Fresh strawberries, raspberries, blackberries, black, white or red currants, gooseberries and other edible fruits (excl. nuts, bananas, dates, figs, pineapples, avocados, guavas, mangoes, mangosteens, papaws \"papayas\", citrus fruit, grapes, melons, apples, pears, quinces, apricots, cherries, peaches, plums and sloes)"
     },
     {
       "code": "081010",
@@ -23097,11 +23105,11 @@
     },
     {
       "code": "15159059",
-      "label": "Crude fixed vegetable fats and oils, in immediate packings of a content of > 1 kg, or crude, liquid (excl. those for technical or industrial uses; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut, palm kernel, babassu, rubsen, mustard seed, linseed, maize germ, castor, tung, sesame, jojoba or oiticica oil; myrtle wax, japan wax and tobacco seed oil)(2022-2500);Crude fixed vegetable fats and oils, in immediate packings of a content of > 1 kg, or crude, liquid (excl. those for technical or industrial uses; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut, palm kernel, babassu, rubsen, mustard seed, linseed, maize germ, castor, tung, sesame, jojoba or oiticica oil; myrtle wax, japan wax and tobacco seed oil)(1988-2021)"
+      "label": "Crude fixed vegetable fats and oils, in immediate packings of a content of > 1 kg, or crude, liquid (excl. those for technical or industrial uses; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut \"copra\", palm kernel, babassu, rape, colza, mustard, linseed, maize \"corn\", castor, tung, sesame, jojoba and oiticica oil; myrtle wax, japan wax, tobacco seed oil and microbial oils)(2022-2500);Crude fixed vegetable fats and oils, in immediate packings of a content of > 1 kg, or crude, liquid (excl. those for technical or industrial uses; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut, palm kernel, babassu, rubsen, mustard seed, linseed, maize germ, castor, tung, sesame, jojoba or oiticica oil; myrtle wax, japan wax and tobacco seed oil)(1988-2021)"
     },
     {
       "code": "15159060",
-      "label": "Vegetable fats and oils and their fractions, whether or not refined (excl. chemically modified) for technical or industrial uses (excl. for the manufacture of foodstuffs; crude fats and oils; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut, palm kernel, babassu, rubsen, mustard seed, linseed, maize germ, castor, tung, sesame, jojoba or oiticica oil; myrtle wax, japan wax and tobacco seed oil)(2022-2500);Vegetable fats and oils and their fractions, whether or not refined (excl. chemically modified) for technical or industrial uses (excl. for the manufacture of foodstuffs; crude fats and oils; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut, palm kernel, babassu, rubsen, mustard seed, linseed, maize germ, castor, tung, sesame, jojoba or oiticica oil; myrtle wax, japan wax and tobacco seed oil)(1988-2021)"
+      "label": "Vegetable fats and oils and their fractions, whether or not refined (excl. chemically modified) for technical or industrial uses (excl. for the manufacture of foodstuffs; crude fats and oils; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut \"copra\", palm kernel, babassu, rape, colza, mustard, linseed, maize \"corn\", castor, tung, sesame, jojoba and oiticica oil; myrtle wax, japan wax tobacco seed oil and microbial oils)(2022-2500);Vegetable fats and oils and their fractions, whether or not refined (excl. chemically modified) for technical or industrial uses (excl. for the manufacture of foodstuffs; crude fats and oils; soya-bean, peanut, olive, palm, sunflower, safflower, cotton-seed, coconut, palm kernel, babassu, rubsen, mustard seed, linseed, maize germ, castor, tung, sesame, jojoba or oiticica oil; myrtle wax, japan wax and tobacco seed oil)(1988-2021)"
     },
     {
       "code": "15159091",
@@ -23877,7 +23885,7 @@
     },
     {
       "code": "16024950",
-      "label": "Prepared or preserved meat, offal and mixtures of domestic swine containing < 40% meat or offal of any kind and fats of any kind (excl. sausages and similar products, homogenised preparations for put up retail sale as infant food or for dietetic purposes, in containers of a net weight of <= 250 g, preparations of liver and meat extracts and juices)"
+      "label": "Prepared or preserved meat, offal and mixtures of domestic swine containing < 40% meat or offal of any kind and fats of any kind (excl. sausages and similar products, homogenised preparations put up for retail sale as infant food or for dietetic purposes, in containers of a net weight of <= 250 g, preparations of liver and meat extracts and juices)"
     },
     {
       "code": "16024990",
@@ -24929,7 +24937,7 @@
     },
     {
       "code": "17023050",
-      "label": "Glucose \"dextrose\" in the form of white crystalline powder, whether or not agglomerated, not containing fructose or containing in the dry state < 20% by weight of glucose (excl. isoglucose)"
+      "label": "Glucose \"dextrose\" in the form of white crystalline powder, whether or not agglomerated, not containing fructose or containing in the dry state < 20% by weight of fructose (excl. isoglucose)"
     },
     {
       "code": "17023051",
@@ -26105,7 +26113,7 @@
     },
     {
       "code": "19059030",
-      "label": "Bread, not containing added honey, eggs, cheese or fruit, whether or not containing in the dry state <= 5% by weight of either sugars or fats"
+      "label": "Bread, not containing added honey, eggs, cheese or fruit, and containing by weight in the dry state <= 5% of sugars and <= 5% of fats"
     },
     {
       "code": "19059040",
@@ -26781,7 +26789,7 @@
     },
     {
       "code": "20059910",
-      "label": "Fruit of genus capsicum, prepared or preserved otherwise than by vinegar or acetic acid (excl. sweet peppers and pimentos and frozen)"
+      "label": "Fruit of the genus Capsicum, prepared or preserved otherwise than by vinegar or acetic acid, not frozen (excl. sweet peppers and pimentos)"
     },
     {
       "code": "20059920",
@@ -27289,7 +27297,7 @@
     },
     {
       "code": "20085011",
-      "label": "Apricots, prepared or preserved, containing added spirit, with sugar content of > 13% and actual alcoholic strength of <= 11,85% mas, in immediate packings of a net content of of > 1 kg"
+      "label": "Apricots, prepared or preserved, containing added spirit, with sugar content of > 13% and actual alcoholic strength of <= 11,85% mas, in immediate packings of a net content of > 1 kg"
     },
     {
       "code": "20085019",
@@ -27309,7 +27317,7 @@
     },
     {
       "code": "20085059",
-      "label": "Apricots, prepared or preserved, containing added spirit, in immediate packings of a net content of <= 1 kg (excl. sugar content of> 15%)"
+      "label": "Apricots, prepared or preserved, containing added spirit, in immediate packings of a net content of <= 1 kg (excl. with sugar content of > 15% by weight)"
     },
     {
       "code": "20085061",
@@ -31021,7 +31029,7 @@
     },
     {
       "code": "22089033",
-      "label": "Plum, pear or cherry spirit, in containers holding <= 2 l"
+      "label": "Plum, pear or cherry spirit, in containers holding <= 2 l (excl. liqueurs)"
     },
     {
       "code": "22089035",
@@ -31029,7 +31037,7 @@
     },
     {
       "code": "22089038",
-      "label": "Plum, pear or cherry spirit, in containers holding > 2 l"
+      "label": "Plum, pear or cherry spirit, in containers holding > 2 l (excl. liqueurs)"
     },
     {
       "code": "22089039",
@@ -31909,7 +31917,7 @@
     },
     {
       "code": "23099091",
-      "label": "Beef-pulp with added molasses of a kind used in animal feeding"
+      "label": "Beet-pulp with added molasses, of a kind used in animal feeding"
     },
     {
       "code": "23099093",
@@ -34953,7 +34961,7 @@
     },
     {
       "code": "26204000",
-      "label": "Slag, as and residues containing mainly aluminium"
+      "label": "Slag, ash and residues containing mainly aluminium"
     },
     {
       "code": "262040XX",
@@ -40633,7 +40641,7 @@
     },
     {
       "code": "28443061",
-      "label": "Bars, rods, angles, shapes and sections, sheets and strips, of thorium {Euratom}"
+      "label": "Thorium, worked into bars, rods, angles, shapes and sections, sheets and strips {Euratom}"
     },
     {
       "code": "28443069",
@@ -43437,7 +43445,7 @@
     },
     {
       "code": "290559",
-      "label": "Halogenated, sulphonated, nitrated or nitrosated derivatives or acyclic alcohols (excl. ethchlorvynol (INN))"
+      "label": "Halogenated, sulphonated, nitrated or nitrosated derivatives of acyclic alcohols (excl. ethchlorvynol \"INN\")"
     },
     {
       "code": "29055910",
@@ -50249,7 +50257,7 @@
     },
     {
       "code": "29397990",
-      "label": "Vegetal alkaloids, natural or reproduced by synthesis, and their salts, ethers, esters and other derivatives (excl. alkaloids of opium, alkaloids of cinchons, theophylline, aminophylline \"theophylline-ethylenediamine\" alkaloids of rye ergot and their salts and derivatives, cocaine, ecgonine, levometamfetamine, metamfetamine (INN), metamfetamine racemate, and salts, esters and other derivatives thereof, caffeine and ephedrines, and their salts, nicotine and its salts, ethers, esters and other derivatives thereof)(2022-2500);Vegetal alkaloids, natural or reproduced by synthesis, and their salts, ethers, esters and other derivatives (excl. alkaloids of opium, alkaloids of cinchons, theophylline, aminophylline \"theophylline-ethylenediamine\" alkaloids of rye ergot and their salts and derivatives, cocaine, ecgonine, levometamfetamine, metamfetamine (INN), metamfetamine racemate, and salts, esters and other derivatives thereof, caffeine and ephedrines, and their salts, nicotine and its salts, ethers, esters and other derivatives thereof)(2018-2021)"
+      "label": "Vegetal alkaloids, natural or reproduced by synthesis, and their salts, ethers, esters and other derivatives (excl. alkaloids of opium, alkaloids of cinchons, theophylline, aminophylline \"theophylline-ethylenediamine\" alkaloids of rye ergot and their salts and derivatives, cocaine, ecgonine, levometamfetamine, metamfetamine \"INN\", metamfetamine racemate, and salts, esters and other derivatives thereof, caffeine and ephedrines, and their salts, nicotine and its salts, ethers, esters and other derivatives thereof)(2022-2500);Vegetal alkaloids, natural or reproduced by synthesis, and their salts, ethers, esters and other derivatives (excl. alkaloids of opium, alkaloids of cinchons, theophylline, aminophylline \"theophylline-ethylenediamine\" alkaloids of rye ergot and their salts and derivatives, cocaine, ecgonine, levometamfetamine, metamfetamine (INN), metamfetamine racemate, and salts, esters and other derivatives thereof, caffeine and ephedrines, and their salts, nicotine and its salts, ethers, esters and other derivatives thereof)(2018-2021)"
     },
     {
       "code": "293979XX",
@@ -52961,7 +52969,7 @@
     },
     {
       "code": "32072090",
-      "label": "Vitrifiable enamels and glazes and similar preparations (excl. englobes)"
+      "label": "Vitrifiable enamels and glazes and similar preparations (excl. engobes)"
     },
     {
       "code": "320720XX",
@@ -53609,7 +53617,7 @@
     },
     {
       "code": "33011920",
-      "label": "Terpenic essential oils of citrus fruit, incl. concretes and absolutes (excl. those of seet and bitter orange and lemon)"
+      "label": "Terpenic essential oils of citrus fruit, incl. concretes and absolutes (excl. those of sweet and bitter orange and lemon)"
     },
     {
       "code": "33011980",
@@ -60468,6 +60476,14 @@
       "label": "Poly\"ethylene terephthalate\", in primary forms, having a viscosity number of >= 78 ml/g"
     },
     {
+      "code": "39076110",
+      "label": "Poly\"ethylene terephthalate\", in the form of flakes, having a viscosity number of >= 78 ml/g"
+    },
+    {
+      "code": "39076190",
+      "label": "Poly\"ethylene terephthalate\", in primary forms, having a viscosity number of >= 78 ml/g (excl. in the form of flakes)"
+    },
+    {
       "code": "390761XX",
       "label": "Trade of  subheading 390761, not elsewhere specified"
     },
@@ -60478,6 +60494,14 @@
     {
       "code": "39076900",
       "label": "Poly\"ethylene terephthalate\", in primary forms, having a viscosity number of < 78 ml/g"
+    },
+    {
+      "code": "39076910",
+      "label": "Poly\"ethylene terephthalate\", in the form of flakes, having a viscosity number of < 78 ml/g"
+    },
+    {
+      "code": "39076990",
+      "label": "Poly\"ethylene terephthalate\", in primary forms, having a viscosity number of < 78 ml/g (excl. in the form of flakes)"
     },
     {
       "code": "390769XX",
@@ -60845,7 +60869,7 @@
     },
     {
       "code": "39119092",
-      "label": "Hydrogenated copolymers of vinyltoluene and alfa-methylstyrene, and copolymer of p-cresol and divinylbenzene, in the form of a solution in N,N-dimethylacetamide containing by weight 50 % or more of polymer, produced by chemical synthesis, in primary forms"
+      "label": "Hydrogenated copolymers of vinyltoluene and alfa-methylstyrene, and copolymer of p-cresol and divinylbenzene, in the form of a solution in N,N-dimethylacetamide containing by weight 50 % or more of polymer, produced by chemical synthesis, in primary forms"
     },
     {
       "code": "39119093",
@@ -60921,7 +60945,7 @@
     },
     {
       "code": "39122019",
-      "label": "Non-plasticised cellulose nitrates, in primary forms (excl. collodions and colloidin)"
+      "label": "Non-plasticised cellulose nitrates, in primary forms (excl. collodions and celloidin)"
     },
     {
       "code": "39122090",
@@ -66653,7 +66677,7 @@
     },
     {
       "code": "4203",
-      "label": "Articles of apparel and clothing accessories, of leather or composition leather (excl. footware and headgear and parts thereof, and goods of chapter 95, e.g. shin guards, fencing masks)"
+      "label": "Articles of apparel and clothing accessories, of leather or composition leather (excl. footwear and headgear and parts thereof, and goods of chapter 95, e.g. shin guards, fencing masks)"
     },
     {
       "code": "420310",
@@ -66661,7 +66685,7 @@
     },
     {
       "code": "42031000",
-      "label": "Articles of apparel, of leather or composition leather (excl. clothing accessories, footware and headgear and parts thereof, and goods of chapter 95, e.g. shin guards, fencing masks)"
+      "label": "Articles of apparel, of leather or composition leather (excl. clothing accessories, footwear and headgear and parts thereof, and goods of chapter 95, e.g. shin guards, fencing masks)"
     },
     {
       "code": "420310XX",
@@ -66721,7 +66745,7 @@
     },
     {
       "code": "42034000",
-      "label": "Clothing accessories of leather or composition leather (excl. gloves, mittens and mitts, belts, bandoliers, footware and headgear and parts thereof, and goods of chapter 95 {e.g. shin guards, fencing masks})"
+      "label": "Clothing accessories of leather or composition leather (excl. gloves, mittens and mitts, belts, bandoliers, footwear and headgear and parts thereof, and goods of chapter 95 {e.g. shin guards, fencing masks})"
     },
     {
       "code": "420340XX",
@@ -66769,7 +66793,7 @@
     },
     {
       "code": "420500",
-      "label": "Articles of leather or composition leather (excl. saddlery and harness bags; cases and similar containers; apparel and clothing accessories; whips, riding-crops and similar of heading 6602; furniture; lighting appliances; toys; games; sports articles; buttons and parts thereof; cuff links, bracelets or other imitation jewellery; made-up articles of netting of heading 5608; and articles of plaiting materials)"
+      "label": "Articles of leather or composition leather (excl. saddlery and harness; cases and similar containers; apparel and clothing accessories; whips, riding-crops and similar of heading 6602; furniture; lighting appliances; toys; games; sports articles; buttons and parts thereof; cuff links, bracelets or other imitation jewellery; made-up articles of netting of heading 5608; and articles of plaiting materials)"
     },
     {
       "code": "42050000",
@@ -66785,7 +66809,7 @@
     },
     {
       "code": "42050090",
-      "label": "Articles of leather or composition leather (excl. saddlery and harness bags; cases and similar containers; apparel and clothing accessories; articles for technical uses; whips, riding-crops and similar of heading 6602; furniture; lighting appliances; toys; games; sports articles; buttons and parts thereof; cuff links, bracelets or other imitation jewellery; made-up articles of netting of heading 5608; and articles of plaiting materials)"
+      "label": "Articles of leather or composition leather (excl. saddlery and harness; cases and similar containers; apparel and clothing accessories; articles for technical uses; whips, riding-crops and similar of heading 6602; furniture; lighting appliances; toys; games; sports articles; buttons and parts thereof; cuff links, bracelets or other imitation jewellery; made-up articles of netting of heading 5608; and articles of plaiting materials)"
     },
     {
       "code": "420500XX",
@@ -67057,7 +67081,7 @@
     },
     {
       "code": "43018000",
-      "label": "Raw furskins, whole, with or without heads, tails or paws (excl. those of mink, lamb - Astrachan, Caracul, Persian, Broadtail and similar, and Indian, Chinese, Mongolian or Tibetan - and fox)"
+      "label": "Raw furskins, whole, with or without heads, tails or paws (excl. those of mink, lamb - Astrakhan, Caracul, Persian, Broadtail and similar, and Indian, Chinese, Mongolian or Tibetan - and fox)"
     },
     {
       "code": "43018010",
@@ -67153,7 +67177,7 @@
     },
     {
       "code": "430219",
-      "label": "Tanned or dressed furskins, whole, with or without heads, tails or paws, not assembled (excl. those of mink, Astrachan, Caracul, Persian, Broadtail or similar lamb, and Indian, Chinese, Mongolian or Tibetan lamb)"
+      "label": "Tanned or dressed furskins, whole, with or without heads, tails or paws, not assembled (excl. those of mink, Astrakhan, Caracul, Persian, Broadtail or similar lamb, and Indian, Chinese, Mongolian or Tibetan lamb)"
     },
     {
       "code": "43021910",
@@ -67664,6 +67688,14 @@
       "label": "Bark and wood production waste, scrap, rejects and residues, not agglomerated (excl. sawdust)"
     },
     {
+      "code": "44014920",
+      "label": "Bark"
+    },
+    {
+      "code": "44014930",
+      "label": "Wood production waste, scrap, rejects and residues, not agglomerated (excl. sawdust and bark)"
+    },
+    {
       "code": "44014990",
       "label": "Wood waste and scrap, not agglomerated (excl. sawdust, bark and production waste, scrap, rejects and residues)"
     },
@@ -68093,15 +68125,15 @@
     },
     {
       "code": "44039100",
-      "label": "Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives)(2017-2500);Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives)(1988-2001)"
+      "label": "Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives)(2017-2026);Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives)(1988-2001)"
     },
     {
       "code": "44039110",
-      "label": "Sawlogs of oak \"Quercus spp.\", whether or not stripped of bark or sapwood, or roughly squared"
+      "label": "Sawlogs of oak \"Quercus spp.\", whether or not stripped of bark or sapwood, or roughly squared(2027-2500);Sawlogs of oak \"Quercus spp.\", whether or not stripped of bark or sapwood, or roughly squared(2002-2016)"
     },
     {
       "code": "44039190",
-      "label": "Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. sawlogs; rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives)"
+      "label": "Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives; sawlogs)(2027-2500);Oak \"Quercus spp.\" in the rough, whether or not stripped of bark or sapwood, or roughly squared (excl. sawlogs; rough-cut wood for walking sticks, umbrellas, tool shafts and the like; wood in the form of railway sleepers; wood cut into boards or beams, etc.; wood treated with paint, stains, creosote or other preservatives)(2002-2016)"
     },
     {
       "code": "440391XX",
@@ -68134,6 +68166,14 @@
     {
       "code": "44039300",
       "label": "Beech \"Fagus spp.\" in the rough, of which the smallest cross-sectional dimension is =>15 cm, whether or not stripped of bark or sapwood, or roughly squared (excl. wood in the form of railway sleepers; wood cut into beams, etc.; wood treated with paint, stains, creosote or other preservatives)"
+    },
+    {
+      "code": "44039310",
+      "label": "Sawlogs of beech \"Fagus spp.\", of which the smallest cross-sectional dimension is =>15 cm, whether or not stripped of bark or sapwood, or roughly squared"
+    },
+    {
+      "code": "44039390",
+      "label": "Beech \"Fagus spp.\" in the rough, of which the smallest cross-sectional dimension is =>15 cm, whether or not stripped of bark or sapwood, or roughly squared (excl. wood in the form of railway sleepers; wood cut into beams, etc.; wood treated with paint, stains, creosote or other preservatives; sawlogs)"
     },
     {
       "code": "440393XX",
@@ -69645,7 +69685,7 @@
     },
     {
       "code": "44101210",
-      "label": "Oriented strand \"OSB\", of wood, unworked or not further worked than sanded"
+      "label": "Oriented strand board \"OSB\", of wood, unworked or not further worked than sanded"
     },
     {
       "code": "44101290",
@@ -71605,7 +71645,7 @@
     },
     {
       "code": "4503",
-      "label": "Articles of natural cork (excl. cork in square or rectangular blocks, plates, sheets or strips; sharp-edged blanks for corks or stoppers; footware and parts thereof; insoles, whether or not removable; headgear and parts thereof; plugs and dividers for shotgun cartridges; toys, games and sports equipment and parts thereof)"
+      "label": "Articles of natural cork (excl. cork in square or rectangular blocks, plates, sheets or strips; sharp-edged blanks for corks or stoppers; footwear and parts thereof; insoles, whether or not removable; headgear and parts thereof; plugs and dividers for shotgun cartridges; toys, games and sports equipment and parts thereof)"
     },
     {
       "code": "450310",
@@ -71633,7 +71673,7 @@
     },
     {
       "code": "45039000",
-      "label": "Articles of natural cork (excl. cork in square or rectangular blocks, plates, sheets or strips; corks, stoppers and cork blanks; footware and parts thereof; insoles, whether or not removable; headgear and parts thereof; plugs and dividers for shotgun cartridges; toys, games and sports equipment and parts thereof)"
+      "label": "Articles of natural cork (excl. cork in square or rectangular blocks, plates, sheets or strips; corks, stoppers and cork blanks; footwear and parts thereof; insoles, whether or not removable; headgear and parts thereof; plugs and dividers for shotgun cartridges; toys, games and sports equipment and parts thereof)"
     },
     {
       "code": "450390XX",
@@ -71809,7 +71849,7 @@
     },
     {
       "code": "4601",
-      "label": "Plaits and similar products of plaiting materials, whether or not assembled into strips; plaiting materials, plaits and similar products of plaiting materials, flat-woven or bound together in parallel, whether or not having the appearance of finished articles, e.g. mats, matting, screens (excl. wallcoverings of heading 4814; twine, cord and rope; parts of footware or headgear)"
+      "label": "Plaits and similar products of plaiting materials, whether or not assembled into strips; plaiting materials, plaits and similar products of plaiting materials, flat-woven or bound together in parallel, whether or not having the appearance of finished articles, e.g. mats, matting, screens (excl. wallcoverings of heading 4814; twine, cord and rope; parts of footwear or headgear)"
     },
     {
       "code": "460110",
@@ -72521,7 +72561,7 @@
     },
     {
       "code": "470790",
-      "label": "Recovered \"waste and scrap\" paper or paperboard, incl. unsorted waste and scrap (excl. waste and scrap of unbleached kraft paper or kraft paperboard, or of corrugated paper or corrugated paperboard, that of paper or paperboard made mainly of bleached chemical pulp not colured in the mass, that of paper or paperboard made mainly of mechanical pulp, and paper wool)"
+      "label": "Recovered \"waste and scrap\" paper or paperboard, incl. unsorted waste and scrap (excl. waste and scrap of unbleached kraft paper or kraft paperboard, or of corrugated paper or corrugated paperboard, that of paper or paperboard made mainly of bleached chemical pulp not coloured in the mass, that of paper or paperboard made mainly of mechanical pulp, and paper wool)"
     },
     {
       "code": "47079010",
@@ -72529,7 +72569,7 @@
     },
     {
       "code": "47079090",
-      "label": "Sorted, recovered \"waste and scrap\" paper or paperboard (excl. waste and scrap of unbleached kraft paper or kraft paperboard, or of corrugated paper or corrugated paperboard, that of paper or paperboard made mainly of bleached chemical pulp not colured in the mass, that of paper or paperboard made mainly of mechanical pulp, and paper wool)"
+      "label": "Sorted, recovered \"waste and scrap\" paper or paperboard (excl. waste and scrap of unbleached kraft paper or kraft paperboard, or of corrugated paper or corrugated paperboard, that of paper or paperboard made mainly of bleached chemical pulp not coloured in the mass, that of paper or paperboard made mainly of mechanical pulp, and paper wool)"
     },
     {
       "code": "470790XX",
@@ -75205,7 +75245,7 @@
     },
     {
       "code": "4823",
-      "label": "Paper, paperboard, cellulose wadding and webs of cellulose fibres, in strips or rolls of a width <= 36 cm, in rectangular or square sheets of which no side > 36 cm in the unfolded state, or cut to shape other than rectangular or square, and articles of paper pulp, paper, paperboard, cellulose wadding or webs or cellulose fibres, n.e.s."
+      "label": "Paper, paperboard, cellulose wadding and webs of cellulose fibres, in strips or rolls of a width <= 36 cm, in rectangular or square sheets of which no side > 36 cm in the unfolded state, or cut to shape other than rectangular or square, and articles of paper pulp, paper, paperboard, cellulose wadding or webs of cellulose fibres, n.e.s."
     },
     {
       "code": "482311",
@@ -75933,7 +75973,7 @@
     },
     {
       "code": "49100000",
-      "label": "Calendars of any kinds, printed, incl. calendars blocks"
+      "label": "Calendars of any kind, printed, incl. calendars blocks"
     },
     {
       "code": "491000XX",
@@ -77145,7 +77185,7 @@
     },
     {
       "code": "51111900",
-      "label": "Woven fabrics containing >= 85% carded wool or carded fine animal hair by weight and weighing > 300 g/m² (excl. fabrics for technical uses specificed in heading 5911)"
+      "label": "Woven fabrics containing >= 85% carded wool or carded fine animal hair by weight and weighing > 300 g/m² (excl. fabrics for technical uses specified in heading 5911)"
     },
     {
       "code": "51111910",
@@ -78217,7 +78257,7 @@
     },
     {
       "code": "52064100",
-      "label": "Multiple \"folded\" or cabled cotton yarn containing predominantly, but < 85% cotton by weight, of combed fibres and with a linear density of >= 714,29 decitex \"< MN 14\" per single yarn (excl. sewing thread and yarn put up for retail sale)"
+      "label": "Multiple \"folded\" or cabled cotton yarn containing predominantly, but < 85% cotton by weight, of combed fibres and with a linear density of >= 714,29 decitex \"<= MN 14\" per single yarn (excl. sewing thread and yarn put up for retail sale)"
     },
     {
       "code": "520641XX",
@@ -81153,7 +81193,7 @@
     },
     {
       "code": "54050000",
-      "label": "Artificial monofilament of >= 67 decitex and with a cross sectional dimension of <= 1 mm; strip and the like, e.g. artificial straw, of synthetic textile material, with an apparent width of <= 5 mm"
+      "label": "Artificial monofilament of >= 67 decitex and with the biggest cross-sectional dimension of <= 1 mm; strip and the like, e.g. artificial straw, of artificial textile materials, of an apparent width of <= 5 mm"
     },
     {
       "code": "540500XX",
@@ -98305,7 +98345,7 @@
     },
     {
       "code": "70023200",
-      "label": "Tubes of glass having a linear coefficient of expansion <= 5 x 10-6 per kelvin within a temperature range of 0°C to 300°C, unworked (excl. tubes of glass having a linear coefficient of expansion <= 5 x 10-6 per kelvin within a temperature range of 0°C to 300°C)"
+      "label": "Tubes of glass having a linear coefficient of expansion <= 5 x 10-6 per kelvin within a temperature range of 0°C to 300°C, unworked (excl. of fused quartz or other fused silica)"
     },
     {
       "code": "700232XX",
@@ -100285,11 +100325,11 @@
     },
     {
       "code": "70200007",
-      "label": "Unfinished glass inners, for vacuum flasks or for other vacuum vessels, unfinished"
+      "label": "Glass inners, for vacuum flasks or for other vacuum vessels, unfinished"
     },
     {
       "code": "70200008",
-      "label": "Finished glass inners, for vacuum flasks or for other vacuum vessels, finished"
+      "label": "Glass inners, for vacuum flasks or for other vacuum vessels, finished"
     },
     {
       "code": "70200010",
@@ -102156,6 +102196,14 @@
       "label": "Turnings, shavings, chips, milling waste, sawdust and filings, of iron or steel, whether or not in bundles (excl. such items of cast iron, alloy steel or tinned iron or steel)"
     },
     {
+      "code": "72044111",
+      "label": "Turnings, shavings, chips, milling waste, sawdust and filings, of iron or steel, whether or not in bundles, containing a combined weight of =>5 % of neodymium or praseodymium (excl. of cast iron, alloy steel or tinned iron or steel)"
+    },
+    {
+      "code": "72044119",
+      "label": "Turnings, shavings, chips, milling waste, sawdust and filings, of iron or steel, whether or not in bundles (excl. of cast iron, alloy steel or tinned iron or steel, or containing a combined weight of =>5 % of neodymium or praseodymium)"
+    },
+    {
       "code": "72044191",
       "label": "Trimmings and stampings, of iron or steel, in bundles (excl. such items of cast iron, alloy steel or tinned iron or steel)"
     },
@@ -102345,7 +102393,7 @@
     },
     {
       "code": "72071210",
-      "label": "Semi-finished products of iron or non-alloy steel, containing by weight < 0,25 of carbon, of rectangular \"other than square\" cross-section, the width measuring >= twice the thickness, rolled or obtained by continuous casting"
+      "label": "Semi-finished products of iron or non-alloy steel, containing by weight < 0,25 % of carbon, of rectangular \"other than square\" cross-section, the width measuring >= twice the thickness, rolled or obtained by continuous casting"
     },
     {
       "code": "72071211",
@@ -102441,7 +102489,7 @@
     },
     {
       "code": "72072032",
-      "label": "Semi-finished products of iron or non-alloy steel, containing by weight >= 0,25 of carbon, of rectangular \"other than square\" cross-section, the width measuring >= twice the thickness, rolled or obtained by continuous casting"
+      "label": "Semi-finished products of iron or non-alloy steel, containing by weight >= 0,25 % of carbon, of rectangular \"other than square\" cross-section, the width measuring >= twice the thickness, rolled or obtained by continuous casting"
     },
     {
       "code": "72072033",
@@ -103105,7 +103153,7 @@
     },
     {
       "code": "72085299",
-      "label": "Flat-rolled products of iron or non-alloy steel, of a width of < 2.050 mm but >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 4,75 mm but <= 10 mm, without patterns in relief (excl. rolled on four faces or in a closed bow pass of a width <= 1.250 mm)(2005-2500);Flat-rolled products of iron or non-alloy steel, of a width of < 2050 mm but >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 4,75 mm but <= 10 mm, without patterns in relief (excl. \"wide flats\")(1996-2003)"
+      "label": "Flat-rolled products of iron or non-alloy steel, of a width of < 2.050 mm but >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 4,75 mm but <= 10 mm, without patterns in relief (excl. rolled on four faces or in a closed box pass of a width <= 1.250 mm)(2005-2500);Flat-rolled products of iron or non-alloy steel, of a width of < 2050 mm but >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 4,75 mm but <= 10 mm, without patterns in relief (excl. \"wide flats\")(1996-2003)"
     },
     {
       "code": "720852XX",
@@ -103125,7 +103173,7 @@
     },
     {
       "code": "72085390",
-      "label": "Flat-rolled products of iron or non-alloy steel, of a width of >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 3 mm but < 4,75 mm, without patterns in relief (excl. rolled on four faces or in a closed bow pass of a width <= 1.250 mm and of a thickness of >= 4 mm)(2005-2500);Flat-rolled products of iron or non-alloy steel, of a width of >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 3 mm but < 4,75 mm, without patterns in relief (excl. \"wide flats\")(1996-2003)"
+      "label": "Flat-rolled products of iron or non-alloy steel, of a width of >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 3 mm but < 4,75 mm, without patterns in relief (excl. rolled on four faces or in a closed box pass of a width <= 1.250 mm and of a thickness of >= 4 mm)(2005-2500);Flat-rolled products of iron or non-alloy steel, of a width of >= 600 mm, not in coils, simply hot-rolled, not clad, plated or coated, of a thickness of >= 3 mm but < 4,75 mm, without patterns in relief (excl. \"wide flats\")(1996-2003)"
     },
     {
       "code": "720853XX",
@@ -103945,7 +103993,7 @@
     },
     {
       "code": "72109080",
-      "label": "Flat-rolled products of iron or non-alloy steel, hot-rolled or cold-rolled \"cold-reduced\", of a width of >= 600 mm, plated or coated (excl. plated or coated with thin, lead \"incl. terne-plate\", zinc, aluminium, chromium, chromium oxides, plastics, platinum, painted or varnished, clad and tinned and printed)"
+      "label": "Flat-rolled products of iron or non-alloy steel, hot-rolled or cold-rolled \"cold-reduced\", of a width of >= 600 mm, plated or coated (excl. plated or coated with tin, lead \"incl. terne-plate\", zinc, aluminium, chromium, chromium oxides, plastics, platinum, painted or varnished, clad and tinned and printed)"
     },
     {
       "code": "72109090",
@@ -104793,7 +104841,7 @@
     },
     {
       "code": "72142000",
-      "label": "Bars and rods, of iron or non-alloy steel, with indentations, ribs, groves or other deformations produced during the rolling process"
+      "label": "Bars and rods, of iron or non-alloy steel, with indentations, ribs, grooves or other deformations produced during the rolling process"
     },
     {
       "code": "721420XX",
@@ -104929,7 +104977,7 @@
     },
     {
       "code": "72149931",
-      "label": "Bars and rods of iron or non-alloy steel, only hot-rolled, hot-drawn or hot-extruded, containing < 0,25% of carbon, of circular cross-section, of a maximum diameter of >= 80 mm (other than of free-cutting steel, smooth bars and rods, for reinfoced concrete, or bars and rods containing indentations, ribs, grooves or other deformations produced during the rolling process, or wound after rolling)"
+      "label": "Bars and rods of iron or non-alloy steel, only hot-rolled, hot-drawn or hot-extruded, containing < 0,25% of carbon, of circular cross-section, of a maximum diameter of >= 80 mm (other than of free-cutting steel, smooth bars and rods, for reinforced concrete, or bars and rods containing indentations, ribs, grooves or other deformations produced during the rolling process, or wound after rolling)"
     },
     {
       "code": "72149939",
@@ -104965,7 +105013,7 @@
     },
     {
       "code": "72149995",
-      "label": "Bars and rods of iron or non-alloy steel, only hot-rolled, only hot-drawn or only hot-extruded, containing by weight >= 0,25% carbon, of square or of other than rectangular or circular cross-section (excl. indentations, ribs, grooves or other deformations produced during the rolling process, twisted fter rolling, and of free-cutting steel)"
+      "label": "Bars and rods of iron or non-alloy steel, only hot-rolled, only hot-drawn or only hot-extruded, containing by weight >= 0,25% carbon, of square or of other than rectangular or circular cross-section (excl. indentations, ribs, grooves or other deformations produced during the rolling process, twisted after rolling, and of free-cutting steel)"
     },
     {
       "code": "721499XX",
@@ -105221,7 +105269,7 @@
     },
     {
       "code": "721640",
-      "label": "L sections of iron or non-alloy steel, not further worked than hot-rolled, hot-drawn or hot-extruded, of a height >= 80 mm"
+      "label": "L or T sections of iron or non-alloy steel, not further worked than hot-rolled, hot-drawn or extruded, of a height >= 80 mm"
     },
     {
       "code": "72164010",
@@ -105361,7 +105409,7 @@
     },
     {
       "code": "72169110",
-      "label": "Sheets sheets of iron or non-alloy steel, cold-formed or cold finished, profiled \"ribbed\""
+      "label": "Sheets of iron or non-alloy steel, cold-formed or cold finished, profiled \"ribbed\""
     },
     {
       "code": "72169130",
@@ -105701,7 +105749,7 @@
     },
     {
       "code": "72179050",
-      "label": "Wire of iron or non-alloy steel, in coils, containing by weight >= 0,25% but < 0,6% carbon, plated or coated (excl. products plated or coated with with base metals, and bars and rods)"
+      "label": "Wire of iron or non-alloy steel, in coils, containing by weight >= 0,25% but < 0,6% carbon, plated or coated (excl. products plated or coated with base metals, and bars and rods)"
     },
     {
       "code": "72179090",
@@ -105793,7 +105841,7 @@
     },
     {
       "code": "72189180",
-      "label": "Semi-finished products of stainless steel, of rectangular \"other than square\" cross-section, containing by weight < 2,5 nickel"
+      "label": "Semi-finished products of stainless steel, of rectangular \"other than square\" cross-section, containing by weight < 2,5 % of nickel"
     },
     {
       "code": "72189190",
@@ -105869,15 +105917,15 @@
     },
     {
       "code": "721912",
-      "label": "Flat-rolled products of stainless steel, of a width of>= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 4,7 mm and <= 10 mm"
+      "label": "Flat-rolled products of stainless steel, of a width of>= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 4,75 mm but <= 10 mm"
     },
     {
       "code": "72191210",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 4,75 mm but <= 10 mm, containing by weight >= 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 4,75 mm but <= 10 mm, containing by weight >= 2,5 % of nickel"
     },
     {
       "code": "72191290",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 4,75 mm but <= 10 mm, containing by weight < 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 4,75 mm but <= 10 mm, containing by weight < 2,5 % of nickel"
     },
     {
       "code": "721912XX",
@@ -105889,11 +105937,11 @@
     },
     {
       "code": "72191310",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 3 mm but <= 4,75 mm, containing by weight >= 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 3 mm but <= 4,75 mm, containing by weight >= 2,5 % of nickel"
     },
     {
       "code": "72191390",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 3 mm but <= 4,75 mm, containing by weight < 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of >= 3 mm but <= 4,75 mm, containing by weight < 2,5 % of nickel"
     },
     {
       "code": "721913XX",
@@ -105905,11 +105953,11 @@
     },
     {
       "code": "72191410",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of < 3 mm, containing by weight >= 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of < 3 mm, containing by weight >= 2,5 % of nickel"
     },
     {
       "code": "72191490",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of < 3 mm, containing by weight < 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, in coils, of a thickness of < 3 mm, containing by weight < 2,5 % of nickel"
     },
     {
       "code": "721914XX",
@@ -105921,7 +105969,7 @@
     },
     {
       "code": "72192110",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, not in coils, of a thickness of > 10 mm, containing by weight >= 2,5 nickel(1996-2500);Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, not in coils, of a thickness of > 10 mm, containing by weight >= 2.5 nickel 'ecsc'(1988-1989)"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, not in coils, of a thickness of > 10 mm, containing by weight >= 2,5 % of nickel(1996-2500);Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, not in coils, of a thickness of > 10 mm, containing by weight >= 2.5 nickel 'ecsc'(1988-1989)"
     },
     {
       "code": "72192111",
@@ -105933,7 +105981,7 @@
     },
     {
       "code": "72192190",
-      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, not in coils, of a thickness of > 10 mm, containing by weight < 2,5 nickel"
+      "label": "Flat-rolled products of stainless steel, of a width of >= 600 mm, not further worked than hot-rolled, not in coils, of a thickness of > 10 mm, containing by weight < 2,5 % of nickel"
     },
     {
       "code": "721921XX",
@@ -107321,7 +107369,7 @@
     },
     {
       "code": "722790",
-      "label": "Bars and rods of alloy steel other than stainless, hot-rolled, in irregularly wound coils (excl. products of high-speed steel or silicon-electrical steel)"
+      "label": "Bars and rods of alloy steel other than stainless, hot-rolled, in irregularly wound coils (excl. products of high-speed steel or silicon-manganese steel)"
     },
     {
       "code": "72279010",
@@ -107333,7 +107381,7 @@
     },
     {
       "code": "72279050",
-      "label": "Bars and rods, hot-rolled, of steel containing by weight 0,9% to 1,15% carbon, 0,5% to 2% of chromium and, if present, <= 0,5 of molybdenum, in irregularly wound coils"
+      "label": "Bars and rods, hot-rolled, of steel containing by weight 0,9% to 1,15% carbon, 0,5% to 2% of chromium and, if present, <= 0,5% of molybdenum, in irregularly wound coils"
     },
     {
       "code": "72279070",
@@ -107441,7 +107489,7 @@
     },
     {
       "code": "72282099",
-      "label": "Bars and rods of silico-manganese stee, of square or other than rectangular cross-section, only cold-formed or cold-finished, incl. further worked, or hot-rolled and further worked (excl. hot-rolled, hot drawn or extruded, not further worked than clad, semi-finished products, flat-rolled products and hot-rolled bars and rods in irregularly wound coils)"
+      "label": "Bars and rods of silico-manganese steel, of square or other than rectangular cross-section, only cold-formed or cold-finished, incl. further worked, or hot-rolled and further worked (excl. hot-rolled, hot drawn or extruded, not further worked than clad, semi-finished products, flat-rolled products and hot-rolled bars and rods in irregularly wound coils)"
     },
     {
       "code": "722820XX",
@@ -107481,7 +107529,7 @@
     },
     {
       "code": "72283069",
-      "label": "Bars and rods or alloy steel other than stainless steel, only hot-rolled, hot-drawn or hot-extruded, of circular cross-section, of a diameter of < 80 mm (other than of high-speed steel, silico-manganese steel, tool steel and articles of subheading 7228.30.49 and excl. semi-finished products, flat-rolled products and hot-rolled bars and rods in irregularly wound coils)"
+      "label": "Bars and rods of alloy steel other than stainless steel, only hot-rolled, hot-drawn or hot-extruded, of circular cross-section, of a diameter of < 80 mm (other than of high-speed steel, silico-manganese steel, tool steel and articles of subheading 7228.30.49 and excl. semi-finished products, flat-rolled products and hot-rolled bars and rods in irregularly wound coils)"
     },
     {
       "code": "72283070",
@@ -107705,7 +107753,7 @@
     },
     {
       "code": "72299050",
-      "label": "Wire of steel containing by weight 0,9% to 1,1% of carbon, 0,5% to 2% of chromium and, if present, <= 0,5% of molybdenum, in coils (excl. rolled bars and rods)"
+      "label": "Wire of steel containing by weight 0,9% to 1,15% of carbon, 0,5% to 2% of chromium and, if present, <= 0,5% of molybdenum, in coils (excl. rolled bars and rods)"
     },
     {
       "code": "72299090",
@@ -108453,15 +108501,15 @@
     },
     {
       "code": "73044983",
-      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of stainless steel, of an external diameter of <= 168,3 mm (excl. cold-drawn or cold-rolled, line pipe of a kind used for oil or gas pipelines, and casing and tubing of a kind used for drilling for oil or gas and tubes)"
+      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of stainless steel, of an external diameter of <= 168,3 mm (excl. cold-drawn or cold-rolled, line pipe of a kind used for oil or gas pipelines, and casing and tubing of a kind used for drilling for oil or gas)"
     },
     {
       "code": "73044985",
-      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of stainless steel, of an external diameter of > 168,3 mm but <= 406,4 mm (excl. cold-drawn or cold-rolled, line pipe of a kind used for oil or gas pipelines, and casing and tubing of a kind used for drilling for oil or gas and tubes)"
+      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of stainless steel, of an external diameter of > 168,3 mm but <= 406,4 mm (excl. cold-drawn or cold-rolled, line pipe of a kind used for oil or gas pipelines, and casing and tubing of a kind used for drilling for oil or gas)"
     },
     {
       "code": "73044989",
-      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of stainless steel, of an external diameter of > 406,4 mm (excl. cold-drawn or cold-rolled, line pipe of a kind used for oil or gas pipelines, and casing and tubing of a kind used for drilling for oil or gas and tubes)"
+      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of stainless steel, of an external diameter of > 406,4 mm (excl. cold-drawn or cold-rolled, line pipe of a kind used for oil or gas pipelines, and casing and tubing of a kind used for drilling for oil or gas)"
     },
     {
       "code": "73044991",
@@ -108517,11 +108565,11 @@
     },
     {
       "code": "73045181",
-      "label": "Precision tubes, seamless, of circular cross-section, of alloy steel other than stainless, cold-drawn or cold-rolled \"cold-reduced\" (excl. line pipe of a kind used for oil or gas pipelines, casing and tubing of a kind used for drilling for oil and tubes, and pipes and hollow profiles, straight and of uniform wall-thickness, containing by weight >= 0,9% but <= 1,15% carbon and >= 0,5% but <= 2% chrome, whether or not containing by weight <= 0,5% molybdenum)"
+      "label": "Precision tubes, seamless, of circular cross-section, of alloy steel other than stainless, cold-drawn or cold-rolled \"cold-reduced\" (excl. line pipe of a kind used for oil or gas pipelines, casing and tubing of a kind used for drilling for oil and tubes, and pipes and hollow profiles, straight and of uniform wall-thickness, containing by weight >= 0,9% but <= 1,15% carbon and >= 0,5% but <= 2% chromium, whether or not containing by weight <= 0,5% molybdenum)"
     },
     {
       "code": "73045189",
-      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of alloy steel other than stainless, not cold-drawn or cold-rolled \"cold-reduced\" (excl. line pipe of a kind used for oil or gas pipelines, casing and tubing of a kind used for drilling for oil, precision tubes, and , pipes and hollow profiles, straight and of uniform wall-thickness, containing by weight >= 0,9% but <= 1,15% carbon and >= 0,5% but <= 2% chrome, whether or not containing by weight <= 0,5% molybdenum)"
+      "label": "Tubes, pipes and hollow profiles, seamless, of circular cross-section, of alloy steel other than stainless, not cold-drawn or cold-rolled \"cold-reduced\" (excl. line pipe of a kind used for oil or gas pipelines, casing and tubing of a kind used for drilling for oil, precision tubes, and , pipes and hollow profiles, straight and of uniform wall-thickness, containing by weight >= 0,9% but <= 1,15% carbon and >= 0,5% but <= 2% chromium, whether or not containing by weight <= 0,5% molybdenum)"
     },
     {
       "code": "73045191",
@@ -109285,7 +109333,7 @@
     },
     {
       "code": "730729",
-      "label": "Tube or pipe fittings of stainless steel (excl. cast products, flanges, threaded elbows, bends and sleeves and butt weldings fittings)"
+      "label": "Tube or pipe fittings of stainless steel (excl. cast products, flanges, threaded elbows, bends and sleeves and butt welding fittings)"
     },
     {
       "code": "73072910",
@@ -109321,7 +109369,7 @@
     },
     {
       "code": "730792",
-      "label": "Threaded elbows, bends and sleeves, of stainless steel (excl. cast or stainless products)"
+      "label": "Threaded elbows, bends and sleeves, of iron or steel (excl. cast or of stainless steel)"
     },
     {
       "code": "73079200",
@@ -109484,12 +109532,20 @@
       "label": "Panels comprising two walls of profiled \"ribbed\" sheet, of iron or steel, with an insulating core"
     },
     {
+      "code": "73089053",
+      "label": "Tubular wind turbine steel monopile foundations and sections thereof"
+    },
+    {
+      "code": "73089058",
+      "label": "Structures and parts of structures, of iron or steel, solely or principally of sheet or plate, n.e.s."
+    },
+    {
       "code": "73089059",
       "label": "Structures and parts of structures, of iron or steel, solely or principally of sheet, n.e.s. (excl. doors and windows and their frames, and panels comprising two walls of profiled \"ribbed\" sheet, of iron or steel, with an insulating core)"
     },
     {
       "code": "73089098",
-      "label": "Structures and parts of structures of iron or steel, n.e.s. (excl. bridges and bridge-sections; towers; lattice masts; doors, windows and their frames and thresholds; equipment for scaffolding, shuttering, propping or pit-propping, and products made principally of sheet)"
+      "label": "Structures and parts of structures of iron or steel, n.e.s. (excl. bridges and bridge-sections; towers; lattice masts; doors, windows and their frames and thresholds; equipment for scaffolding, shuttering, propping or pit-propping, and products made principally of sheet or plate)"
     },
     {
       "code": "73089099",
@@ -109709,11 +109765,11 @@
     },
     {
       "code": "73110091",
-      "label": "Containers of iron or steel, seamless, for compressed or liquefied gas, of a capacity of < 1.000 l (excl. seamless containers and containers specifically constructed or equipped for one or more types of transport)"
+      "label": "Containers of iron or steel, for compressed or liquefied gas, of a capacity of < 1.000 l (excl. seamless containers and containers specifically constructed or equipped for one or more types of transport)"
     },
     {
       "code": "73110099",
-      "label": "Containers of iron or steel, seamless, for compressed or liquefied gas, of a capacity of >= 1.000 l (excl. seamless containers and containers specifically constructed or equipped for one or more types of transport)"
+      "label": "Containers of iron or steel, for compressed or liquefied gas, of a capacity of >= 1.000 l (excl. seamless containers and containers specifically constructed or equipped for one or more types of transport)"
     },
     {
       "code": "731100XX",
@@ -110125,7 +110181,7 @@
     },
     {
       "code": "7315",
-      "label": "Chain and parts thereof, or iron or steel (excl. watch chains, necklace chains and the like, cutting and saw chain, skid chain, scraper chain for conveyors, toothed chain for textile machinery and the like, safety devices with chains for securing doors, measuring chains)"
+      "label": "Chain and parts thereof, of iron or steel (excl. watch chains, necklace chains and the like, cutting and saw chain, skid chain, scraper chain for conveyors, toothed chain for textile machinery and the like, safety devices with chains for securing doors, measuring chains)"
     },
     {
       "code": "731511",
@@ -110185,7 +110241,7 @@
     },
     {
       "code": "73158100",
-      "label": "Stud-link of iron or steel"
+      "label": "Stud-link chain of iron or steel"
     },
     {
       "code": "731581XX",
@@ -110633,7 +110689,7 @@
     },
     {
       "code": "7319",
-      "label": "Sewing needles, knitting needles, bodkins, crochet hoods, embroidery stilettos and similar articles, for use in the hand, of iron or steel; safety pins and other pins of iron or steel, n.e.s."
+      "label": "Sewing needles, knitting needles, bodkins, crochet hooks, embroidery stilettos and similar articles, for use in the hand, of iron or steel; safety pins and other pins of iron or steel, n.e.s."
     },
     {
       "code": "731910",
@@ -110917,7 +110973,7 @@
     },
     {
       "code": "73218900",
-      "label": "Stoves, heaters, grates, fires, wash boilers, braziers and similar domestic appliances, of iron or steel, for solid fuel or other non-electricsource of energy (excl. liquid or gaseous fuel, and cooking appliances, whether or not with oven, separate ovens, plate warmers, central heating boilers, hot water cylinders and large cooking appliances)"
+      "label": "Stoves, heaters, grates, fires, wash boilers, braziers and similar domestic appliances, of iron or steel, for solid fuel or other non-electric source of energy (excl. liquid or gaseous fuel, and cooking appliances, whether or not with oven, separate ovens, plate warmers, central heating boilers, hot water cylinders and large cooking appliances)"
     },
     {
       "code": "732189XX",
@@ -110953,7 +111009,7 @@
     },
     {
       "code": "73221100",
-      "label": "Radiators for central heating, non-electrically heated, and parts thereof, of iron or steel (excl. parts, elsewhere specified or included, and central-heating boilers)"
+      "label": "Radiators for central heating, non-electrically heated, and parts thereof, of cast iron (excl. parts, elsewhere specified or included, and central-heating boilers)"
     },
     {
       "code": "732211XX",
@@ -112197,7 +112253,7 @@
     },
     {
       "code": "74099000",
-      "label": "Plates, sheets and strip, of copper alloys, of a thickness of > 0,15 mm (excl. copper-zinc base alloys \"brass\", copper-zinc base alloys \"bronze\", copper-nickel base alloys \"cupro-nickel\", copper-nickel-zinc base alloys \"nickel silver\", and expanded sheet and strip and electrically insulated strip)"
+      "label": "Plates, sheets and strip, of copper alloys, of a thickness of > 0,15 mm (excl. copper-zinc base alloys \"brass\", copper-tin base alloys \"bronze\", copper-nickel base alloys \"cupro-nickel\", copper-nickel-zinc base alloys \"nickel silver\", and expanded sheet and strip and electrically insulated strip)"
     },
     {
       "code": "74099010",
@@ -113468,6 +113524,34 @@
       "label": "Waste of aluminium, incl. faulty workpieces and workpieces which have become unusable in the course of production or processing (excl. slag, scale and other waste from the production of iron or steel, containing recyclable aluminium in the form of silicates, ingots and other primary forms, of smelted waste or scrap, of aluminium, ash or the residues of the production of aluminium, and waste in heading 7602.00.11)"
     },
     {
+      "code": "76020020",
+      "label": "Aluminium production waste and scrap"
+    },
+    {
+      "code": "76020030",
+      "label": "Used aluminium beverage can scrap"
+    },
+    {
+      "code": "76020040",
+      "label": "Used aluminium wheel scrap"
+    },
+    {
+      "code": "76020050",
+      "label": "Fragmentised \"shredded\" aluminium waste and scrap, with => 95 % of aluminium by weight and with a content by weight <= 1,5 % of silicon in the aluminium fraction"
+    },
+    {
+      "code": "76020060",
+      "label": "Fragmentised \"shredded\" aluminium waste and scrap (excl. with => 95 % of aluminium by weight and which also has a content by weight <= 1,5 % of silicon in the aluminium fraction)"
+    },
+    {
+      "code": "76020070",
+      "label": "Aluminium waste and scrap, containing by weight <= 1,5 % of silicon in the aluminium fraction (excl. production waste and scrap, beverage cans, wheels and fragmentised \"shredded\")"
+    },
+    {
+      "code": "76020080",
+      "label": "Aluminium waste and scrap, containing by weight > 1,5 % of silicon in the aluminium fraction (excl. production waste and scrap, beverage cans, wheels and fragmentised \"shredded\")"
+    },
+    {
       "code": "76020090",
       "label": "Scrap of aluminium (excl. slags, scale and the like from iron and steel production, containing recoverable aluminium in the form of silicates, ingots or other similar unwrought shapes, of remelted waste and scrap, of aluminium, and ashes and residues from aluminium production)"
     },
@@ -113961,7 +114045,7 @@
     },
     {
       "code": "76101000",
-      "label": "Doors, windows and their frames and thresholds for door, of aluminium (excl. door furniture)"
+      "label": "Doors, windows and their frames and thresholds for doors, of aluminium (excl. door furniture)"
     },
     {
       "code": "761010XX",
@@ -114049,7 +114133,7 @@
     },
     {
       "code": "76129080",
-      "label": "Casks, drums, cans, boxes and similar containers <= 300 l, of aluminium, for any material (other than compressed or liquefied gas), n.e.s. (other than collapsible tubular containers, containers for aerosols and containers manufactured from foil of a thickness <= 0,2 mm"
+      "label": "Casks, drums, cans, boxes and similar containers <= 300 l, of aluminium, for any material (other than compressed or liquefied gas), n.e.s. (other than collapsible tubular containers, containers for aerosols and containers manufactured from foil of a thickness <= 0,2 mm)"
     },
     {
       "code": "76129090",
@@ -114565,7 +114649,7 @@
     },
     {
       "code": "78020000",
-      "label": "Lead waste and scrap (excl. ashes and residues from lead production \"heading No 2620\", and ingots or other similar unwrought shapes, of remelted waste and scrap, of lead \"heading No 7801\" and waste and scrap of primary cells, primary batteries et electric accumulators)"
+      "label": "Lead waste and scrap (excl. ashes and residues from lead production \"heading No 2620\", and ingots or other similar unwrought shapes, of remelted waste and scrap, of lead \"heading No 7801\" and waste and scrap of primary cells, primary batteries and electric accumulators)"
     },
     {
       "code": "78020010",
@@ -117709,7 +117793,7 @@
     },
     {
       "code": "82060000",
-      "label": "Sets of two or more tools of heading 8202 to 8205, put up in sets for retail sale"
+      "label": "Sets of two or more tools of headings 8202 to 8205, put up in sets for retail sale"
     },
     {
       "code": "820600XX",
@@ -119301,7 +119385,7 @@
     },
     {
       "code": "830990",
-      "label": "Stoppers, caps and lids, incl. screw caps and pouring stoppers, capsules for bottles, threaded bungs, bung covers, seals and other packing accessories of base metal (excl. crow corks)"
+      "label": "Stoppers, caps and lids, incl. screw caps and pouring stoppers, capsules for bottles, threaded bungs, bung covers, seals and other packing accessories of base metal (excl. crown corks)"
     },
     {
       "code": "83099010",
@@ -119765,7 +119849,7 @@
     },
     {
       "code": "84041000",
-      "label": "Auxiliary plant for use with boilers of heading 8402 or 8403, e.g. economizers, superheaters, soot removers and gas recoverers;"
+      "label": "Auxiliary plant for use with boilers of heading 8402 or 8403, e.g. economizers, superheaters, soot removers and gas recoverers"
     },
     {
       "code": "840410XX",
@@ -120265,7 +120349,7 @@
     },
     {
       "code": "84081019",
-      "label": "Compression-ignition combustion piston engine, used, for vessels (other than for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00)"
+      "label": "Compression-ignition internal combustion piston engine, used, for vessels (other than for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00)"
     },
     {
       "code": "84081021",
@@ -120309,7 +120393,7 @@
     },
     {
       "code": "84081039",
-      "label": "Compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" for vessels, new, of a power > 50 kW but <= 100 kW (excl. for vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00)"
+      "label": "Compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" for vessels, new, of a power > 50 kW but <= 100 kW (excl. for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00)"
     },
     {
       "code": "84081040",
@@ -120333,7 +120417,7 @@
     },
     {
       "code": "84081059",
-      "label": "Compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\", of vessels, new, of a power > 200 kW but <= 300 kW (excl. for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00)"
+      "label": "Compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\", for vessels, new, of a power > 200 kW but <= 300 kW (excl. for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00)"
     },
     {
       "code": "84081060",
@@ -120353,7 +120437,7 @@
     },
     {
       "code": "84081071",
-      "label": "Compression-engine internal combustion piston engine \"diesel or semi-diesel engine\", for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00, new, of a power > 500 kW but <= 1.000 kW"
+      "label": "Compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\", for seagoing vessels of heading 8901 to 8906, tugs of subheading 8904.00.10 and warships of subheading 8906.10.00, new, of a power > 500 kW but <= 1.000 kW"
     },
     {
       "code": "84081079",
@@ -121317,7 +121401,7 @@
     },
     {
       "code": "84136020",
-      "label": "Rotory positive displacement hydraulic units, with pumps"
+      "label": "Rotary positive displacement hydraulic units, with pumps"
     },
     {
       "code": "84136030",
@@ -124661,7 +124745,7 @@
     },
     {
       "code": "84295290",
-      "label": "Self-propelling mechanical shovels with a 360° revolving superstructure (other than on track-laying excavators)"
+      "label": "Self-propelled mechanical shovels with a 360° revolving superstructure (other than track-laying excavators)"
     },
     {
       "code": "842952XX",
@@ -125181,7 +125265,7 @@
     },
     {
       "code": "84331190",
-      "label": "Mowers for lawns, parks or sports grounds, powered non-electrically, with the cutting device rotating in a horizontal plane not self-propelled"
+      "label": "Mowers for lawns, parks or sports grounds, powered non-electrically, with the cutting device rotating in a horizontal plane, not self-propelled"
     },
     {
       "code": "843311XX",
@@ -126225,7 +126309,7 @@
     },
     {
       "code": "84431390",
-      "label": "Offset printing machinery (excl. reel feed and sheet feed)"
+      "label": "Offset printing machinery (excl. reel fed and sheet fed)"
     },
     {
       "code": "844313XX",
@@ -126933,7 +127017,7 @@
     },
     {
       "code": "84481100",
-      "label": "Doobies and jacquards; card reducing, copying, punching or assembling machines for use therewith"
+      "label": "Dobbies and jacquards; card reducing, copying, punching or assembling machines for use therewith"
     },
     {
       "code": "844811XX",
@@ -127645,7 +127729,7 @@
     },
     {
       "code": "84552100",
-      "label": "Hot or combination hot and cold metal-rolling mills (excl. tubes mills)"
+      "label": "Hot or combination hot and cold metal-rolling mills (excl. tube mills)"
     },
     {
       "code": "845521XX",
@@ -130173,7 +130257,7 @@
     },
     {
       "code": "84709000",
-      "label": "Accounting machines, postage-franking machines, ticket-issuing machines and similar machines, incorporating a calculating device (excl. calculating machin, cash registers and automatic vending machines)(2007-2500);Postage-franking machines, ticket-issuing machines and similar machines, incorporating a calculating device (excl. accounting machines, cash registers and automatic vending machines)(1988-2006)"
+      "label": "Accounting machines, postage-franking machines, ticket-issuing machines and similar machines, incorporating a calculating device (excl. calculating machines, cash registers and automatic vending machines)(2007-2500);Postage-franking machines, ticket-issuing machines and similar machines, incorporating a calculating device (excl. accounting machines, cash registers and automatic vending machines)(1988-2006)"
     },
     {
       "code": "847090XX",
@@ -131801,7 +131885,7 @@
     },
     {
       "code": "84802000",
-      "label": "Mould bases (other than of graphite or other carbon, ceramic meterials or glass)"
+      "label": "Mould bases (other than of graphite or other carbon, ceramic materials or glass)"
     },
     {
       "code": "84802010",
@@ -133893,7 +133977,7 @@
     },
     {
       "code": "850239",
-      "label": "Generating sets (excl. wind-powered and powered by spark-ignition internal combustion piston engine)"
+      "label": "Generating sets (excl. wind-powered and powered by internal combustion piston engine)"
     },
     {
       "code": "85023910",
@@ -133905,7 +133989,7 @@
     },
     {
       "code": "85023980",
-      "label": "Generating sets, non-wind-powered and non-powered by spark-ignition internal combustion piston engine (excl. turbogenerators)"
+      "label": "Generating sets, non-wind-powered and non-powered by internal combustion piston engine (excl. turbogenerators)"
     },
     {
       "code": "85023991",
@@ -134004,12 +134088,24 @@
       "label": "Steel laminations and stator and rotor cores, whether or not stacked, for electric motors and electric generating sets"
     },
     {
+      "code": "85030030",
+      "label": "Wind turbine nacelle assemblies"
+    },
+    {
       "code": "85030090",
       "label": "Parts suitable for use solely or principally with electric motors and generators, electric generating sets and rotary converters, n.e.s. (excl. those of cast iron or cast steel)"
     },
     {
       "code": "85030091",
       "label": "Parts suitable for use solely or principally with electric motors and generators, electric generating sets and rotary converters, n.e.s., of cast iron or cast steel"
+    },
+    {
+      "code": "85030092",
+      "label": "Parts suitable for use solely or principally with electric motors and generators, electric generating sets and rotary converters, n.e.s., of cast iron or cast steel"
+    },
+    {
+      "code": "85030097",
+      "label": "Parts suitable for use solely or principally with electric motors and generators, electric generating sets and rotary converters, n.e.s. (excl. of cast iron or cast steel)"
     },
     {
       "code": "85030098",
@@ -134466,6 +134562,18 @@
     {
       "code": "85051110",
       "label": "Permanent magnets of metal and articles intended to become permanent magnets after magnetization, containing neodymium, praseodymium, dysprosium or samarium (excl. chucks, clamps and similar holding devices)"
+    },
+    {
+      "code": "85051120",
+      "label": "Permanent magnets and articles intended to become permanent magnets after magnetization, of metal, containing a combined weight of => 5 % of neodymium or praseodymium (excl. chucks, clamps and similar holding devices)"
+    },
+    {
+      "code": "85051130",
+      "label": "Permanent magnets and articles intended to become permanent magnets after magnetization, of metal, containing by weight => 5 % of samarium (excl. chucks, clamps and similar holding devices)"
+    },
+    {
+      "code": "85051180",
+      "label": "Permanent magnets and articles intended to become permanent magnets after magnetization, of metal (excl. those with a combined weight of => 5 % of neodymium or praseodymium, or containing => 5 % of samarium by weight, and chucks, clamps and similar holding devices)"
     },
     {
       "code": "85051190",
@@ -135138,6 +135246,14 @@
     {
       "code": "85076000",
       "label": "Lithium-ion accumulators (excl. spent)"
+    },
+    {
+      "code": "85076010",
+      "label": "Individual cells of lithium-ion accumulators, not connected, without any additional housing, electronics or ancillary components specified in Note 3 to Ch 85 (excl. spent)"
+    },
+    {
+      "code": "85076090",
+      "label": "Lithium-ion accumulators (excl. spent, and non-connected individual cells without any additional housing, electronics or ancillary components specified in Note 3 to Ch 85)"
     },
     {
       "code": "850760XX",
@@ -136537,7 +136653,7 @@
     },
     {
       "code": "851680",
-      "label": "Electric heating resistors (excl. those of agglomerated coal and graphite)"
+      "label": "Electric heating resistors (excl. those of agglomerated carbon or graphite)"
     },
     {
       "code": "85168010",
@@ -137221,7 +137337,7 @@
     },
     {
       "code": "85189000",
-      "label": "Parts of microphones, loudspeakers, headphones and earphones, earphones, audio-frequency electric amplifiers or electric sound amplifier sets, n.e.s.(2017-2500);Parts of microphones, loudspeakers, headphones and earphones, earphones, audio-frequency electric amplifiers or electric sound amplifier sets, n.e.s.(2007-2016);Parts of microphones, loudspeakers, headphones and earphones, earphones, audio-frequency electric amplifiers or electric sound amplifier sets, n.e.s.(1988-2006)"
+      "label": "Parts of microphones, loudspeakers, headphones and earphones, audio-frequency electric amplifiers or electric sound amplifier sets, n.e.s.(2017-2500);Parts of microphones, loudspeakers, headphones and earphones, earphones, audio-frequency electric amplifiers or electric sound amplifier sets, n.e.s.(2007-2016);Parts of microphones, loudspeakers, headphones and earphones, earphones, audio-frequency electric amplifiers or electric sound amplifier sets, n.e.s.(1988-2006)"
     },
     {
       "code": "851890XX",
@@ -141081,11 +141197,11 @@
     },
     {
       "code": "85389011",
-      "label": "Electronic assemblies for wafer probers of subheading 8536.90.20(2017-2500);Electronic assemblies for wafer probers of subheading 8536.90.20(1998-2016)"
+      "label": "Electronic assemblies for wafer probers(2017-2500);Electronic assemblies for wafer probers of subheading 8536.90.20(1998-2016)"
     },
     {
       "code": "85389019",
-      "label": "Parts for wafer probers of subheading 8536.90.20, n.e.s. (excl. electronic assemblies)(2017-2500);Parts for wafer probers of subheading 8536.90.20, n.e.s. (excl. electronic assemblies)(1998-2016)"
+      "label": "Parts for wafer probers, n.e.s. (excl. electronic assemblies)(2017-2500);Parts for wafer probers of subheading 8536.90.20, n.e.s. (excl. electronic assemblies)(1998-2016)"
     },
     {
       "code": "85389090",
@@ -141185,7 +141301,7 @@
     },
     {
       "code": "853929",
-      "label": "Filament lamps, electric (excl. tungsten halogen lamps, lamps of a power <= 200 W and for a voltage > 100 V and ultraiolet or infra-red lamps)"
+      "label": "Filament lamps, electric (excl. tungsten halogen lamps, lamps of a power <= 200 W and for a voltage > 100 V and ultraviolet or infra-red lamps)"
     },
     {
       "code": "85392910",
@@ -141621,7 +141737,7 @@
     },
     {
       "code": "85406000",
-      "label": "Cathoderay tubes (excl. television and video-monitor cathoderay tubes, television camera tubes, image converters or intensifiers, other photo-cathode tubes, black and white or other monochrome data-graphic display tubes and colour data-graphic display tubes with a phosphor dot screen pitch of < 0,4 mm)"
+      "label": "Cathode ray tubes (excl. television and video-monitor cathode ray tubes, television camera tubes, image converters or intensifiers, other photo-cathode tubes, black and white or other monochrome data-graphic display tubes and colour data-graphic display tubes with a phosphor dot screen pitch of < 0,4 mm)"
     },
     {
       "code": "854060XX",
@@ -144364,6 +144480,22 @@
       "label": "Electrical and electronic waste and scrap (excl. for the recovery of precious metal, electrical and electronic assemblies and printed circuit boards, and containing primary cells, primary batteries, electric accumulators, mercury-switches, glass from cathode-ray tubes or other activated glass, or electrical or electronic components containing cadmium, mercury, lead or polychlorinated biphenyls \"PCBs\")"
     },
     {
+      "code": "85499910",
+      "label": "Waste and scrap of permanent magnets or demagnetised permanent magnets, and parts thereof, containing a combined weight of => 5 % of neodymium, praseodymium or samarium"
+    },
+    {
+      "code": "85499920",
+      "label": "Waste and scrap of rotors and parts of rotors, embodying permanent magnets or demagnetised permanent magnets which contain a combined weight of => 5 % of neodymium, praseodymium or samarium"
+    },
+    {
+      "code": "85499930",
+      "label": "Waste and scrap of hard disk drives"
+    },
+    {
+      "code": "85499990",
+      "label": "Electrical and electronic waste and scrap, n.e.s."
+    },
+    {
       "code": "854999XX",
       "label": "Trade of  subheading 854999, not elsewhere specified"
     },
@@ -144913,7 +145045,7 @@
     },
     {
       "code": "860719",
-      "label": "Axles, for electrical purposes, and wheels and parts thereof for railway or tramway locomotives or rolling stock; parts of bogies and bissel-bogies, n.e.s."
+      "label": "Axles and wheels and parts thereof for railway or tramway locomotives or rolling stock; parts of bogies and bissel-bogies, n.e.s."
     },
     {
       "code": "86071901",
@@ -146477,7 +146609,7 @@
     },
     {
       "code": "87081010",
-      "label": "Bumpers and parts thereof, for the industrial assembly of motor cars and other motor vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2.500 cm³ or with spark-ignition internal piston engine of a cylinder capacity <= 2.800 cm³ and special purpose motor vehicles of heading 8705, n.e.s."
+      "label": "Bumpers and parts thereof, for the industrial assembly of motor cars and other motor vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2.500 cm³ or with spark-ignition internal combustion piston engine of a cylinder capacity <= 2.800 cm³ and special purpose motor vehicles of heading 8705, n.e.s."
     },
     {
       "code": "87081090",
@@ -146493,7 +146625,7 @@
     },
     {
       "code": "87082110",
-      "label": "Safety seat belts for the industrial assembly of : motor cars and other motor vehicles principally designed for the transport of persons, vehicles for the transport of goods, with compression-ignition internal combustion piston engine \"diesel or semi-diesel\" of a cylinder capacity <= 2.500 cm³ or with spark-ignition internal piston engine of a cylinder capacity <= 2.800 cm³ and special purpose motor vehicles of heading 8705"
+      "label": "Safety seat belts for the industrial assembly of : motor cars and other motor vehicles principally designed for the transport of persons, vehicles for the transport of goods, with compression-ignition internal combustion piston engine \"diesel or semi-diesel\" of a cylinder capacity <= 2.500 cm³ or with spark-ignition internal combustion piston engine of a cylinder capacity <= 2.800 cm³ and special purpose motor vehicles of heading 8705"
     },
     {
       "code": "87082190",
@@ -146525,7 +146657,7 @@
     },
     {
       "code": "87082910",
-      "label": "Parts and accessories for the industrial assembly of bodies of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or spark-ignition internal piston engine <= 2800 cm³; special purpose motor vehicles of No 8705 (excl. bumpers and safety seat belts)(2022-2500);Parts and accessories for the industrial assembly of bodies of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or spark-ignition internal piston engine <= 2800 cm³; special purpose motor vehicles of No 8705 (excl. bumpers and safety seat belts)(1988-2021)"
+      "label": "Parts and accessories for the industrial assembly of bodies of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or spark-ignition internal combustion piston engine <= 2800 cm³; special purpose motor vehicles of heading 8705 (excl. bumpers, safety seat belts and front windscreens \"windshields\", rear windows and other windows)(2022-2500);Parts and accessories for the industrial assembly of bodies of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or spark-ignition internal piston engine <= 2800 cm³; special purpose motor vehicles of No 8705 (excl. bumpers and safety seat belts)(1988-2021)"
     },
     {
       "code": "87082990",
@@ -146541,7 +146673,7 @@
     },
     {
       "code": "87083010",
-      "label": "Brakes and servo-brakes and their parts, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s."
+      "label": "Brakes and servo-brakes and their parts, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s."
     },
     {
       "code": "87083091",
@@ -146601,7 +146733,7 @@
     },
     {
       "code": "87084020",
-      "label": "Gear boxes and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2500 cm³ or with spark-ignition internal piston engine of a cylinder capacity <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
+      "label": "Gear boxes and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2500 cm³ or with spark-ignition internal combustion piston engine of a cylinder capacity <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
     },
     {
       "code": "87084050",
@@ -146633,7 +146765,7 @@
     },
     {
       "code": "87085020",
-      "label": "Drive-axles with differential, whether or not provided with other transmission components, and non-driving axles, and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
+      "label": "Drive-axles with differential, whether or not provided with other transmission components, and non-driving axles, and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
     },
     {
       "code": "87085035",
@@ -146685,7 +146817,7 @@
     },
     {
       "code": "87087010",
-      "label": "Road wheels and parts and accessories thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, and special purpose motor vehicles of heading 8705, n.e.s."
+      "label": "Road wheels and parts and accessories thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, and special purpose motor vehicles of heading 8705, n.e.s."
     },
     {
       "code": "87087050",
@@ -146713,7 +146845,7 @@
     },
     {
       "code": "87088020",
-      "label": "Suspension systems and parts thereof, incl. shock-absorbers, for the industrial assembly of: motor cars and other motor vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2.500 cm³ or with spark-ignition internal piston engine of a cylinder capacity <= 2.800 cm³ and special purpose motor vehicles of heading 8705, n.e.s"
+      "label": "Suspension systems and parts thereof, incl. shock-absorbers, for the industrial assembly of: motor cars and other motor vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2.500 cm³ or with spark-ignition internal combustion piston engine of a cylinder capacity <= 2.800 cm³ and special purpose motor vehicles of heading 8705, n.e.s"
     },
     {
       "code": "87088035",
@@ -146749,7 +146881,7 @@
     },
     {
       "code": "87089120",
-      "label": "Radiators and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2500 cm³ or with spark-ignition internal piston engine of a cylinder capacity <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
+      "label": "Radiators and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" of a cylinder capacity <= 2500 cm³ or with spark-ignition internal combustion piston engine of a cylinder capacity <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
     },
     {
       "code": "87089135",
@@ -146781,7 +146913,7 @@
     },
     {
       "code": "87089220",
-      "label": "Silencers \"mufflers\" and exhaust pipes, and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
+      "label": "Silencers \"mufflers\" and exhaust pipes, and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
     },
     {
       "code": "87089235",
@@ -146809,7 +146941,7 @@
     },
     {
       "code": "87089310",
-      "label": "Clutches and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s."
+      "label": "Clutches and parts thereof, for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s."
     },
     {
       "code": "87089390",
@@ -146829,7 +146961,7 @@
     },
     {
       "code": "87089420",
-      "label": "Steering wheels, steering columns and steering boxes, and parts thereof, for the industrial assembly of: motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
+      "label": "Steering wheels, steering columns and steering boxes, and parts thereof, for the industrial assembly of: motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s"
     },
     {
       "code": "87089435",
@@ -146877,7 +147009,7 @@
     },
     {
       "code": "87089910",
-      "label": "Parts and accessories for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s.(2007-2500);Parts and accessories for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s(1988-2000)"
+      "label": "Parts and accessories for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel engine\" <= 2500 cm³ or with spark-ignition internal combustion piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s.(2007-2500);Parts and accessories for the industrial assembly of: pedestrian-controlled tractors, motor cars and vehicles principally designed for the transport of persons, vehicles for the transport of goods with compression-ignition internal combustion piston engine \"diesel or semi-diesel\" <= 2500 cm³ or with spark-ignition internal piston engine <= 2800 cm³, special purpose motor vehicles of heading 8705, n.e.s(1988-2000)"
     },
     {
       "code": "87089911",
@@ -146953,7 +147085,7 @@
     },
     {
       "code": "87091190",
-      "label": "Electrical vehicles, not fitted with lifting or handling equipment, of the type used in factories, warehouses, dock areas or airports for short distance transport of goods, incl. tractors for railways station platforms (excl. vehicles specially designed for the transport of highly radioactive materials)"
+      "label": "Electrical vehicles, not fitted with lifting or handling equipment, of the type used in factories, warehouses, dock areas or airports for short distance transport of goods, incl. tractors for railway station platforms (excl. vehicles specially designed for the transport of highly radioactive materials)"
     },
     {
       "code": "870911XX",
@@ -148077,7 +148209,7 @@
     },
     {
       "code": "88024000",
-      "label": "Aeroplanes and other powered aircraft of an of an unladen weight > 15.000 kg (excl. helicopters and dirigibles)(2022-2500);Aeroplanes and other powered aircraft of an of an unladen weight > 15.000 kg (excl. helicopters and dirigibles)(2006-2021)"
+      "label": "Aeroplanes and other powered aircraft of an unladen weight > 15.000 kg (excl. helicopters, dirigibles and unmanned of heading 8806)(2022-2500);Aeroplanes and other powered aircraft of an of an unladen weight > 15.000 kg (excl. helicopters and dirigibles)(2006-2021)"
     },
     {
       "code": "88024010",
@@ -149241,7 +149373,7 @@
     },
     {
       "code": "89069099",
-      "label": "Vessels, incl. lifeboats, of a weight > 100 kg each (excl. seagoing vessels, warships, rowing boats and other vessels of heading 8901 to 8905 and floating structures for breaking up)"
+      "label": "Vessels, incl. lifeboats, of a weight > 100 kg each (excl. seagoing vessels, warships, rowing boats and other vessels of heading 8901 to 8905 and vessels for breaking up)"
     },
     {
       "code": "890690XX",
@@ -149513,7 +149645,7 @@
     },
     {
       "code": "90015049",
-      "label": "Spectacle lenses of materials other than glass, both sides finished, for the correction of vision (excl. bi-focal or multi focal)"
+      "label": "Spectacle lenses of materials other than glass, both sides finished, for the correction of vision, bi-focal or multi focal"
     },
     {
       "code": "90015080",
@@ -151745,11 +151877,11 @@
     },
     {
       "code": "90213910",
-      "label": "Ocular protheses"
+      "label": "Ocular prostheses"
     },
     {
       "code": "90213990",
-      "label": "Artificial parts of the body (excl. artificial teeth and dental fittings, artificial joints and ocular protheses)"
+      "label": "Artificial parts of the body (excl. artificial teeth and dental fittings, artificial joints and ocular prostheses)"
     },
     {
       "code": "902139XX",
@@ -153337,7 +153469,7 @@
     },
     {
       "code": "9032",
-      "label": "Regulating or controlling instruments and apparatus (excl. taps, cocks and valves of heading 8481)"
+      "label": "Automatic regulating or controlling instruments and apparatus (excl. taps, cocks and valves of heading 8481)"
     },
     {
       "code": "903210",
@@ -153405,7 +153537,7 @@
     },
     {
       "code": "90328100",
-      "label": "Hydraulic or pneumatic regulating or controlling instruments and apparatus (excl. manostats and taps, cocks and valves of heading 8481)"
+      "label": "Hydraulic or pneumatic automatic regulating or controlling instruments and apparatus (excl. manostats and taps, cocks and valves of heading 8481)"
     },
     {
       "code": "90328110",
@@ -153425,7 +153557,7 @@
     },
     {
       "code": "90328900",
-      "label": "Regulating or controlling instruments and apparatus (excl. hydraulic or pneumatic, manostats, thermostats, and taps, cocks and valves of heading 8481)(2017-2500);Regulating or controlling instruments and apparatus (excl. hydraulic or pneumatic, manostats, thermostats, and taps, cocks and valves of heading 8481)(2006-2016)"
+      "label": "Automatic regulating or controlling instruments and apparatus (excl. hydraulic or pneumatic, manostats, thermostats, and taps, cocks and valves of heading 8481)(2017-2500);Regulating or controlling instruments and apparatus (excl. hydraulic or pneumatic, manostats, thermostats, and taps, cocks and valves of heading 8481)(2006-2016)"
     },
     {
       "code": "90328910",
@@ -153445,7 +153577,7 @@
     },
     {
       "code": "90329000",
-      "label": "Parts and accessories for regulating or controlling instruments and apparatus, n.e.s.(2017-2500);Parts and accessories for regulating or controlling instruments and apparatus, n.e.s.(2006-2016)"
+      "label": "Parts and accessories for automatic regulating or controlling instruments and apparatus, n.e.s.(2017-2500);Parts and accessories for regulating or controlling instruments and apparatus, n.e.s.(2006-2016)"
     },
     {
       "code": "90329010",
@@ -155297,7 +155429,7 @@
     },
     {
       "code": "920999",
-      "label": "Parts and accessories for musical instruments \"e.g. mechanisms for musical boxes, cards, discs and rolls for mechanical instruments\" n.e.s.; metronomes, tuning forks and pitch pipes of all kinds (excl. musical instrument strings and arts and accessories for pianos and for string musical instruments without keyboards)"
+      "label": "Parts and accessories for musical instruments \"e.g. mechanisms for musical boxes, cards, discs and rolls for mechanical instruments\" n.e.s.; metronomes, tuning forks and pitch pipes of all kinds (excl. musical instrument strings and parts and accessories for pianos and for string musical instruments without keyboards)"
     },
     {
       "code": "92099910",
@@ -155617,7 +155749,7 @@
     },
     {
       "code": "93033000",
-      "label": "Sporting, hunting and target-shooting shotguns with one or more rifled bores (other than spring, air or gas guns)"
+      "label": "Sporting, hunting and target-shooting rifles with one or more rifled bores (other than spring, air or gas guns)"
     },
     {
       "code": "93033011",
@@ -155673,7 +155805,7 @@
     },
     {
       "code": "93040000",
-      "label": "Spring, air or gas guns and pistols, truncheons and other non-firearms (excl. swords, cutlasses, bayonettes and similar arms of heading 9307)"
+      "label": "Spring, air or gas guns and pistols, truncheons and other non-firearms (excl. swords, cutlasses, bayonets and similar arms of heading 9307)"
     },
     {
       "code": "930400XX",
@@ -156785,7 +156917,7 @@
     },
     {
       "code": "94043000",
-      "label": "Sleeping bags, whether or non-electrically heated"
+      "label": "Sleeping bags, whether or not electrically heated"
     },
     {
       "code": "94043010",
@@ -158885,7 +159017,7 @@
     },
     {
       "code": "960390",
-      "label": "Mops and leather dusters; prepared knots and tufts for broom or brush making; squeegees of rubber or other flexible materials; brooms and brushes, n.e.s."
+      "label": "Mops and feather dusters; prepared knots and tufts for broom or brush making; squeegees of rubber or other flexible materials; brooms and brushes, n.e.s."
     },
     {
       "code": "96039010",
@@ -160209,7 +160341,7 @@
     },
     {
       "code": "9705",
-      "label": "Collections and collector's pieces of zoological, botanical, mineralogical, anatomical, historical, archaeological, palaeontological, ethnographic or numismatic interest"
+      "label": "Collections and collectors' pieces of zoological, botanical, mineralogical, anatomical, historical, archaeological, palaeontological, ethnographic or numismatic interest"
     },
     {
       "code": "970500",
