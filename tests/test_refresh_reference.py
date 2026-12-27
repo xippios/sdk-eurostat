@@ -468,9 +468,9 @@ def test_read_toc_reads_the_source_in_english_as_printed() -> None:
 
 def test_read_toc_keeps_the_names_of_other_institutions_whole() -> None:
     """A ``source`` that names several institutions stays one text, the English one, and an
-    empty one is ``None``. NOT RECORDED as such: the sample with the texts of two leaves'
-    ``source`` changed in memory, since each of its leaves names Eurostat in the three
-    languages (conventions §10, kind 4)."""
+    empty one is ``None``. Each leaf of the sample names Eurostat in the three languages, so
+    the texts of two leaves' ``source`` are changed in memory: the changed sample is an input
+    of the test, not an answer from Eurostat."""
     named = {
         "en": "Eurostat; European Environment Agency (EEA)",
         "fr": "Eurostat; Agence européenne pour l'environnement (AEE)",
