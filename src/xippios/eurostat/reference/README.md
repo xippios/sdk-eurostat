@@ -121,3 +121,5 @@ fetch.
 | `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-12-03T11:29:02Z |
 | `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T11:29:04Z |
 | `folders.json` | `catalogue/toc/xml` | 2026-12-27T13:54:25Z |
+| `categories.json` | `sdmx/2.1/categoryscheme/ESTAT/all` | 2026-12-27T16:23:06Z |
+| `categorisations.json` | `sdmx/2.1/categorisation/ESTAT/all` | 2026-12-27T16:23:38Z |
