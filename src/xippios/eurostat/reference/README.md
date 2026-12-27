@@ -13,16 +13,17 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
 ```
 
 - `toc.json`: every leaf of the Catalogue API's table of contents, datasets and
-  pre-defined tables (about 7.6 MB, the largest file here), with its code, type, English title, the folders above it
+  pre-defined tables (about 7.9 MB, the largest file here), with its code, type, English title, the folders above it
   (`path`, their English titles joined with ` > `), `lastUpdate` and `lastModified`,
   which the table of contents prints day first (`05.11.2026`) and the script, from 0.4.0
   on, writes as ISO dates (`2026-11-05`), the form `dump_upstream` writes a date in, and
   `dataStart`, `dataEnd` and `values` as printed, and from 0.5.0 on `metadata_html`, the
   leaf's `metadata` in the `html` format, the page that explains the dataset, and from
   0.5.1 on `shortDescription`, its short description in English as printed, `null` where
-  Eurostat prints none, and `folder`, the code of the folder it stands in. The package
+  Eurostat prints none, `folder`, the code of the folder it stands in, and `source`, the
+  institution that Eurostat names for its data, in English as printed. The package
   reads a date in either form, as the file written on 2026-11-27 held the printed one, and
-  a leaf without one of the three later fields as one without that value.
+  a leaf without one of the four later fields as one without that value.
 - `folders.json`: every folder of the same table of contents, from 0.5.1 on, with its code,
   its English title and the code of the folder above it (`parent`), `null` at the top. It
   comes from the answer that `toc.json` comes from, without a request of its own, so a
@@ -76,7 +77,7 @@ of dataflows as JSON-stat (decision D1 of https://github.com/xippios/sdk-eurosta
 and the categories and the categorisations in SDMX-ML, the one form they come in, through
 the package's reader; at run time the package parses a dataset's structure alone, in
 SDMX-ML (ADR-0001). A record's fields are upstream's
-where upstream names them (`lastUpdate`, `shortDescription`), and `path`, `folder`,
+where upstream names them (`lastUpdate`, `shortDescription`, `source`), and `path`, `folder`,
 `parent`, `metadata_html`, `code` and `label` name what the package reads out of the tree's
 nesting, a leaf's `metadata` link in the `html` format and a codelist's `category`. No enum is generated from these lists, too
 large for one, so the package holds no `enums.py`.
@@ -100,7 +101,7 @@ fetch.
 
 | File | Origin | Fetched |
 | --- | --- | --- |
-| `toc.json` | `catalogue/toc/xml` | 2026-12-27T13:54:25Z |
+| `toc.json` | `catalogue/toc/xml` | 2026-12-27T17:39:23Z |
 | `freq.json` | `sdmx/2.1/codelist/ESTAT/FREQ` | 2026-12-03T11:28:21Z |
 | `geo.json` | `sdmx/2.1/codelist/ESTAT/GEO` | 2026-12-03T11:28:24Z |
 | `unit.json` | `sdmx/2.1/codelist/ESTAT/UNIT` | 2026-12-27T13:09:13Z |
@@ -120,6 +121,6 @@ fetch.
 | `cxt_free_iso.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO` | 2026-12-03T11:28:58Z |
 | `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-12-03T11:29:02Z |
 | `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T11:29:04Z |
-| `folders.json` | `catalogue/toc/xml` | 2026-12-27T13:54:25Z |
+| `folders.json` | `catalogue/toc/xml` | 2026-12-27T17:39:23Z |
 | `categories.json` | `sdmx/2.1/categoryscheme/ESTAT/all` | 2026-12-27T16:23:06Z |
 | `categorisations.json` | `sdmx/2.1/categorisation/ESTAT/all` | 2026-12-27T16:23:38Z |

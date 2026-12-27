@@ -126,7 +126,7 @@ NO_LIVE_LIST: dict[str, str] = {
     ),
     params.CATEGORIES: (
         "The tree changes between two releases: the folders of the table of contents, the "
-        "same sections, differed between each two of its six packaged copies, two of them "
+        "same sections, differed between each two of its six packaged versions, two of them "
         "fetched a day apart, so a nightly comparison would fail soon after each release. "
         "test_list_categories_upstream_schemes_still_read reads the answer each night."
     ),
@@ -354,6 +354,7 @@ async def test_list_datasets_upstream_toc_still_reads() -> None:
     assert first.title
     assert first.path
     assert first.folder, "the code of the folder it stands in, read before its leaves"
+    assert first.source, "the institution that Eurostat names for its data"
     assert isinstance(first.last_update, date), "printed day first, read into a date"
     result = await tasks.list_datasets_async(search="apro_mk_cola")
     assert result.data

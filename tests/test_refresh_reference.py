@@ -15,7 +15,9 @@ STATINFO codelist whole. The tests assert the readers' shape, never values or si
 ``dataflowQuery`` replays ``tests/fixtures/dataflow_query/comext_all.json``, its
 ``categorySchemeQuery`` and ``categorisationQuery`` the samples of the navigation tree that
 ``scripts/cut_navigation_samples.py`` cut, or a message without a structure, which the test
-of an empty answer builds; and the live smoke tests in ``tests/test_live.py`` read upstream's
+of an empty answer builds; the reader of a leaf's ``source`` reads the first sample with the
+texts of two leaves changed in memory too, since each leaf of the samples names Eurostat; and
+the live smoke tests in ``tests/test_live.py`` read upstream's
 current answers with the same fetches. The tests that run the script's ``main`` run core's
 frame on a copy of the package's ``reference/`` folder, so that the repository's files stay as
 committed; the Comext base's codelists are checked on the committed files.
@@ -453,6 +455,39 @@ def test_read_toc_reads_the_short_description_in_english_as_printed() -> None:
     assert table.short_description.startswith("<p>"), "the markup as printed"
 
 
+def test_read_toc_reads_the_source_in_english_as_printed() -> None:
+    """A leaf's ``source`` in English, the institution that Eurostat names for its data, on
+    each leaf of the samples (https://github.com/xippios/sdk-eurostat/issues/169)."""
+    for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
+        elements = [element for element in folder_above(sample) if element.tag == script.LEAF]
+        leaves = script.read_toc(sample).leaves
+        printed = [in_english(element, "source") for element in elements]
+        assert [leaf.source for leaf in leaves] == printed
+        assert all(printed), "the samples print a source on each leaf"
+
+
+def test_read_toc_keeps_the_names_of_other_institutions_whole() -> None:
+    """A ``source`` that names several institutions stays one text, the English one, and an
+    empty one is ``None``. Each leaf of the sample names Eurostat in the three languages, so
+    the texts of two leaves' ``source`` are changed in memory: the changed sample is an input
+    of the test, not an answer from Eurostat."""
+    named = {
+        "en": "Eurostat; European Environment Agency (EEA)",
+        "fr": "Eurostat; Agence européenne pour l'environnement (AEE)",
+        "de": "Eurostat; Europäische Umweltagentur (EUA)",
+    }
+    root = ET.parse(TOC_SAMPLE).getroot()
+    first, second, _ = root.iter(script.LEAF)
+    for child in first.findall(script._tag("source")):
+        child.text = named[child.attrib["language"]]
+    for child in second.findall(script._tag("source")):
+        child.text = None
+    parser = script.TocParser()
+    parser.feed(ET.tostring(root))
+    leaves = parser.close().leaves
+    assert [leaf.source for leaf in leaves] == [named["en"], None, "Eurostat"]
+
+
 def test_toc_parser_reads_a_stream_in_pieces() -> None:
     data = TOC_SAMPLE.read_bytes()
     root_tag_end = data.index(b">", data.index(b"<nt:tree")) + 1
@@ -494,6 +529,7 @@ def test_toc_list_is_a_packaged_list_of_the_leaves(tmp_path: Path) -> None:
         "metadata_html",
         "shortDescription",
         "folder",
+        "source",
     }
     first = written["records"][0]
     assert first["lastUpdate"] == toc.leaves[0].last_update.isoformat(), (

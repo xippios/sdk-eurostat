@@ -276,10 +276,10 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 keep the default cap. The list tasks' caps add the note that names ``search``, and for
 ``list_datasets`` the folders it reads too. ``list_dataflows`` keeps the family's 200 rows
 or 64 KB, which its eleven dataflows stay far below. ``list_datasets`` keeps them too: no
-agent needs the whole table of contents at once (over 10,000 leaves, 610 bytes a
-row on average as compact JSON with a leaf's short description and folder, and 623 on the
-first page, so the bytes cut that page at 104 rows, as measured on the packaged lists, which
-a refresh moves), and a search of a word or a folder narrows it to what it looks for.
+agent needs the whole table of contents at once (over 10,000 leaves, 632 bytes a
+row on average as compact JSON with a leaf's short description, folder and source, and 647 on
+the first page, so the bytes cut that page at 100 rows, as measured on the packaged lists,
+which a refresh moves), and a search of a word or a folder narrows it to what it looks for.
 ``list_folders`` keeps them as well: a folder takes 81 bytes on average, so the rows cut its
 nearly 2,000 folders, and a search of a folder's code answers it with those right under it.
 ``list_categories`` and ``list_categorisations`` keep them too, 196 bytes a
@@ -695,8 +695,9 @@ async def list_datasets_async(*, search: str | None = None) -> Result[list[Datas
     every dataset and pre-defined table of the navigation tree, over 10,000 leaves. A leaf
     has its ``code``, what ``get_data`` takes, ``type``, English ``title``, folders
     (``path``) and the nearest one's code (``folder``), last data update and structure
-    change, periods, number of values, explanation (``metadata_html``) and, on most tables,
-    a ``short_description``, plain text or HTML. The copy takes no filter, so the package
+    change, periods, number of values, explanation (``metadata_html``), the institution
+    that Eurostat names for its data (``source``) and, on most tables, a
+    ``short_description``, plain text or HTML. The copy takes no filter, so the package
     filters after the fetch, by ``search``. The Comext base's DS- datasets, which the table
     of contents lacks, are ``list_dataflows``'s. ``meta.vintage`` is the table of contents'
     ``creationDate`` and ``meta.retrieved_at`` the copy's fetch: a dataset added since is

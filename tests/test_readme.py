@@ -338,12 +338,23 @@ def test_each_element_of_a_leaf_is_a_field_or_left_out_by_name() -> None:
         "dataEnd",
         "values",
         "shortDescription",
+        "source",
     }
     assert counted(r"beside its (\w+) fields") == len(models.Dataset.model_fields)
     (named,) = re.findall(r"beside its \w+ fields, each for its reason.*?: (.*?)\. ", scope())
     left = elements - fields - {"children"}
-    assert left == {"source", "unit", "metadata", "downloadLink"}
+    assert left == {"unit", "metadata", "downloadLink"}
     assert {name for name in left if f"`{name}`" not in named} == set()
+    assert {name for name in held if f"`{name}`" in named} == set()
+
+
+def test_the_scope_says_what_a_leaf_s_source_is() -> None:
+    """The scope says of ``source`` that it is what Eurostat prints, with the note on it and
+    the snapshot's copy of the copyright notice that sets such data apart
+    (https://github.com/xippios/sdk-eurostat/issues/169)."""
+    told = [part for part in scope().split("`source`")[1:] if "A leaf names its source" in part]
+    assert len(told) == 1
+    assert "`docs/upstream/FETCHED.md`" in told[0]
 
 
 def test_every_parameter_of_a_served_operation_is_an_argument_or_named() -> None:

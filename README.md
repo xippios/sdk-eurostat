@@ -117,6 +117,9 @@ milk.meta.vintage, milk.meta.published_at  # "20261227T1000", 2026-12-27 10:00 w
 farms = list_datasets(search="tag00041").data[0]  # a pre-defined table
 farms.short_description  # "Total raw milk production on farms from cows, ewes, goats and buffaloes. ..."
 farms.folder  # "apro_mk", the code of the folder it stands in
+farms.source  # "Eurostat", the institution named for its data; another one on some leaves
+list_datasets(search="Volume of timber (FAO)").data[0].source
+# "Food and Agriculture Organization of the United Nations (FAO)"
 list_folders(search="Milk and milk products").data
 # [Folder(code="apro_mk", title="Milk and milk products", parent="apro_anip")]
 list_datasets(search="Milk and milk products")  # the 20 leaves below the folder
@@ -143,13 +146,15 @@ package fetched the list, `meta.endpoint` the operation it came from.
 folders above it (`path`, joined with `" > "`) and the code of the nearest one (`folder`),
 its last update and structure change, each a `date` that Eurostat prints day first
 (`"05.11.2026"`), its first and last period and its number of values as Eurostat prints
-them, the link to the page that explains it (`metadata_html`) and, on most pre-defined
-tables and no dataset, a short description in English (`short_description`), each `None`
-where it prints none. A short description comes as printed, so it may hold HTML
-(`docs/upstream/OBSERVED.md`, "A leaf's short description is a table's, in plain text or
-HTML"). The table takes no filter, so the package filters after the fetch: `search` keeps a
-leaf whose code, title or `path` contains the text, ignoring case, so a folder's title keeps
-the leaves below it, `"Milk and milk products"` 20, in the folders under it too.
+them, the link to the page that explains it (`metadata_html`), the institution that Eurostat
+names for its data (`source`) and, on most pre-defined tables and no dataset, a short
+description in English (`short_description`), each `None` where it prints none. A short
+description comes as printed, so it may hold HTML (`docs/upstream/OBSERVED.md`, "A leaf's
+short description is a table's, in plain text or HTML"). `source` comes as printed too, one
+text where Eurostat names several institutions, and `search` does not read it. The table
+takes no filter, so the package filters after the fetch: `search` keeps a leaf whose code,
+title or `path` contains the text, ignoring case, so a folder's title keeps the leaves below
+it, `"Milk and milk products"` 20, in the folders under it too.
 `meta.vintage` is the table of contents' `creationDate` as printed and `meta.published_at`
 the same time, which Eurostat prints without a zone, so `meta.published_at_naive` is set.
 `list_folders(*, search=None)` reads the folders of the same table of contents, in the
@@ -495,19 +500,25 @@ which the user guide documents for dataflows and data structures alone; and `com
 the same answer as a gzip file, which the package would only unpack again.
 
 The table of contents' query takes no parameter, and `list_datasets` leaves out what a leaf
-holds beside its twelve fields, each for its reason
+holds beside its thirteen fields, each for its reason
 (https://github.com/xippios/sdk-eurostat/issues/155):
 
 - its titles and short descriptions in French and German, since the package's own lists are
   in English and `search` reads English alone;
 - its `metadata` in the `sdmx` format, a link to a zip file that no task reads, beside the
   page that `metadata_html` links;
-- its `source`, the institution that the data comes from, which is another one than Eurostat
-  on some leaves (`docs/upstream/OBSERVED.md`, "A leaf names its source and no sub-title"),
-  since the list is made to find a dataset and does not say whose data it holds;
-- its `unit`, which Eurostat prints empty, as the same note has it;
+- its `unit`, which Eurostat prints empty (`docs/upstream/OBSERVED.md`, "A leaf names its
+  source and no sub-title");
 - its `downloadLink`, the data query of its code in TSV, which `download_dataset` sends with
   `format="TSV"` and `compressed=True`.
+
+A leaf's `source` is what Eurostat prints, in English: the institution it names for the data,
+itself on most leaves and another one, alone or beside it, on the others
+(`docs/upstream/OBSERVED.md`, "A leaf names its source and no sub-title";
+https://github.com/xippios/sdk-eurostat/issues/169). Eurostat's copyright notice names "Data
+identified as belonging to sources other than Eurostat." among what may not be reused for
+commercial purposes (`docs/upstream/FETCHED.md`). The package passes on the text that Eurostat
+prints and does not judge a dataset's reuse by it.
 
 No leaf holds the sub-title or the download in SDMX format that the user guide lists, so no
 field waits for them. `list_folders` leaves out a folder's titles in French and German for the
