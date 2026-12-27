@@ -195,6 +195,11 @@ async def code_list_query(
 ) -> Answer[Codelist]:
     """Call ``codeListQuery``: one version of one codelist as JSON-stat, the latest by default.
 
+    The codelist ``GEO`` holds the label of a country. The Statistics API's lookup of one,
+    ``getCountryLabelResponse``, has no wrapper, since Eurostat refuses it
+    (``docs/upstream/OBSERVED.md``, "The lookup of a country's label is no longer
+    supported").
+
     Args:
         agency_id: ``agencyID``, the maintaining agency, e.g. ``"ESTAT"``.
         resource_id: ``resourceID``, the codelist's id, e.g. ``"GEO"``.

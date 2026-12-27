@@ -110,6 +110,38 @@ the first five-character codes of the packaged GEO,
 `tests/fixtures/get_data/demo_r_gind3_1500_geo.json` and
 `tests/fixtures/get_data/demo_r_gind3_2504_geo.json`.
 
+### The lookup of geo codes by level is no longer supported
+
+The Statistics API's WADL lists `getGeoCategoricalResponse` at
+`rest/geo_categorical/{wsVersion}/{outputFormat}/{language}/{geoLevel}/`
+(`docs/upstream/api/statistics-rest.wadl`), and no page of the user guide names it. Asked
+for the level `country` with the version `1.0`, the format `JSON` and the language `EN`,
+the values that the guide gives the data query
+(`docs/upstream/user-guide/api-detailed-guidelines/api-statistics.md`), the main base
+answered with HTTP 400 and an `error` array of one fault, its status and its id 400: "UNICODE
+requests, as well as the 'getCountryLabel' and 'getRegionalCategorization' methods are not
+supported anymore." The fault names methods, neither by its id in the WADL, and no
+parameter, so no other value was asked. The Comext base, whose WADL lists the lookup too, was
+not asked. `get_data` with `geo_level` answers the geo codes of one level that a dataset
+holds, each with its label; no task lists the codes of a level without a dataset.
+
+Probe: 2026-12-27, `getGeoCategoricalResponse`,
+`GET statistics/rest/geo_categorical/1.0/JSON/EN/country/`, sent once, which kept no answer.
+
+### The lookup of a country's label is no longer supported
+
+The Statistics API's WADL lists `getCountryLabelResponse` at
+`rest/country_label/{wsVersion}/{language}/{countryCode}/`
+(`docs/upstream/api/statistics-rest.wadl`), and no page of the user guide names it. Asked
+for `FR` with the version `1.0` and the language `EN`, the guide's values too, the main base
+answered with HTTP 400 and the same fault, which names `getCountryLabel`, so no other value
+was asked, nor the Comext base, whose WADL lists the lookup too. `list_codes("geo")` answers
+a country's label, "France" for `FR`, in English from the package's copy of GEO and in French
+or German from Eurostat.
+
+Probe: 2026-12-27, `getCountryLabelResponse`,
+`GET statistics/rest/country_label/1.0/EN/FR/`, sent once, which kept no answer.
+
 ## SDMX 2.1 API
 
 ### A data query answers SDMX-CSV under one media type, compressed or not

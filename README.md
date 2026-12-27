@@ -372,8 +372,10 @@ dataflows, since the Comext base answers
 ## Scope
 
 The WADL files of Eurostat's main base (`docs/upstream/api/`) document 24 operations, and
-the package's scope is its data, its lists and its releases, 17 of them, as the maintainer
-decided on 2026-11-27 (https://github.com/xippios/sdk-eurostat/issues/82#issuecomment-7219313682).
+the package's scope is its data, its lists and its releases, 15 of them: the 17 that the
+maintainer decided on 2026-11-27
+(https://github.com/xippios/sdk-eurostat/issues/82#issuecomment-7219313682), less two that
+Eurostat no longer supports (https://github.com/xippios/sdk-eurostat/issues/153).
 Six are served today, as the status table above names them: the Statistics API's
 `getData` and the SDMX 2.1 API's `dataQuery`, `codeListQuery`, `dataflowQuery` and
 `contentConstraintQuery`, wrapped, and `getTocXml`, whose answer the package ships, the
@@ -381,24 +383,29 @@ table of contents, refreshed before each release with its copies of eighteen cod
 of the Comext base's list of its datasets. The dataflow query serves one dataset's
 structure, and its list of every dataflow of the Comext base, the one list of that base's
 datasets, is the copy that `list_dataflows` reads.
-The other eleven wait for their public issues:
+The other nine wait for their public issues:
 
-- the Statistics API's lookups of the geo codes by level and of a country's label,
-  `getGeoCategoricalResponse` and `getCountryLabelResponse`, and four structure queries of
-  the SDMX 2.1 API, `dataStructureQuery`, `conceptSchemeQuery`, `categorySchemeQuery` and
-  `categorisationQuery` (https://github.com/xippios/sdk-eurostat/issues/62);
+- four structure queries of the SDMX 2.1 API, `dataStructureQuery`, `conceptSchemeQuery`,
+  `categorySchemeQuery` and `categorisationQuery`
+  (https://github.com/xippios/sdk-eurostat/issues/62);
 - the Catalogue API's DCAT catalogue, RSS feed of updates and metabase file, `getDcatRdf`,
   `getRss` and `getMetabase` (https://github.com/xippios/sdk-eurostat/issues/61);
 - the asynchronous API's `getStatus` and `getData`, which follow a queued extraction to its
   answer (https://github.com/xippios/sdk-eurostat/issues/57).
 
-Seven are left out. `getTocTxt`, `getLegacyTocTxt` and `getLegacyTocXml` serve the table of
-contents as text and in two legacy forms, the same content in other forms, and `getTocXsd`
-its schema, which holds no data. `getJsonLd`, `getDatasetWithRelations` and
-`essmhMetaDataSearch`, the paths `jsonld`, `relations` and `linked-datasets`, serve the
-records of Eurostat's metadata portal. Out beside them: SDMX 3.0, whose WADL the Comext
-base serves (`docs/upstream/api/comext/sdmx-rest-3.0.wadl`), the same data and structures
-under another version of the standard (https://github.com/xippios/sdk-eurostat/pull/11);
+Nine are left out. Eurostat refuses the Statistics API's lookups of the geo codes by level
+and of a country's label, `getGeoCategoricalResponse` and `getCountryLabelResponse`, as
+methods that "are not supported anymore" (`docs/upstream/OBSERVED.md`, "The lookup of geo
+codes by level is no longer supported" and "The lookup of a country's label is no longer
+supported"): `get_data` with `geo_level` answers the geo codes of one level that a dataset
+holds, and `list_codes("geo")` a country's label. `getTocTxt`, `getLegacyTocTxt` and
+`getLegacyTocXml` serve the table of contents as text and in two legacy forms, the same
+content in other forms, and `getTocXsd` its schema, which holds no data. `getJsonLd`,
+`getDatasetWithRelations` and `essmhMetaDataSearch`, the paths `jsonld`, `relations` and
+`linked-datasets`, serve the records of Eurostat's metadata portal. Out beside them: SDMX
+3.0, whose WADL the Comext base serves (`docs/upstream/api/comext/sdmx-rest-3.0.wadl`), the
+same data and structures under another version of the standard
+(https://github.com/xippios/sdk-eurostat/pull/11);
 the other forms of the structure answers, which the package reads in JSON or SDMX-ML, as below; and the
 bulk download facility, a service beside the API that Eurostat advises for large
 extractions (https://github.com/xippios/sdk-eurostat/issues/60, closed as not planned).

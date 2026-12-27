@@ -78,6 +78,11 @@ async def get_data(
     answer.retrieved_at)``, the form of core's ``Answer`` for a value a wrapper derives
     from the payload.
 
+    ``geo_level`` selects the geo codes of one level that the dataset holds. The API's own
+    lookup of the codes by level, ``getGeoCategoricalResponse``, has no wrapper, since
+    Eurostat refuses it (``docs/upstream/OBSERVED.md``, "The lookup of geo codes by level is
+    no longer supported").
+
     Args:
         dataset_code: ``datasetCode``, the dataset's online data code, e.g.
             ``"apro_mk_cola"``, or a Comext or Prodcom code, requested on the Comext
