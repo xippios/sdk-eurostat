@@ -407,7 +407,8 @@ def test_read_toc_reads_the_link_to_a_leaf_s_explanation() -> None:
 def test_read_toc_reads_every_folder_with_the_one_above_it(sample: Path) -> None:
     """Each ``branch`` of the tree is a ``Folder``, in the tree's order: its code, its English
     title and the code of the folder above it, ``None`` at the top
-    (https://github.com/xippios/sdk-eurostat/issues/154)."""
+    (https://github.com/xippios/sdk-eurostat/issues/154). The sample is an input of the test,
+    not an answer from Eurostat."""
     folders = script.read_toc(sample).folders
     assert [(folder.code, folder.title, folder.parent) for folder in folders] == [
         (code_of(element), in_english(element, "title"), code_of(above))
@@ -423,7 +424,8 @@ def test_read_toc_reads_every_folder_with_the_one_above_it(sample: Path) -> None
 def test_read_toc_reads_the_folder_a_leaf_stands_in() -> None:
     """A leaf's ``folder`` is the code of the nearest folder above it, one of the tree's
     folders; a pre-defined table under a dataset stands in that dataset's folder
-    (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    (https://github.com/xippios/sdk-eurostat/issues/155). Each sample is an input of the test,
+    not an answer from Eurostat."""
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         toc = script.read_toc(sample)
         assert [leaf.folder for leaf in toc.leaves] == [
@@ -441,7 +443,8 @@ def test_read_toc_reads_the_folder_a_leaf_stands_in() -> None:
 def test_read_toc_reads_the_short_description_in_english_as_printed() -> None:
     """A leaf's ``shortDescription`` in English, the text as Eurostat prints it, the HTML it
     may hold among it, and ``None`` where the element is empty, as on the samples' datasets
-    (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    (https://github.com/xippios/sdk-eurostat/issues/155). Each sample is an input of the test,
+    not an answer from Eurostat."""
     described = 0
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         elements = [element for element in folder_above(sample) if element.tag == script.LEAF]
@@ -457,7 +460,8 @@ def test_read_toc_reads_the_short_description_in_english_as_printed() -> None:
 
 def test_read_toc_reads_the_source_in_english_as_printed() -> None:
     """A leaf's ``source`` in English, the institution that Eurostat names for its data, on
-    each leaf of the samples (https://github.com/xippios/sdk-eurostat/issues/169)."""
+    each leaf of the samples (https://github.com/xippios/sdk-eurostat/issues/169). Each sample
+    is an input of the test, not an answer from Eurostat."""
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         elements = [element for element in folder_above(sample) if element.tag == script.LEAF]
         leaves = script.read_toc(sample).leaves
@@ -560,7 +564,7 @@ def test_toc_list_writes_the_packaged_toc_again_unchanged(tmp_path: Path) -> Non
 def test_folder_list_is_a_packaged_list_of_the_folders(tmp_path: Path) -> None:
     """The folders are a packaged list of their own, from the operation the leaves come from,
     each record its ``Folder`` whole, with the TOC's ``creationDate`` in its record of the
-    index."""
+    index. The sample is an input of the test, not an answer from Eurostat."""
     toc = script.read_toc(TOC_SAMPLE)
     script.folder_list(toc, FETCHED).write(tmp_path / "folders.json")
     written = json.loads((tmp_path / "folders.json").read_text(encoding="utf-8"))
@@ -807,7 +811,9 @@ def test_the_folders_are_fetched_with_the_toc_alone(respx_mock: respx.MockRouter
 
 
 def tree(wrapper: str) -> SdmxStructure:
-    """The structures of a sample of the navigation tree, read as the wrapper reads them."""
+    """The structures of a sample of the navigation tree, read as the wrapper reads them. The
+    sample, handed to the reader straight, is an input of the test, not an answer from
+    Eurostat."""
     fixture = load_fixture(ROOT / "tests" / "fixtures" / wrapper / "all.json")
     return read_structure(fixture.response.content, endpoint=wrapper)
 
@@ -980,8 +986,10 @@ def test_an_answer_without_the_tree_writes_nothing(
     other: str,
     refusal: str,
 ) -> None:
-    """NOT RECORDED: a message built for the test that holds no structure (conventions §10,
-    kind 4). An answer without a row would empty the copy, so the run stops."""
+    """NOT RECORDED: a message that holds no structure, composed of the root element alone that
+    the user guide's SDMX 2.1 page (``sdmx2.1.md``) prints and the recorded structure messages
+    have (conventions §10, kind 2). An answer without a row would empty the copy, so the run
+    stops."""
     replay_fixture(other, "all")
     message = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"
     respx_mock.get(f"{BASE_URL}/{path}").mock(

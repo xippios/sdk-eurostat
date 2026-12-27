@@ -60,8 +60,9 @@ def body(wrapper: str) -> str:
 
 
 def message(structures: str, prepared: str = "2026-12-27T11:15:59.147+01:00") -> bytes:
-    """A structure message built for the test around ``structures``, an input of the test, not
-    an answer from Eurostat."""
+    """A structure message built for the test around ``structures``. Handed to the reader
+    straight, the message is an input of the test, not an answer from Eurostat. ``served``
+    holds the mark of one that a route serves."""
     schemas = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1"
     return (
         f'<m:Structure xmlns:m="{schemas}/message" xmlns:s="{schemas}/structure" '
@@ -71,8 +72,9 @@ def message(structures: str, prepared: str = "2026-12-27T11:15:59.147+01:00") ->
 
 
 def served(content: bytes) -> httpx.Response:
-    """NOT RECORDED: a message built for the test, served in Eurostat's place (conventions
-    §10, kind 4)."""
+    """NOT RECORDED: a message that ``message`` composes from the elements that the user
+    guide's SDMX 2.1 page (``sdmx2.1.md``) prints around a structure, in the shape of the
+    recorded answers, served in Eurostat's place (conventions §10, kind 2)."""
     media = "application/vnd.sdmx.structure+xml;version=2.1"
     return httpx.Response(200, content=content, headers={"content-type": media})
 
@@ -120,7 +122,9 @@ def test_the_message_reads_when_it_was_prepared_as_printed(wrapper: str, prepare
 
 
 def test_a_message_without_a_navigation_tree_reads_none() -> None:
-    """The dataflow's message holds neither, and its own time."""
+    """The dataflow's message holds neither, and its own time, and a message without
+    ``m:Prepared`` gives none. The recorded body is an input of the test, not an answer from
+    Eurostat."""
     recorded = load_fixture(FIXTURES / "dataflow_query" / "apro_mk_cola.json").response.content
     structure = read_structure(recorded, endpoint="dataflowQuery")
     assert structure.category_schemes == []
@@ -411,7 +415,7 @@ def test_the_cut_keeps_its_sample_as_it_is(wrapper: str, cut: str) -> None:
 
 
 def test_the_cut_leaves_out_the_other_elements_alone(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Messages built for the test, an input of the test, not an answer from Eurostat."""
+    """Each text built for the test is an input of the test, not an answer from Eurostat."""
     script = load_script()
     monkeypatch.setattr(script, "KEPT_SCHEMES", frozenset({"a"}))
     monkeypatch.setattr(script, "KEPT_TARGETS", frozenset({("a", "b.c")}))
@@ -442,6 +446,7 @@ def test_the_cut_leaves_out_the_other_elements_alone(monkeypatch: pytest.MonkeyP
     ],
 )
 def test_the_cut_refuses_a_body_without_what_it_keeps(cut: str, text: str, refusal: str) -> None:
+    """The text is an input of the test, not an answer from Eurostat."""
     with pytest.raises(ValueError, match=refusal):
         getattr(load_script(), cut)(text)
 
@@ -449,7 +454,8 @@ def test_the_cut_refuses_a_body_without_what_it_keeps(cut: str, text: str, refus
 def test_the_script_refuses_what_is_no_whole_recording_of_the_two(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A sample is a part already, and another operation's recording has no cut here."""
+    """A sample is a part already, and another operation's recording has no cut here. Each
+    recording is an input of the test, not an answer from Eurostat."""
     script = load_script()
     out = tmp_path / "out.json"
     for path, refusal in (
