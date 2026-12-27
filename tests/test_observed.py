@@ -8,7 +8,8 @@ each note's last paragraph and the files its code spans cite (sdk-core ADR-0044,
 What stays here is the package's own (decision 3): each probe's operation and sample, the day
 of each recording it cites, that no dated note of what Eurostat answered stands outside
 the file, in ``CLAUDE.md``, the README, a module of the package or the docstrings of the
-tests and the scripts, and that the first three cite each note by its heading.
+tests and the scripts, that the first three cite each note by its heading, and that the note
+on a codelist's version ends with the packaged one.
 """
 
 import ast
@@ -19,6 +20,8 @@ import tokenize
 from pathlib import Path
 
 import pytest
+
+from xippios.eurostat import params
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "xippios" / "eurostat"
@@ -129,6 +132,15 @@ def test_every_recording_a_probe_cites_has_its_day_among_the_probe_s_dates() -> 
             if path.startswith("tests/fixtures/") and path.endswith(".json"):
                 recorded = json.loads((ROOT / path).read_text(encoding="utf-8"))["recorded_at"]
                 assert recorded[:10] in DATE.findall(probe), f"{heading}: {path}"
+
+
+def test_the_note_on_a_codelist_s_version_ends_with_the_packaged_one() -> None:
+    """The note's sample is ``lists.json``, which every refresh of UNIT rewrites: the last date
+    and the last version of its probe are the packaged codelist's, so a refresh fails here
+    until the note follows."""
+    probe = notes()["A codelist in JSON-stat carries one version"][-1]
+    assert DATE.findall(probe)[-1] == f"{params.packaged('unit').fetched:%Y-%m-%d}"
+    assert re.findall(r"\b\d+\.\d+\b", probe)[-1] == params.list_info()["unit"].version
 
 
 def dated(path: Path) -> list[str]:

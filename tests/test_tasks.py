@@ -1394,6 +1394,13 @@ def test_list_codes_search_keeps_code_or_label_ignoring_case() -> None:
     assert "THS_T" in {code.code for code in units.data}
 
 
+def test_list_codes_finds_the_units_that_eurostat_added() -> None:
+    """The packaged UNIT holds the two codes that Eurostat added after 0.5.0
+    (https://github.com/xippios/sdk-eurostat/issues/152)."""
+    units = list_codes("UNIT", search="C_RCH")
+    assert {"C_RCH_M", "C_RCH_A"} <= {code.code for code in units.data}
+
+
 CODE_LIST_QUERY = "code_list_query"
 CODELISTS_URL = f"{BASE_URL}/sdmx/2.1/codelist/ESTAT"
 COMEXT_CODELISTS_URL = f"{COMEXT_BASE_URL}/sdmx/2.1/codelist/ESTAT"
@@ -1922,6 +1929,14 @@ async def test_list_codes_tool_answers_unit_whole() -> None:
     assert "note" not in payload
     assert len(payload["data"]) == index_record("unit")["count"]
     assert payload["meta"]["request"] == {"codelist": "UNIT", "lang": "EN"}
+
+
+def test_the_text_on_the_result_caps_counts_unit_as_packaged() -> None:
+    """The text under ``MCP_CAPS`` gives the number of UNIT's codes, so a refresh that moves
+    it fails here until the text follows."""
+    source = Path(tasks.__file__).read_text(encoding="utf-8")
+    text = " ".join(source.partition("\nMCP_CAPS")[2].split('"""')[1].split())
+    assert re.findall(r"UNIT's ([\d,]+) codes", text) == [f"{index_record('unit')['count']:,}"]
 
 
 @pytest.mark.anyio
