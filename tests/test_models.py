@@ -470,9 +470,10 @@ def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) ->
 
 
 def test_a_dataset_of_an_earlier_release_reads_without_the_added_fields() -> None:
-    """A leaf's record that a caller kept from 0.5.0 has no short description and no folder,
-    and reads as before, both ``None`` (sdk-core ``docs/conventions.md`` §12: an added field
-    is a patch). The record in memory is an input of the test, not an answer from Eurostat."""
+    """A leaf's record that a caller kept from 0.5.0 has no short description, no folder and
+    no source, and reads as before, each ``None``, its dump the keys it had and the three
+    after them (sdk-core ``docs/conventions.md`` §12: an added field is a patch). The record
+    in memory is an input of the test, not an answer from Eurostat."""
     record = {
         "code": "x",
         "type": "table",
@@ -486,8 +487,9 @@ def test_a_dataset_of_an_earlier_release_reads_without_the_added_fields() -> Non
         "metadata_html": None,
     }
     dataset = Dataset.model_validate(record)
-    assert (dataset.short_description, dataset.folder) == (None, None)
-    assert dataset.dump_upstream() == record | {"shortDescription": None, "folder": None}
+    assert (dataset.short_description, dataset.folder, dataset.source) == (None, None, None)
+    added = {"shortDescription": None, "folder": None, "source": None}
+    assert list(dataset.dump_upstream().items()) == list((record | added).items())
 
 
 def test_a_comext_dataflow_keeps_its_times_with_their_zone() -> None:

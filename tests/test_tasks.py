@@ -1201,17 +1201,63 @@ def test_list_datasets_answers_a_table_s_short_description_and_folder() -> None:
     assert (cola.short_description, cola.folder) == (None, MILK_FOLDER)
 
 
-def test_list_datasets_search_reads_neither_the_short_description_nor_the_folder() -> None:
-    """A search answers the leaves it answered before the two fields joined: it reads a leaf's
-    code, title and ``path``, so a word of ``tag00041``'s short description alone and the code
-    of its folder do not find it."""
+def test_list_datasets_answers_each_leaf_s_source() -> None:
+    """A leaf carries its ``source``, the institution that Eurostat names for its data, as the
+    package holds it: Eurostat on ``apro_mk_cola``, and another on some leaves
+    (https://github.com/xippios/sdk-eurostat/issues/169)."""
+    leaves = list_datasets().data
+    assert [leaf.source for leaf in leaves] == [
+        r["source"] for r in packaged_file("toc")["records"]
+    ]
+    (cola,) = list_datasets(search="apro_mk_cola").data
+    assert cola.source == "Eurostat"
+    assert {leaf.source for leaf in leaves} > {"Eurostat"}, "another institution on some"
+
+
+def test_list_datasets_search_reads_none_of_the_added_fields() -> None:
+    """A search answers the leaves it answered before the three fields joined: it reads a leaf's
+    code, title and ``path``, so a word of ``tag00041``'s short description alone, the code
+    of its folder and its source do not find it."""
     (table,) = list_datasets(search="tag00041").data
     word = "buffaloes"
     assert word in (table.short_description or "")
-    for search in (word, MILK_FOLDER):
+    assert table.source == "Eurostat"
+    for search in (word, MILK_FOLDER, "eurostat"):
         found = list_datasets(search=search).data
         assert all(search in f"{leaf.code} {leaf.title} {leaf.path}".casefold() for leaf in found)
         assert table not in found
+
+
+KEYS_OF_0_5_0 = (
+    "code",
+    "type",
+    "title",
+    "path",
+    "lastUpdate",
+    "lastModified",
+    "dataStart",
+    "dataEnd",
+    "values",
+    "metadata_html",
+)
+"""What 0.5.0 packaged of a leaf, in its order: ``Dataset`` has gained fields since."""
+
+
+@pytest.mark.parametrize(
+    "search", [None, "milk", "APRO_MK", MILK, "Eurostat", "European Environment Agency"]
+)
+def test_a_caller_of_0_5_0_gets_the_records_it_had(search: str | None) -> None:
+    """The leaves that 0.5.0 answers from the same table of contents, those whose code, title or
+    ``path`` holds the text, in the tree's order and each with the ten fields it had, in their
+    order before the added ones, so the added fields are a patch (sdk-core
+    ``docs/conventions.md`` §12)."""
+    text = (search or "").casefold()
+    answered = [leaf.dump_upstream() for leaf in list_datasets(search=search).data]
+    assert [list(leaf.items())[: len(KEYS_OF_0_5_0)] for leaf in answered] == [
+        [(key, record[key]) for key in KEYS_OF_0_5_0]
+        for record in packaged_file("toc")["records"]
+        if any(text in record[name].casefold() for name in ("code", "title", "path"))
+    ]
 
 
 def test_list_folders_answers_every_folder_of_the_tree() -> None:
@@ -1988,6 +2034,7 @@ async def test_list_datasets_tool_end_to_end() -> None:
         "metadata_html",
         "short_description",
         "folder",
+        "source",
     }
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_update"]), "an ISO date"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", payload["data"][0]["last_modified"])

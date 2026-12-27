@@ -354,6 +354,7 @@ async def test_list_datasets_upstream_toc_still_reads() -> None:
     assert first.title
     assert first.path
     assert first.folder, "the code of the folder it stands in, read before its leaves"
+    assert first.source, "the institution that Eurostat names for its data"
     assert isinstance(first.last_update, date), "printed day first, read into a date"
     result = await tasks.list_datasets_async(search="apro_mk_cola")
     assert result.data
