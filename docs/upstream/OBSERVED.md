@@ -351,6 +351,98 @@ dataset no period and no number of values.
 Probe: 2026-12-03, `dataflowQuery` on the Comext base,
 `tests/fixtures/dataflow_query/comext_all.json`.
 
+### A data structure query repeats the dataflow's data structure
+
+The user guide lists `datastructure` among the structures a query takes and describes none of
+its answers beside the one it prints for ISOC_CI_ID_H
+(`docs/upstream/user-guide/api-getting-started/sdmx2.1.md`). Asked for APRO_MK_COLA's, the
+main base answered one data structure, version 62.0, the one that the dataset's dataflow
+answers with `references=descendants`: its 73 elements are the same in both, attribute by
+attribute and text by text. `get_dataset_structure` reads that dataflow and answers the
+dimensions of its data structure in key order. Both answers hold two more parts that no task
+answers, the attributes of an observation, `OBS_FLAG` and `CONF_STATUS`, each with its
+codelist. Without a version the main base answered one version, where the guide says that such a
+query returns "all existing versions"
+(`docs/upstream/user-guide/api-detailed-guidelines/sdmx2-1/structure-queries.md`).
+
+Probe: 2026-12-27, `dataStructureQuery`, `GET sdmx/2.1/datastructure/ESTAT/APRO_MK_COLA`, sent
+once, whose answer was compared with the dataflow of 2026-12-03,
+`tests/fixtures/dataflow_query/apro_mk_cola.json`, and not kept.
+
+### A concept scheme query repeats the dataflow's concept scheme
+
+Asked for APRO_MK_COLA's concept scheme, the main base answered one, version 58.0, with the
+nine concepts that the dataset's dataflow holds with `references=descendants`, each with its
+names in English, French and German. Of its 61 elements one differs: the scheme that comes
+with the dataflow carries the attribute `isPartial`, `false`, and the query's own does not.
+`get_dataset_structure` labels each dimension from that scheme, and Eurostat answered one
+version here too without one in the request.
+
+Probe: 2026-12-27, `conceptSchemeQuery`, `GET sdmx/2.1/conceptscheme/ESTAT/APRO_MK_COLA`, sent
+once, whose answer was compared with the dataflow of 2026-12-03,
+`tests/fixtures/dataflow_query/apro_mk_cola.json`, and not kept.
+
+### The category schemes hold a tree that the table of contents lacks
+
+The user guide calls the category schemes and the categorisations the navigation tree "as SDMX
+artefacts" and says of a category scheme that it is a "Hierarchy of categories"
+(`docs/upstream/user-guide/api-getting-started/sdmx2.1.md`), and not how they relate to the
+table of contents. The main base answered twenty category schemes with 2,122 categories, each
+with its name in English, French and German and some with a link to their explanation
+(`ESMS_HTML`). An annotation of the scheme, `DISSEMINATION_PERSPECTIVE_ID`, which the guide
+does not name, tells three trees apart:
+
+- `ALL_DATA`, nine schemes with 1,467 categories, are the folders below "Database by themes";
+- `OTHER`, two schemes with 486 categories, are the folders of the policies and of the cross
+  cutting topics;
+- `T`, nine schemes with 169 categories, whose ids start with `t_`, hold Eurostat's
+  pre-defined tables by theme, and none of them is a folder.
+
+Compared by their ids with the 1,913 folder codes of the packaged table of contents, 184 of the
+2,142 schemes and categories are no folder: the 178 of `T` and six of `ALL_DATA`, `prom`,
+`prom_`, `ext_go_detail`, `rail_go_h`, `rail_ac_h` and `hsw_exp`. The other way, one folder is
+neither, `data`, the "Database by themes" above the nine schemes. The answer's `Prepared`,
+11:15 CET, is later than the `creationDate` of that table of contents, `20261227T1000`, which
+is printed without a zone, whether that is read as UTC or as CET. So a publication between the
+two may explain a part of the difference, and nothing in the two answers rules that out. Every
+leaf of the six versions of the table of contents packaged up to 2026-12-27 stands below
+"Database by themes", "EU policies" or "Cross cutting topics", the tops of the other two trees
+beside `T`. `list_categories` answers all three trees.
+
+Probe: 2026-12-27, `categorySchemeQuery`, the agency's `all`, 1,572,613 bytes, a sample of
+them at `tests/fixtures/category_scheme_query/all.json`; the folders in
+`src/xippios/eurostat/reference/folders.json`.
+
+### The categorisations place datasets where the table of contents does not
+
+The user guide says that "one categorisation is referencing one dataset into a category of a
+Category Scheme" (`docs/upstream/user-guide/api-getting-started/sdmx2.1.md`). The main base
+answered 11,388 categorisations in about half a minute, each with a dataflow as its source, a
+category as its target and its kind in the annotation `DISSEMINATION_OBJECT_TYPE`: 10,825
+`DATASET`, 545 `EXTRACTION` and 18 `EXTERNAL_LINK`. Compared with the leaves of the packaged
+table of contents by code and folder, a link by its `EXTERNAL_CODE`, 1,276 of them stand where
+the table of contents has no such leaf, in four kinds:
+
+- 639 in the tree `T`, of 590 pre-defined tables and datasets, 562 of which the table of
+  contents lists in another folder;
+- 545 extractions, each a view cut from a dataset, which it names in
+  `DISSEMINATION_PARENT_ID` and the table of contents lists;
+- 18 links, to the eleven datasets of the Comext base and to Comext itself;
+- 74 datasets in a category that no category scheme holds.
+
+Those 74 and 45 others, 119 in all, name such a category. The other way, 540 of the table of
+contents' 10,330 places by code and folder have no categorisation, though each of its codes has
+one elsewhere. The name of every categorisation but the 18 links reads `MISSING_CONTENT`, and
+`EXTERNAL_URL` holds an address on 177 of the 563 that carry it. The answer's `Prepared`,
+11:03 CET, is later than that table of contents' `creationDate` too, read as UTC or as CET. So a
+publication between the two may explain a part of these differences, and nothing in the two
+answers rules that out. `list_categorisations` answers them all, those of a category that no
+scheme holds too.
+
+Probe: 2026-12-27, `categorisationQuery`, the agency's `all`, 24,190,086 bytes, a sample of
+them at `tests/fixtures/categorisation_query/all.json`; the leaves in
+`src/xippios/eurostat/reference/toc.json`.
+
 ## Catalogue API
 
 ### A leaf may print its number of values empty

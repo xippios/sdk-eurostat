@@ -1,5 +1,5 @@
 {
-  "fetched": "2026-12-27T13:54:25Z",
+  "fetched": "2026-12-27T16:23:38Z",
   "lists": [
     {
       "name": "toc",
@@ -10,6 +10,7 @@
       "LAST_UPDATED": null,
       "creationDate": "20261227T1000",
       "updated": null,
+      "Prepared": null,
       "count": 10641
     },
     {
@@ -21,6 +22,7 @@
       "LAST_UPDATED": "2025-11-07T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 12
     },
     {
@@ -32,6 +34,7 @@
       "LAST_UPDATED": "2026-11-25T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 4292
     },
     {
@@ -43,6 +46,7 @@
       "LAST_UPDATED": "2026-12-09T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 776
     },
     {
@@ -54,6 +58,7 @@
       "LAST_UPDATED": "2026-09-21T23:00:00+0200",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 725
     },
     {
@@ -65,6 +70,7 @@
       "LAST_UPDATED": "2026-11-25T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 24
     },
     {
@@ -76,6 +82,7 @@
       "LAST_UPDATED": "2026-11-23T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 14
     },
     {
@@ -87,6 +94,7 @@
       "LAST_UPDATED": "2026-04-27T23:00:00+0200",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 166
     },
     {
@@ -98,6 +106,7 @@
       "LAST_UPDATED": "2026-05-11T23:00:00+0200",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 109
     },
     {
@@ -109,6 +118,7 @@
       "LAST_UPDATED": "2026-10-26T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 28
     },
     {
@@ -120,6 +130,7 @@
       "LAST_UPDATED": "2025-07-07T23:00:00+0200",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 113
     },
     {
@@ -131,6 +142,7 @@
       "LAST_UPDATED": "2025-04-28T23:00:00+0200",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 68
     },
     {
@@ -142,6 +154,7 @@
       "LAST_UPDATED": "2025-04-28T23:00:00+0200",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 21
     },
     {
@@ -153,6 +166,7 @@
       "LAST_UPDATED": "2025-01-13T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 4788
     },
     {
@@ -164,6 +178,7 @@
       "LAST_UPDATED": "2025-01-13T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 822
     },
     {
@@ -175,6 +190,7 @@
       "LAST_UPDATED": "2026-11-27T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 44
     },
     {
@@ -186,6 +202,7 @@
       "LAST_UPDATED": "2026-01-30T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 40442
     },
     {
@@ -197,6 +214,7 @@
       "LAST_UPDATED": "2026-01-13T23:00:00+0100",
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 313
     },
     {
@@ -208,6 +226,7 @@
       "LAST_UPDATED": null,
       "creationDate": null,
       "updated": null,
+      "Prepared": null,
       "count": 3
     },
     {
@@ -219,6 +238,7 @@
       "LAST_UPDATED": null,
       "creationDate": null,
       "updated": "2026-12-03T12:21:11+0100",
+      "Prepared": null,
       "count": 11
     },
     {
@@ -230,7 +250,32 @@
       "LAST_UPDATED": null,
       "creationDate": "20261227T1000",
       "updated": null,
+      "Prepared": null,
       "count": 1959
+    },
+    {
+      "name": "categories",
+      "kind": "category",
+      "id": null,
+      "label": null,
+      "version": null,
+      "LAST_UPDATED": null,
+      "creationDate": null,
+      "updated": null,
+      "Prepared": "2026-12-27T11:15:59.147+01:00",
+      "count": 2142
+    },
+    {
+      "name": "categorisations",
+      "kind": "categorisation",
+      "id": null,
+      "label": null,
+      "version": null,
+      "LAST_UPDATED": null,
+      "creationDate": null,
+      "updated": null,
+      "Prepared": "2026-12-27T11:03:14.44+01:00",
+      "count": 11388
     }
   ]
 }

@@ -1,6 +1,6 @@
 """``scripts/refresh_reference.py``'s declaration on its samples, and the packaged files.
 
-The script declares the twenty-one lists in one ``Lists`` and hands it to core's ``run``,
+The script declares the twenty-three lists in one ``Lists`` and hands it to core's ``run``,
 which fetches and writes the files and the provenance rows, and no ``enums.py``, since no
 list declares an enum (sdk-core ADR-0062): core tests that frame, and these tests hold
 what the script declares and what it writes beside the lists, ``lists.json`` and the
@@ -12,11 +12,13 @@ download, a folder with a pre-defined table that prints no number of values; and
 STATINFO codelist whole. The tests assert the readers' shape, never values or sizes
 (conventions §10). Nothing here sends a request: the refresh's operations
 ``getTocXml`` and ``codeListQuery`` are served by ``respx`` with those samples, its
-``dataflowQuery`` replays ``tests/fixtures/dataflow_query/comext_all.json``, and the
-live smoke tests in ``tests/test_live.py`` read upstream's current answers with the same
-fetches. The tests that run the script's ``main`` run core's frame on a copy of the
-package's ``reference/`` folder, so that the repository's files stay as committed; the
-Comext base's codelists are checked on the committed files.
+``dataflowQuery`` replays ``tests/fixtures/dataflow_query/comext_all.json``, its
+``categorySchemeQuery`` and ``categorisationQuery`` the samples of the navigation tree that
+``scripts/cut_navigation_samples.py`` cut, or a message without a structure, which the test
+of an empty answer builds; and the live smoke tests in ``tests/test_live.py`` read upstream's
+current answers with the same fetches. The tests that run the script's ``main`` run core's
+frame on a copy of the package's ``reference/`` folder, so that the repository's files stay as
+committed; the Comext base's codelists are checked on the committed files.
 """
 
 import importlib.util
@@ -45,8 +47,10 @@ from xippios.core.testing import (
 
 from xippios.eurostat import params
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, client
+from xippios.eurostat._sdmx_ml import read_structure
 from xippios.eurostat.mcp import server
 from xippios.eurostat.models import (
+    Categorisation,
     Code,
     Codelist,
     Dataflow,
@@ -54,6 +58,8 @@ from xippios.eurostat.models import (
     Dataset,
     Folder,
     LeafType,
+    SchemeCategory,
+    SdmxStructure,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +78,10 @@ FOLDERS = "folders"
 DATAFLOWS = "comext_dataflows"
 DATAFLOWS_URL = f"{COMEXT_BASE_URL}/sdmx/2.1/dataflow/ESTAT/all"
 COMEXT_ALL = ROOT / "tests" / "fixtures" / "dataflow_query" / "comext_all.json"
+CATEGORIES = "categories"
+CATEGORISATIONS = "categorisations"
+CATEGORIES_PATH = "sdmx/2.1/categoryscheme/ESTAT/all"
+CATEGORISATIONS_PATH = "sdmx/2.1/categorisation/ESTAT/all"
 
 
 def recorded_dataflows() -> dict[str, Any]:
@@ -200,15 +210,16 @@ def files_of(reference: Path) -> dict[str, bytes]:
 
 
 def test_the_lists_are_the_packaged_lists_in_one_declaration() -> None:
-    """One ``Lists`` of twenty-one ``Listed``, the TOC first, the codelists in
-    ``params.CODELISTS``' order, the Comext base's list of dataflows and the TOC's folders
-    last, each a finished table of its endpoint and the parameter it feeds."""
+    """One ``Lists`` of twenty-three ``Listed``, the TOC first, the codelists in
+    ``params.CODELISTS``' order, the Comext base's list of dataflows, the TOC's folders and
+    the navigation tree's two lists last, each a finished table of its endpoint and the
+    parameter it feeds."""
     lists = script.LISTS
     assert lists.package == params.PACKAGE
     assert tuple(lists.packaged) == params.PACKAGED_LISTS
     assert [listed.name for listed in lists.lists] == list(params.PACKAGED_LISTS)
-    assert len(lists.lists) == 21
-    assert params.PACKAGED_LISTS[-2:] == (params.COMEXT_DATAFLOWS, params.FOLDERS)
+    assert len(lists.lists) == 23
+    assert params.PACKAGED_LISTS[-4:] == (DATAFLOWS, FOLDERS, CATEGORIES, CATEGORISATIONS)
     assert (params.COMEXT_DATAFLOWS, params.FOLDERS) == (DATAFLOWS, FOLDERS)
     flows = LISTED[DATAFLOWS]
     assert (flows.endpoint, flows.param) == (DATAFLOWS_URL, "datasetCode")
@@ -218,6 +229,9 @@ def test_the_lists_are_the_packaged_lists_in_one_declaration() -> None:
     assert (toc.endpoint, toc.param) == ("catalogue/toc/xml", "datasetCode")
     folders = LISTED[params.FOLDERS]
     assert (folders.endpoint, folders.param) == ("catalogue/toc/xml", "folder")
+    categories, places = LISTED[params.CATEGORIES], LISTED[params.CATEGORISATIONS]
+    assert (categories.endpoint, categories.param) == (CATEGORIES_PATH, "category")
+    assert (places.endpoint, places.param) == (CATEGORISATIONS_PATH, "categorisation")
     for resource_id, origin in params.CODELISTS.items():
         listed = LISTED[resource_id.lower()]
         assert listed.endpoint == script.codelist_endpoint(resource_id)
@@ -642,6 +656,7 @@ def test_the_dataflow_fetch_packages_the_comext_list_and_keeps_its_record(
         "LAST_UPDATED": None,
         "creationDate": None,
         "updated": body["updated"],
+        "Prepared": None,
         "count": len(body["link"]["item"]),
     }
     assert info.count == 11
@@ -682,12 +697,12 @@ def test_only_the_comext_list_writes_its_file_its_record_and_its_row(
 
 
 def test_a_run_sends_one_request_per_answer_at_most() -> None:
-    """The maintainer's consent of 2026-12-03 to the refresh: twenty requests, each sent once,
-    which the frame's single attempt and the script's cap hold. The folders are the one list
+    """Twenty-two requests a run (https://github.com/xippios/sdk-eurostat/issues/168), each sent
+    once, which the frame's single attempt and the script's cap hold. The folders are the one list
     without a request of its own: they come with the leaves, in the TOC's one answer."""
     assert script.OF_THE_TOC == (params.TOC, params.FOLDERS)
     answers = [name for name in LISTED if name != params.FOLDERS]
-    assert script.MOST_REQUESTS == len(answers) == 20
+    assert script.MOST_REQUESTS == len(answers) == 22
 
 
 @pytest.mark.parametrize(
@@ -753,6 +768,217 @@ def test_the_folders_are_fetched_with_the_toc_alone(respx_mock: respx.MockRouter
     assert isinstance(folders, PackagedList)
     assert folders.parse(Folder, source="eurostat") == script.read_toc(TOC_SAMPLE).folders
     assert folders.fetched == toc.fetched
+
+
+def tree(wrapper: str) -> SdmxStructure:
+    """The structures of a sample of the navigation tree, read as the wrapper reads them."""
+    fixture = load_fixture(ROOT / "tests" / "fixtures" / wrapper / "all.json")
+    return read_structure(fixture.response.content, endpoint=wrapper)
+
+
+def test_read_categories_reads_each_scheme_before_its_categories() -> None:
+    """English names, the tree that the scheme's annotation names and the link to the page
+    that explains a category; the sample holds a scheme of each tree by themes."""
+    rows = script.read_categories(tree("category_scheme_query"))
+    at = {row.id: index for index, row in enumerate(rows) if row.category is None}
+    assert set(at) == {"agric", "external", "t_agric", "t_external"}
+    assert rows[at["agric"]] == SchemeCategory(
+        category_scheme="agric",
+        id="agric",
+        label="Agriculture, forestry and fisheries",
+        dissemination_perspective_id="ALL_DATA",
+    )
+    assert {row.dissemination_perspective_id for row in rows if row.id.startswith("t_")} == {"T"}
+    of_agric = [index for index, row in enumerate(rows) if row.category_scheme == "agric"]
+    assert of_agric == list(range(at["agric"], at["agric"] + len(of_agric)))
+    under = [rows[index].category for index in of_agric]
+    assert under[:2] == [None, "agr"]
+    assert "agr.apro_anip.apro_mk" in under
+    assert any((row.esms_html or "").startswith("https://") for row in rows)
+
+
+def test_read_categorisations_reads_what_stands_in_a_category() -> None:
+    """A dataset, a table under its dataset, an extraction and a link, each with what tells it
+    from the others."""
+    rows = script.read_categorisations(tree("categorisation_query"))
+    by_source: dict[str, list[Categorisation]] = {}
+    for row in rows:
+        by_source.setdefault(row.source, []).append(row)
+    assert by_source["APRO_MK_COLA"] == [
+        Categorisation(
+            source="APRO_MK_COLA",
+            category_scheme="agric",
+            category="agr.apro_anip.apro_mk",
+            dissemination_object_type="DATASET",
+            dissemination_perspective_id="ALL_DATA",
+            dissemination_primary_location=True,
+        )
+    ]
+    farms = {row.category_scheme: row for row in by_source["TAG00041"]}
+    assert farms["agric"].dissemination_parent_id == "APRO_MK_FARM"
+    assert farms["agric"].dissemination_primary_location is False
+    assert farms["t_agric"].dissemination_primary_location is True
+    balance = by_source["NRG_BAL_S$DV_650"][0]
+    assert balance.dissemination_object_type == "EXTRACTION"
+    assert balance.dissemination_parent_id == "NRG_BAL_S"
+    assert balance.external_url is not None
+    (trade,) = [row for row in rows if row.external_code == "DS-045409"]
+    assert (trade.source, trade.dissemination_object_type) == (
+        "DISSCHAIN_EXTERNAL_LINK",
+        "EXTERNAL_LINK",
+    )
+    assert trade.label == "EU trade since 1988 by HS2-4-6 and CN8"
+    assert trade.external_url is not None
+
+
+def test_a_name_that_eurostat_leaves_out_is_none() -> None:
+    """Eurostat prints a placeholder for a name it does not give, which is no title."""
+    structure = tree("categorisation_query")
+    assert script.NO_NAME in {place.name.get("en") for place in structure.categorisations}
+    rows = script.read_categorisations(structure)
+    assert {row.dissemination_object_type for row in rows if row.label} == {"EXTERNAL_LINK"}
+    assert script.NO_NAME not in {row.label for row in rows}
+
+
+def test_the_samples_of_the_tree_join_by_the_category() -> None:
+    """``category`` reads the same in both lists, but for the category that the sample's
+    placed tables name and no scheme holds."""
+    categories = script.read_categories(tree("category_scheme_query"))
+    places = script.read_categorisations(tree("categorisation_query"))
+    held = {(row.category_scheme, row.category) for row in categories}
+    placed = {(row.category_scheme, row.category) for row in places}
+    assert placed - held == {("t_external", "t_ext_go_lti.t_ext_go_lti_ext")}
+
+
+@pytest.mark.parametrize(
+    ("name", "wrapper", "path", "kind"),
+    [
+        (CATEGORIES, "category_scheme_query", CATEGORIES_PATH, "category"),
+        (CATEGORISATIONS, "categorisation_query", CATEGORISATIONS_PATH, "categorisation"),
+    ],
+)
+def test_the_tree_s_fetch_packages_its_rows_and_keeps_its_record(
+    replay_fixture: ReplayFixture, name: str, wrapper: str, path: str, kind: str
+) -> None:
+    """One request each through its wrapper: the rows with the members they have a value for,
+    none ``null``, and the answer's ``Prepared`` as printed for ``lists.json``."""
+    route = replay_fixture(wrapper, "all")
+    script.RUN.start(samples=False)
+    before = datetime.now(UTC)
+    packaged = sync(LISTED[name].fetch)()
+    assert_time_between(packaged.fetched, before, datetime.now(UTC))
+    assert sent_urls(route) == [f"{BASE_URL}/{path}"]
+    assert (packaged.endpoint, packaged.param) == (path, kind)
+    model: type[SchemeCategory] | type[Categorisation] = (
+        SchemeCategory if name == CATEGORIES else Categorisation
+    )
+    structure = tree(wrapper)
+    assert packaged.parse(model, source="eurostat") == getattr(script, f"read_{name}")(structure)
+    assert all(None not in record.values() for record in packaged.records)
+    info = script.RUN.infos[name]
+    script.RUN.start(samples=False)
+    assert (info.name, info.kind, info.count) == (name, kind, len(packaged.records))
+    assert info.prepared == structure.prepared is not None
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--only", "categories"],
+        ["--only", "categorisations"],
+        ["--only=categories"],
+        ["--only", "categorisations", "categories"],
+    ],
+)
+def test_only_the_tree_writes_both_its_lists_from_two_requests(
+    copied_package: Path,
+    replay_fixture: ReplayFixture,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    """Offline: naming either list refreshes both, since a categorisation names its category by
+    the ids that the other file holds, and the run needs neither file before it, as the first
+    one had none. Every other file, record and row is kept."""
+    schemes = replay_fixture("category_scheme_query", "all")
+    places = replay_fixture("categorisation_query", "all")
+    for name in script.OF_THE_TREE:
+        (copied_package / f"{name}.json").unlink(missing_ok=True)
+    before = files_of(copied_package)
+    index_before = {info["name"]: info for info in json.loads(before["lists.json"])["lists"]}
+    rows_before = readme_rows(copied_package)
+    assert script.main(argv) == 0
+    assert (schemes.call_count, places.call_count) == (1, 1)
+    assert "requests sent: 2; quota left: not reported" in capsys.readouterr().out
+    after = files_of(copied_package)
+    changed = sorted(name for name in after if after[name] != before.get(name))
+    assert changed == ["README.md", "categories.json", "categorisations.json", "lists.json"]
+    index = {info["name"]: info for info in json.loads(after["lists.json"])["lists"]}
+    assert list(index) == list(params.PACKAGED_LISTS)
+    rows = readme_rows(copied_package)
+    assert list(rows) == [f"{name}.json" for name in params.PACKAGED_LISTS]
+    for name in params.PACKAGED_LISTS:
+        if name not in script.OF_THE_TREE:
+            assert index[name] == index_before[name], f"{name} kept as committed"
+            assert rows[f"{name}.json"] == rows_before[f"{name}.json"]
+    for name, path in ((CATEGORIES, CATEGORIES_PATH), (CATEGORISATIONS, CATEGORISATIONS_PATH)):
+        packaged = PackagedList.model_validate_json(after[f"{name}.json"])
+        assert index[name]["count"] == len(packaged.records)
+        assert index[name]["Prepared"]
+        assert rows[f"{name}.json"] == (
+            f"| `{name}.json` | `{path}` | {packaged.fetched:%Y-%m-%dT%H:%M:%SZ} |"
+        )
+
+
+@pytest.mark.parametrize(
+    ("path", "other", "refusal"),
+    [
+        (CATEGORIES_PATH, "categorisation_query", "holds no category scheme"),
+        (CATEGORISATIONS_PATH, "category_scheme_query", "holds no categorisation"),
+    ],
+)
+def test_an_answer_without_the_tree_writes_nothing(
+    copied_package: Path,
+    replay_fixture: ReplayFixture,
+    respx_mock: respx.MockRouter,
+    path: str,
+    other: str,
+    refusal: str,
+) -> None:
+    """NOT RECORDED: a message built for the test that holds no structure (conventions §10,
+    kind 4). An answer without a row would empty the copy, so the run stops."""
+    replay_fixture(other, "all")
+    message = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"
+    respx_mock.get(f"{BASE_URL}/{path}").mock(
+        return_value=httpx.Response(200, content=f'<m:Structure xmlns:m="{message}"/>'.encode())
+    )
+    before = files_of(copied_package)
+    with pytest.raises(SystemExit, match=rf"{refusal}\. Nothing was written\."):
+        script.main(["--only", "categories"])
+    assert files_of(copied_package) == before
+
+
+@pytest.mark.parametrize("name", [CATEGORIES, CATEGORISATIONS])
+def test_the_packaged_tree_written_again_is_unchanged(tmp_path: Path, name: str) -> None:
+    """A copy read into its rows and written again with its own fetch time is the file: each
+    member of a record has a field, and none is written ``null``."""
+    packaged = params.packaged(name)
+    rows = getattr(params, name)()
+    script.tree_list(packaged.param, packaged.endpoint, rows, packaged.fetched).write(
+        tmp_path / f"{name}.json"
+    )
+    assert (tmp_path / f"{name}.json").read_bytes() == (REFERENCE / f"{name}.json").read_bytes()
+
+
+def test_the_packaged_tree_is_of_one_run() -> None:
+    """The two copies are two answers of one run, minutes apart, and Eurostat's times of both
+    read with their zone."""
+    infos = params.list_info()
+    fetched = [params.packaged(name).fetched for name in script.OF_THE_TREE]
+    assert timedelta(0) <= fetched[1] - fetched[0] < timedelta(minutes=10)
+    for name in script.OF_THE_TREE:
+        prepared = infos[name].prepared
+        assert prepared is not None
+        assert datetime.fromisoformat(prepared).utcoffset() is not None
 
 
 def test_a_request_past_the_run_s_most_is_refused_before_it_is_sent(
@@ -1015,11 +1241,13 @@ def test_only_refuses_an_unknown_name_before_any_request(
 def test_the_trade_codelists_follow_the_prodcom_lists_in_the_index() -> None:
     """The three lists of the trade datasets were added with ``--only``: the index and the
     README list them after the Prodcom lists, in ``params.CODELISTS``' order, and the
-    Comext base's list of dataflows and the TOC's folders after them, the last added."""
+    Comext base's list of dataflows, the TOC's folders and the navigation tree's two lists
+    after them, the last added."""
     names = [info.name for info in params.index().lists]
-    assert names[-2:] == [DATAFLOWS, FOLDERS]
-    assert list(readme_rows(REFERENCE))[-2:] == [f"{DATAFLOWS}.json", f"{FOLDERS}.json"]
-    names, rows = names[:-2], list(readme_rows(REFERENCE))[:-2]
+    last = [DATAFLOWS, FOLDERS, CATEGORIES, CATEGORISATIONS]
+    assert names[-4:] == last
+    assert list(readme_rows(REFERENCE))[-4:] == [f"{name}.json" for name in last]
+    names, rows = names[:-4], list(readme_rows(REFERENCE))[:-4]
     assert names[-6:] == [
         "cxt_prodcom2_sold",
         "cxt_prodcom2_total",

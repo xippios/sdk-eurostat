@@ -38,6 +38,17 @@ WEBSITE = re.compile(r"`GET https://ec\.europa\.eu/eurostat/web/\S+`")
 """A request to Eurostat's website, whose pages no WADL file lists as an operation."""
 NOT_KEPT = re.compile(r"\bkept no answer\b|\bnot kept\b")
 OPERATION = re.compile(r"`(\w+)`")
+MAIN_BASE = "https://ec.europa.eu/eurostat/api/dissemination/"
+"""The main base URL, under which a probe writes a request by its path alone."""
+STRUCTURE_QUERIES = {
+    "dataStructureQuery": "sdmx/2.1/datastructure/ESTAT/APRO_MK_COLA",
+    "conceptSchemeQuery": "sdmx/2.1/conceptscheme/ESTAT/APRO_MK_COLA",
+    "categorySchemeQuery": "sdmx/2.1/categoryscheme/ESTAT/all",
+    "categorisationQuery": "sdmx/2.1/categorisation/ESTAT/all",
+}
+"""The SDMX 2.1 API's four structure queries that are settled on one recording each, and
+the request of each, on the main base
+(https://github.com/xippios/sdk-eurostat/issues/161)."""
 REFERENCE = re.compile(r"^\[[^\]\n]+\]: \S+\n?", re.MULTILINE)
 """A link reference definition, which renders as nothing and is no note's paragraph."""
 DATED = re.compile(
@@ -109,6 +120,32 @@ def test_each_lookup_of_the_statistics_api_has_its_note(operation: str) -> None:
     (https://github.com/xippios/sdk-eurostat/issues/153), so the probe of a note names each."""
     probes = [paragraphs[-1] for paragraphs in notes().values()]
     assert any(operation in OPERATION.findall(probe) for probe in probes)
+
+
+def requested(probe: str) -> set[str]:
+    """What a probe asked: each request it writes, and that of each recording it names, the
+    main base's by its path."""
+    written = {found.strip("`").removeprefix("GET ") for found in REQUEST.findall(probe)}
+    recorded = {
+        json.loads((ROOT / path).read_text(encoding="utf-8"))["request"]["url"]
+        for path in SAMPLE.findall(probe)
+        if path.startswith("tests/fixtures/")
+        and path.endswith(".json")
+        and not path.startswith("tests/fixtures/files/")
+    }
+    return {url.removeprefix(MAIN_BASE) for url in written | recorded}
+
+
+@pytest.mark.parametrize(("operation", "request_path"), STRUCTURE_QUERIES.items())
+def test_each_structure_query_settled_has_its_note(operation: str, request_path: str) -> None:
+    """Each of the four is settled by what Eurostat answered it
+    (https://github.com/xippios/sdk-eurostat/issues/153), so the probe of a note names the
+    operation and its request or recording."""
+    probes = [paragraphs[-1] for paragraphs in notes().values()]
+    assert any(
+        operation in OPERATION.findall(probe) and request_path in requested(probe)
+        for probe in probes
+    )
 
 
 def test_a_probe_that_kept_no_answer_names_its_request() -> None:

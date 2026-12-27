@@ -2,12 +2,13 @@
 
 ``/refresh-reference-data`` writes them; ``PackagedList.load(PACKAGE, name)`` reads one.
 
-The table of contents, its folders, eighteen codelists with English labels and the Comext
-base's list of its dataflows ship inside the package under ``reference/`` so that
-``list_datasets``, ``list_folders``, ``list_dataflows``, and ``list_codes`` for these
+The table of contents, its folders, eighteen codelists with English labels, the Comext
+base's list of its dataflows and the navigation tree's categories and categorisations ship
+inside the package under ``reference/`` so that ``list_datasets``, ``list_folders``,
+``list_dataflows``, ``list_categories``, ``list_categorisations``, and ``list_codes`` for these
 codelists, need no request, with an index of their release identifiers beside them;
-``scripts/refresh_reference.py`` writes the twenty-two JSON files, never by hand (sdk-core
-ADR-0041). The twenty-one lists are packaged-list files that ``PackagedList.load`` reads
+``scripts/refresh_reference.py`` writes the twenty-four JSON files, never by hand (sdk-core
+ADR-0041). The twenty-three lists are packaged-list files that ``PackagedList.load`` reads
 (``{"param", "endpoint", "fetched", "records"}`` and an optional ``note``); the index is plain
 JSON:
 
@@ -34,13 +35,22 @@ JSON:
   (``https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all``),
   as for its codelists. ``dataflows()`` reads each as a ``models.ComextDataflow``, under
   the dataflow's own names.
+- ``categories.json``: every category scheme of the SDMX 2.1 API's navigation tree and each of
+  its categories (``categorySchemeQuery`` for ``all``), as ``models.SchemeCategory`` records;
+  ``param`` ``category``, the field of a categorisation that names a category
+  (https://github.com/xippios/sdk-eurostat/issues/168).
+- ``categorisations.json``: every categorisation of the same API, a dataset, a table, an
+  extraction or a link in one category (``categorisationQuery`` for ``all``), as
+  ``models.Categorisation`` records; ``param`` ``categorisation``, the user guide's word for
+  one. In both a member that Eurostat gives a row no value for is left out of its record.
 - ``lists.json``: not a packaged list but the package's derived index, plain JSON read
   with ``load_json`` (``ListIndex``): the latest ``fetched`` among the packaged lists
   and one ``ListInfo`` record per packaged list, with the release identifiers upstream
   gives each, which a packaged-list file has no key for (sdk-core ADR-0041, decision 5;
   https://github.com/xippios/sdk-core/issues/81): the TOC's ``creationDate``, for its
-  folders too, a codelist's ``version`` and ``LAST_UPDATED``, and the list of dataflows'
-  ``updated``. It is derived from the twenty answers the packaged lists come from and names
+  folders too, a codelist's ``version`` and ``LAST_UPDATED``, the list of dataflows'
+  ``updated``, and the ``Prepared`` of the categories' and the categorisations' answers. It is
+  derived from the twenty-two answers the packaged lists come from and names
   no upstream operation. The list tasks read their ``vintage`` and ``published_at`` from it,
   and ``list_codes`` the codelists that the package carries.
 
@@ -57,10 +67,20 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from xippios.core import PackagedList, UpstreamModel, load_json, parse
 
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE
-from xippios.eurostat.models import Code, ComextDataflow, Dataflow, Dataset, Folder
+from xippios.eurostat.models import (
+    Categorisation,
+    Code,
+    ComextDataflow,
+    Dataflow,
+    Dataset,
+    Folder,
+    SchemeCategory,
+)
 
 __all__ = [
     "AGENCY",
+    "CATEGORIES",
+    "CATEGORISATIONS",
     "CODELISTS",
     "COMEXT_DATAFLOWS",
     "FOLDERS",
@@ -77,6 +97,8 @@ __all__ = [
     "CodelistOrigin",
     "ListIndex",
     "ListInfo",
+    "categories",
+    "categorisations",
     "codes",
     "dataflows",
     "datasets",
@@ -182,6 +204,13 @@ DS- datasets, which its table of contents does not list."""
 FOLDERS = "folders"
 """The packaged folders of the table of contents, ``reference/folders.json``."""
 
+CATEGORIES = "categories"
+"""The packaged category schemes with their categories, ``reference/categories.json``."""
+
+CATEGORISATIONS = "categorisations"
+"""The packaged categorisations, ``reference/categorisations.json``, each in a category that
+``CATEGORIES`` names."""
+
 INDEX = "lists"
 """The index of the packaged lists, ``reference/lists.json``; not a packaged list."""
 
@@ -190,9 +219,11 @@ PACKAGED_LISTS: tuple[str, ...] = (
     *(codelist.lower() for codelist in CODELISTS),
     COMEXT_DATAFLOWS,
     FOLDERS,
+    CATEGORIES,
+    CATEGORISATIONS,
 )
-"""The packaged-list files under ``reference/``, without ``.json``, the list of dataflows and
-the folders the last added; ``lists.json``, the index, is not one."""
+"""The packaged-list files under ``reference/``, without ``.json``, the categories and the
+categorisations the last added; ``lists.json``, the index, is not one."""
 
 
 class ListInfo(UpstreamModel):
@@ -204,9 +235,10 @@ class ListInfo(UpstreamModel):
 
     Attributes:
         name: The packaged file, without ``.json``, e.g. ``"geo"``,
-            ``"cxt_prodcom2_sold"``, ``"toc"``, ``"folders"`` or ``"comext_dataflows"``.
-        kind: ``"toc"``, ``"folder"``, ``"codelist"`` or ``"dataflow"``, the list of
-            dataflows.
+            ``"cxt_prodcom2_sold"``, ``"toc"``, ``"folders"``, ``"comext_dataflows"`` or
+            ``"categories"``.
+        kind: ``"toc"``, ``"folder"``, ``"codelist"``, ``"dataflow"``, the list of
+            dataflows, ``"category"`` or ``"categorisation"``.
         id: The codelist's id, e.g. ``"GEO"`` (``extension.id``); ``None`` for another list.
         label: The codelist's name, e.g. ``"Geopolitical entity (reporting)"``;
             ``None`` for another list.
@@ -218,6 +250,9 @@ class ListInfo(UpstreamModel):
             leaves' and the folders' alike; ``None`` for another list.
         updated: The list of dataflows' ``updated`` as printed, e.g.
             ``"2026-12-03T00:19:33+0100"``; ``None`` for another list.
+        prepared: When Eurostat prepared the answer that the categories or the
+            categorisations come from, as printed, e.g. ``"2026-12-27T11:15:59.147+01:00"``
+            (``Prepared``); ``None`` for another list.
         count: The records the packaged file holds, e.g. ``4292``.
     """
 
@@ -229,6 +264,7 @@ class ListInfo(UpstreamModel):
     last_updated: str | None = Field(default=None, validation_alias="LAST_UPDATED")
     creation_date: str | None = Field(default=None, validation_alias="creationDate")
     updated: str | None = None
+    prepared: str | None = Field(default=None, validation_alias="Prepared")
     count: int
 
 
@@ -312,6 +348,29 @@ def dataflows() -> list[ComextDataflow]:
     Each under its dataflow's own names (``models.Dataflow.record``); a new list each call.
     """
     return list(_dataflows())
+
+
+@functools.cache
+def _categories() -> tuple[SchemeCategory, ...]:
+    return tuple(packaged(CATEGORIES).parse(SchemeCategory, source=SOURCE))
+
+
+def categories() -> list[SchemeCategory]:
+    """The packaged category schemes, each followed by its categories, in Eurostat's order.
+
+    A new list each call.
+    """
+    return list(_categories())
+
+
+@functools.cache
+def _categorisations() -> tuple[Categorisation, ...]:
+    return tuple(packaged(CATEGORISATIONS).parse(Categorisation, source=SOURCE))
+
+
+def categorisations() -> list[Categorisation]:
+    """The packaged categorisations, in Eurostat's order; a new list each call."""
+    return list(_categorisations())
 
 
 @functools.cache

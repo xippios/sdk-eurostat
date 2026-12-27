@@ -32,11 +32,16 @@ dataflows, and
 
 A dataset's structure comes in SDMX-ML alone (ADR-0001): the ``Sdmx*`` models mirror the
 elements of a structure message that ``_sdmx_ml.read_structure`` reads, the dataflow,
-its data structure, codelists, concept schemes and content constraint, under SDMX-ML's
-names snake_cased. ``DatasetStructure``, ``DatasetDimension`` and ``DatasetCode`` are what
+its data structure, codelists, concept schemes and content constraint, the category schemes
+and the categorisations, under SDMX-ML's names snake_cased. ``DatasetStructure``,
+``DatasetDimension`` and ``DatasetCode`` are what
 ``get_dataset_structure`` and ``list_dataset_codes`` return: the dataflow's annotations
 under their own names and the dimensions and codes read out of the answer, ``label`` the
-name in the language asked, as Eurostat's JSON forms call it.
+name in the language asked, as Eurostat's JSON forms call it. Eurostat's navigation tree comes
+in the same message, as category schemes and as the categorisations that place datasets in
+them: ``SchemeCategory`` and ``Categorisation`` are what ``scripts/refresh_reference.py``
+reads out of them for the packaged copies, and what ``list_categories`` and
+``list_categorisations`` return, ``label`` the English name.
 
 ``SdmxCsvRow`` is one row of an SDMX-CSV 1.0 file, the SDMX 2.1 API's
 ``format=SDMX-CSV`` answer that ``download_dataset`` writes to disk and
@@ -68,6 +73,7 @@ from xippios.core import UpstreamModel, parse_decimal
 
 __all__ = [
     "Annotation",
+    "Categorisation",
     "Category",
     "Code",
     "Codelist",
@@ -94,7 +100,12 @@ __all__ = [
     "LeafType",
     "Observation",
     "ReturnData",
+    "SchemeCategory",
     "SdmxAnnotation",
+    "SdmxCategorisation",
+    "SdmxCategory",
+    "SdmxCategoryRef",
+    "SdmxCategoryScheme",
     "SdmxCode",
     "SdmxCodelist",
     "SdmxConcept",
@@ -1024,23 +1035,108 @@ class SdmxContentConstraint(UpstreamModel):
     key_values: dict[str, list[str]] = Field(default_factory=dict, validation_alias="CubeRegion")
 
 
+class SdmxCategory(UpstreamModel):
+    """One ``s:Category`` of a category scheme: a section of Eurostat's navigation tree.
+
+    Attributes:
+        id: The category's own id, e.g. ``"apro_mk"``.
+        path: Its id after those of the categories above it, joined with dots, as a
+            categorisation's target names it, e.g. ``"agr.apro_anip.apro_mk"``. The
+            package's reading of the elements' nesting.
+        name: Its name by language, e.g. ``{"en": "Milk and milk products", ...}``.
+        annotations: Its annotations in order, ``ESMS_HTML`` among them on some.
+    """
+
+    id: str
+    path: str
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+    annotations: list[SdmxAnnotation] = Field(default_factory=list, validation_alias="Annotations")
+
+
+class SdmxCategoryScheme(UpstreamModel):
+    """One ``s:CategoryScheme``: a tree of categories.
+
+    Attributes:
+        id: The scheme's id, e.g. ``"agric"``.
+        agency_id: Its agency, e.g. ``"ESTAT"``; upstream's ``agencyID``.
+        version: Its version, ``"1.0"`` for each of Eurostat's.
+        name: Its name by language, e.g. ``{"en": "Agriculture, forestry and fisheries",
+            ...}``.
+        annotations: Its annotations in order, ``DISSEMINATION_PERSPECTIVE_ID`` among them.
+        categories: Every category of the scheme in the answer's order, each before those
+            below it; upstream's ``s:Category`` elements, which nest.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+    annotations: list[SdmxAnnotation] = Field(default_factory=list, validation_alias="Annotations")
+    categories: list[SdmxCategory] = Field(default_factory=list, validation_alias="Category")
+
+
+class SdmxCategoryRef(UpstreamModel):
+    """The category that a categorisation targets, the ``Ref`` of its ``s:Target``.
+
+    Attributes:
+        id: The category's id after those of the categories above it, joined with dots,
+            e.g. ``"agr.apro_anip.apro_mk"``, an ``SdmxCategory``'s ``path``.
+        category_scheme: The id of its scheme, e.g. ``"agric"``; upstream's
+            ``maintainableParentID``.
+        agency_id: The scheme's agency; upstream's ``agencyID``, ``None`` when absent.
+    """
+
+    id: str
+    category_scheme: str = Field(validation_alias="maintainableParentID")
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+
+
+class SdmxCategorisation(UpstreamModel):
+    """One ``s:Categorisation``: a dataset placed in a category.
+
+    Attributes:
+        id: The categorisation's id, e.g. ``"APRO_MK_COLA_uuid_apro_mk"``.
+        agency_id: Its agency, e.g. ``"ESTAT"``; upstream's ``agencyID``.
+        version: Its version, ``"1.0"`` for each of Eurostat's.
+        name: Its name by language, ``{"en": "MISSING_CONTENT"}`` on all but a link.
+        annotations: Its annotations in order, ``DISSEMINATION_OBJECT_TYPE`` among them.
+        source: The dataflow it places, the ``Ref`` of ``s:Source``.
+        target: The category it places it in, the ``Ref`` of ``s:Target``.
+    """
+
+    id: str
+    agency_id: str | None = Field(default=None, validation_alias="agencyID")
+    version: str | None = None
+    name: dict[str, str] = Field(default_factory=dict, validation_alias="Name")
+    annotations: list[SdmxAnnotation] = Field(default_factory=list, validation_alias="Annotations")
+    source: SdmxRef = Field(validation_alias="Source")
+    target: SdmxCategoryRef = Field(validation_alias="Target")
+
+
 class SdmxStructure(UpstreamModel):
-    """An SDMX-ML structure message: the structures of its ``m:Structures``.
+    """An SDMX-ML structure message: when it was prepared and what its ``m:Structures`` holds.
 
     Each list holds the structures of one kind in the answer's order, empty where the
     answer holds none: a dataflow query with ``references=descendants`` answers the
     dataflow, its data structure, codelists and concept scheme; with
     ``references=children`` the dataflow and its data structure; a content constraint
-    query the constraint alone.
+    query the constraint alone, a category scheme query the category schemes and a
+    categorisation query the categorisations.
 
     Attributes:
+        prepared: When Eurostat prepared the message, as printed, e.g.
+            ``"2026-12-27T11:15:59.147+01:00"``; upstream's ``m:Prepared`` of the
+            ``m:Header``, ``None`` when absent.
         dataflows: ``s:Dataflows``.
         data_structures: ``s:DataStructures``.
         codelists: ``s:Codelists``.
         concept_schemes: ``s:Concepts``.
         constraints: ``s:Constraints``, its content constraints.
+        category_schemes: ``s:CategorySchemes``.
+        categorisations: ``s:Categorisations``.
     """
 
+    prepared: str | None = Field(default=None, validation_alias="Prepared")
     dataflows: list[SdmxDataflow] = Field(default_factory=list, validation_alias="Dataflows")
     data_structures: list[SdmxDataStructure] = Field(
         default_factory=list, validation_alias="DataStructures"
@@ -1052,6 +1148,91 @@ class SdmxStructure(UpstreamModel):
     constraints: list[SdmxContentConstraint] = Field(
         default_factory=list, validation_alias="Constraints"
     )
+    category_schemes: list[SdmxCategoryScheme] = Field(
+        default_factory=list, validation_alias="CategorySchemes"
+    )
+    categorisations: list[SdmxCategorisation] = Field(
+        default_factory=list, validation_alias="Categorisations"
+    )
+
+
+class SchemeCategory(UpstreamModel):
+    """One node of Eurostat's category schemes, as ``list_categories`` answers it.
+
+    A category scheme or one of its categories: the sections of the navigation tree that
+    ``list_folders`` answers from the table of contents, and those of the tree of
+    pre-defined tables, which the table of contents lacks (``docs/upstream/OBSERVED.md``,
+    "The category schemes hold a tree that the table of contents lacks"). A category's
+    annotations stand under their own names in small letters, as a ``ComextDataflow``'s do.
+
+    Attributes:
+        category_scheme: The scheme's id, e.g. ``"agric"``, the node's own for a scheme.
+        category: The category's id after those of the categories above it, joined with
+            dots, e.g. ``"agr.apro_anip.apro_mk"``, as a ``Categorisation`` names it;
+            ``None`` for a scheme.
+        id: The node's own id, e.g. ``"apro_mk"``, a ``Folder``'s ``code`` where the table of
+            contents holds it.
+        label: Its English name, e.g. ``"Milk and milk products"``; ``None`` where Eurostat
+            gives none.
+        dissemination_perspective_id: The tree its scheme stands in, e.g. ``"ALL_DATA"``, the
+            database by themes, ``"OTHER"``, the policies and cross-cutting topics, or
+            ``"T"``, the pre-defined tables; the scheme's annotation
+            ``DISSEMINATION_PERSPECTIVE_ID``, ``None`` when absent.
+        esms_html: The page that explains what stands in it, its reference metadata; the
+            link of the annotation ``ESMS_HTML``, ``None`` where it carries none.
+    """
+
+    category_scheme: str
+    category: str | None = None
+    id: str
+    label: str | None = None
+    dissemination_perspective_id: str | None = None
+    esms_html: str | None = None
+
+
+class Categorisation(UpstreamModel):
+    """One place of Eurostat's navigation tree and what stands in it.
+
+    As ``list_categorisations`` answers it: a dataset, a pre-defined table, a saved
+    extraction of a dataset or a link, in one category. Its annotations stand under their own
+    names in small letters, as a ``ComextDataflow``'s do.
+
+    Attributes:
+        source: The dataflow placed, as printed, e.g. ``"APRO_MK_COLA"``, a dataset's code
+            in capitals, ``"NRG_BAL_S$DV_650"`` for an extraction, or
+            ``"DISSCHAIN_EXTERNAL_LINK"`` for a link, whose code is ``external_code``.
+        category_scheme: The id of the category's scheme, e.g. ``"agric"``.
+        category: The category's id after those of the categories above it, joined with
+            dots, e.g. ``"agr.apro_anip.apro_mk"``, a ``SchemeCategory``'s ``category``. Some name
+            one that no scheme holds (``docs/upstream/OBSERVED.md``, "The categorisations
+            place datasets where the table of contents does not").
+        dissemination_object_type: What stands there, ``"DATASET"``, a dataset or a
+            pre-defined table, ``"EXTRACTION"`` or ``"EXTERNAL_LINK"``; ``None`` when absent.
+        dissemination_perspective_id: The tree it stands in, as a ``SchemeCategory`` has it;
+            ``None`` when absent.
+        dissemination_primary_location: Whether Eurostat marks this place as the source's
+            primary one, as it does one of the places of most; ``None`` when absent.
+        dissemination_parent_id: The dataset that an extraction is cut from, or under which a
+            table is listed, e.g. ``"APRO_MK_FARM"``; ``None`` on every other.
+        external_code: The code that a link points to, e.g. ``"DS-045409"``, a dataset of the
+            Comext base, or ``"COMEXT"``, its website; ``None`` on every other.
+        external_url: The page of a link or an extraction; ``None`` where Eurostat prints
+            none, as on most, and on every other.
+        label: The English title of a link, e.g. ``"EU trade since 1988 by HS2-4-6 and
+            CN8"``; ``None`` where Eurostat prints its placeholder ``MISSING_CONTENT``, as on
+            every dataset, whose title ``list_datasets`` gives.
+    """
+
+    source: str
+    category_scheme: str
+    category: str
+    dissemination_object_type: str | None = None
+    dissemination_perspective_id: str | None = None
+    dissemination_primary_location: bool | None = None
+    dissemination_parent_id: str | None = None
+    external_code: str | None = None
+    external_url: str | None = None
+    label: str | None = None
 
 
 class DatasetDimension(UpstreamModel):

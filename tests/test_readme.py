@@ -41,6 +41,8 @@ SERVED = {
     ("sdmx-rest.wadl", "codeListQuery"): "list_codes",
     ("sdmx-rest.wadl", "dataflowQuery"): "get_dataset_structure",
     ("sdmx-rest.wadl", "contentConstraintQuery"): "list_dataset_codes",
+    ("sdmx-rest.wadl", "categorySchemeQuery"): "list_categories",
+    ("sdmx-rest.wadl", "categorisationQuery"): "list_categorisations",
     ("catalogue.wadl", "getTocXml"): "list_datasets",
 }
 """Each operation the package serves, by its WADL file and id, and the task that serves it:
@@ -55,7 +57,19 @@ LOOKUPS = {
 """The Statistics API's two lookups, which Eurostat no longer supports, each with the wrapper
 that serves what its name promises: the geo codes by level and a country's label
 (https://github.com/xippios/sdk-eurostat/issues/160)."""
+STRUCTURE_QUERIES = (
+    "dataStructureQuery",
+    "conceptSchemeQuery",
+    "categorySchemeQuery",
+    "categorisationQuery",
+)
+"""The SDMX 2.1 API's four structure queries that are settled on one recording each: a
+task serves one that answers something new, and one that repeats a served answer is left
+out (https://github.com/xippios/sdk-eurostat/issues/161)."""
 NUMBERS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
     "four": 4,
     "five": 5,
     "six": 6,
@@ -65,6 +79,14 @@ NUMBERS = {
     "ten": 10,
     "eleven": 11,
     "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
 }
 """The counts that the scope writes as words."""
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-eurostat/issues/\d+")
@@ -119,6 +141,23 @@ def waiting() -> set[str]:
 def left_out() -> set[str]:
     """The operations that the scope leaves out, before what it leaves out beside them."""
     return placed(r"are left out\.", "Out beside them:")
+
+
+def wrappers() -> dict[str, Callable[..., object]]:
+    """Each wrapper of the package, a public coroutine function that a module of ``api/``
+    defines, by its name."""
+    modules = [
+        importlib.import_module(f"{api.__name__}.{info.name}")
+        for info in pkgutil.iter_modules(api.__path__)
+    ]
+    return {
+        name: value
+        for module in modules
+        for name, value in vars(module).items()
+        if not name.startswith("_")
+        and inspect.iscoroutinefunction(value)
+        and value.__module__ == module.__name__
+    }
 
 
 def counted(sentence: str) -> int:
@@ -242,6 +281,33 @@ def test_the_wrapper_that_serves_a_lookup_s_content_names_it(
     """The docstring of the wrapper beside each lookup names it, so a reader of the WADL finds
     why it has no wrapper of its own."""
     assert f"``{operation}``" in (wrapper.__doc__ or "")
+
+
+@pytest.mark.parametrize("operation", STRUCTURE_QUERIES)
+def test_a_structure_query_is_served_or_left_out(operation: str) -> None:
+    """The scope leaves none of the four structure queries to an issue: a task serves it, or
+    the scope names it among the operations left out
+    (https://github.com/xippios/sdk-eurostat/issues/153)."""
+    assert operation not in waiting()
+    assert operation in {name for _, name in SERVED} | left_out()
+
+
+@pytest.mark.parametrize("operation", STRUCTURE_QUERIES)
+def test_a_wrapper_names_each_structure_query(operation: str) -> None:
+    """The docstring of a wrapper names each of the four, its own or that of the wrapper whose
+    answer it repeats, so a reader of the WADL finds why it has none of its own."""
+    named = [
+        name for name, value in wrappers().items() if f"``{operation}``" in (value.__doc__ or "")
+    ]
+    assert named != []
+
+
+def test_the_number_words_reach_each_count_the_scope_may_write() -> None:
+    """A sentence that opens with a count writes it as a word, and the scope may place each
+    operation that no task serves in one such sentence, so ``NUMBERS`` reads each count up to
+    theirs (https://github.com/xippios/sdk-eurostat/issues/166)."""
+    most = len(operations()) - len(SERVED)
+    assert sorted(set(range(1, most + 1)) - set(NUMBERS.values())) == []
 
 
 def test_the_scope_counts_the_operations_it_places() -> None:
@@ -387,14 +453,7 @@ def test_the_api_package_names_each_wrapper_constant_and_folder_of_recordings() 
         importlib.import_module(f"{api.__name__}.{info.name}")
         for info in pkgutil.iter_modules(api.__path__)
     ]
-    wrappers = {
-        name
-        for module in modules
-        for name, value in vars(module).items()
-        if not name.startswith("_")
-        and inspect.iscoroutinefunction(value)
-        and value.__module__ == module.__name__
-    }
+    names = set(wrappers())
     endpoints = {
         name
         for module in modules
@@ -402,7 +461,7 @@ def test_the_api_package_names_each_wrapper_constant_and_folder_of_recordings() 
         if name.endswith("ENDPOINT") and isinstance(value, str)
     }
     folders = {path.name for path in FIXTURES.iterdir() if path.is_dir()} - {"files"}
-    assert wrappers >= folders
+    assert names >= folders
     assert endpoints
-    assert [name for name in sorted(wrappers | endpoints) if f"``{name}``" not in docstring] == []
+    assert [name for name in sorted(names | endpoints) if f"``{name}``" not in docstring] == []
     assert [name for name in sorted(folders) if f"``{name}/``" not in docstring] == []
