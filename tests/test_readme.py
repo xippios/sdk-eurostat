@@ -5,10 +5,11 @@ scope or out with its reason, and names each documented parameter of an operatio
 serves that a caller cannot set, with its public issue (sdk-core ``docs/conventions.md`` §2;
 sdk-core ADR-0060, decision 8). The tests read the operations and their parameters from the
 WADL files, so a capture that documents a new one fails here until the scope names it or a
-task takes it. The README and ``get_data``'s docstring say which of Eurostat's two country
-lists a filter takes, and a test holds the codes they name against the packaged lists. The
-package docstring of ``xippios.eurostat.api`` names each wrapper, endpoint constant and folder
-of recordings, and the last test holds it against the modules and ``tests/fixtures/``.
+task takes it, and hold the scope's counts to the operations it names. The README and
+``get_data``'s docstring say which of Eurostat's two country lists a filter takes, and a test
+holds the codes they name against the packaged lists. The package docstring of
+``xippios.eurostat.api`` names each wrapper, endpoint constant and folder of recordings, and
+the last test holds it against the modules and ``tests/fixtures/``.
 """
 
 import importlib
@@ -17,11 +18,13 @@ import pkgutil
 import re
 import xml.etree.ElementTree as ElementTree
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from xippios.eurostat import api, params, tasks
+from xippios.eurostat.api import sdmx, statistics
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -45,6 +48,25 @@ SERVED = {
 ``DS-`` dataset, ``contentConstraintQuery``, and ``list_dataflows`` serves the Comext base's
 list of its dataflows, a packaged answer of ``dataflowQuery``; the scope names their
 parameters in sentences that name each task, held here by one each."""
+LOOKUPS = {
+    "getGeoCategoricalResponse": statistics.get_data,
+    "getCountryLabelResponse": sdmx.code_list_query,
+}
+"""The Statistics API's two lookups, which Eurostat no longer supports, each with the wrapper
+that serves what its name promises: the geo codes by level and a country's label
+(https://github.com/xippios/sdk-eurostat/issues/160)."""
+NUMBERS = {
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+}
+"""The counts that the scope writes as words."""
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-eurostat/issues/\d+")
 TAKES = re.compile(
     r"`(?P<task>\w+)` takes (?:the [^`]*?'s )?(?P<names>`\w+`(?:(?:, |,? and )`\w+`)*)"
@@ -80,6 +102,30 @@ def scope() -> str:
     start = lines.index("## Scope") + 1
     end = next(i for i in range(start, len(lines)) if lines[i].startswith("## "))
     return " ".join(" ".join(lines[start:end]).split())
+
+
+def placed(opening: str, closing: str) -> set[str]:
+    """The operations that the scope names between two of its phrases, each a pattern."""
+    listed = re.search(f"{opening}(.*?){closing}", scope())
+    assert listed is not None, opening
+    return {operation for _, operation in operations()} & set(re.findall(r"`(\w+)`", listed[1]))
+
+
+def waiting() -> set[str]:
+    """The operations that the scope leaves to their public issues."""
+    return placed("wait for their public issues:", r"\. \w+ are left out")
+
+
+def left_out() -> set[str]:
+    """The operations that the scope leaves out, before what it leaves out beside them."""
+    return placed(r"are left out\.", "Out beside them:")
+
+
+def counted(sentence: str) -> int:
+    """The count that the scope writes where ``sentence`` has its one group, a word or digits."""
+    found = re.search(sentence, scope())
+    assert found is not None, sentence
+    return NUMBERS.get(found[1].lower()) or int(found[1])
 
 
 def cannot() -> list[str]:
@@ -179,6 +225,33 @@ def test_the_scope_names_each_documented_operation_once() -> None:
     documented = Counter(operation for _, operation in operations())
     named = Counter(re.findall(r"`(\w+)`", scope()))
     assert {operation: named[operation] for operation in documented} == dict(documented)
+
+
+@pytest.mark.parametrize("operation", LOOKUPS)
+def test_a_lookup_eurostat_no_longer_supports_is_left_out(operation: str) -> None:
+    """The scope names each of the two lookups among the operations left out, and leaves
+    neither to an issue (https://github.com/xippios/sdk-eurostat/issues/153)."""
+    assert operation in left_out()
+    assert operation not in waiting()
+
+
+@pytest.mark.parametrize(("operation", "wrapper"), LOOKUPS.items())
+def test_the_wrapper_that_serves_a_lookup_s_content_names_it(
+    operation: str, wrapper: Callable[..., object]
+) -> None:
+    """The docstring of the wrapper beside each lookup names it, so a reader of the WADL finds
+    why it has no wrapper of its own."""
+    assert f"``{operation}``" in (wrapper.__doc__ or "")
+
+
+def test_the_scope_counts_the_operations_it_places() -> None:
+    """The scope's counts are those of the operations it names: the served ones are
+    ``SERVED``, both they and those that wait are in scope, and the rest is left out."""
+    assert counted(r"(\w+) are served today") == len(SERVED)
+    assert counted(r"The other (\w+) wait") == len(waiting())
+    assert counted(r"(\w+) of them") == len(SERVED) + len(waiting())
+    assert counted(r"(\w+) are left out") == len(left_out())
+    assert len(SERVED) + len(waiting()) + len(left_out()) == len(operations())
 
 
 def test_every_parameter_of_a_served_operation_is_an_argument_or_named() -> None:

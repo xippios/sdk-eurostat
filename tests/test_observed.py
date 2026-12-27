@@ -100,6 +100,14 @@ def test_every_probe_names_an_operation_of_the_snapshot_and_its_sample() -> None
         assert SAMPLE.search(probe) or REQUEST.search(probe), heading
 
 
+@pytest.mark.parametrize("operation", ["getGeoCategoricalResponse", "getCountryLabelResponse"])
+def test_each_lookup_of_the_statistics_api_has_its_note(operation: str) -> None:
+    """The two lookups that the WADL alone names are settled by what Eurostat answered them
+    (https://github.com/xippios/sdk-eurostat/issues/153), so the probe of a note names each."""
+    probes = [paragraphs[-1] for paragraphs in notes().values()]
+    assert any(operation in OPERATION.findall(probe) for probe in probes)
+
+
 def test_a_probe_that_kept_no_answer_names_its_request() -> None:
     """Where no recording holds the answer, the request stands in its place, in the sentence
     or the clause that says so (sdk-core ``docs/conventions.md`` §3: a probe names "its
