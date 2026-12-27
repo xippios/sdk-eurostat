@@ -836,9 +836,10 @@ class DataflowCollection(UpstreamModel):
     link: DataflowLink
 
 
-# SDMX-ML 2.1 structure messages, the answers of dataflowQuery and contentConstraintQuery
-# that _sdmx_ml.read_structure reads (ADR-0001): one model per element the package reads, its
-# fields SDMX-ML's attribute and element names snake_cased.
+# SDMX-ML 2.1 structure messages, the answers that _sdmx_ml.read_structure reads: those of
+# dataflowQuery and contentConstraintQuery, a dataset's structure (ADR-0001), and those of
+# categorySchemeQuery and categorisationQuery, the navigation tree. One model per element the
+# package reads, its fields SDMX-ML's attribute and element names snake_cased.
 
 
 def _printed_time(value: object, name: str) -> object:
