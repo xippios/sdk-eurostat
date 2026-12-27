@@ -239,10 +239,11 @@ row on average as compact JSON with the link to a leaf's explanation, and 531 on
 page, so the bytes cut that page at 121 rows, as measured on the packaged lists, which a
 refresh moves), and a search of a word or a folder narrows it to what it looks for.
 ``list_codes`` takes up to 1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision
-4): a code of the main base's codelists is about 45 to 70 bytes, so a codelist comes whole up
-to the byte bound, every packaged one but GEO's thousands, the two PRODCOM product lists,
-whose labels are long, and CXT_NC's tens of thousands, which are cut with the note; UNIT's 776
-codes, the most of those that come whole, are about 58 KB as compact JSON.
+4): a code of the main base's codelists takes about 35 to 85 bytes as compact JSON, on average
+by codelist, so a codelist comes whole up to the byte bound, every packaged one but GEO's
+thousands, the two PRODCOM product lists, whose labels are long, and CXT_NC's tens of
+thousands, which are cut with the note; UNIT's 776 codes, the most of those that come whole,
+are about 58 KB.
 
 The caps of ``list_datasets``, ``list_dataflows`` and ``list_codes`` are paged,
 ``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names the
