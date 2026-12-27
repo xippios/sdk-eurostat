@@ -83,7 +83,7 @@ fetch.
 
 | File | Origin | Fetched |
 | --- | --- | --- |
-| `toc.json` | `catalogue/toc/xml` | 2026-12-03T11:28:20Z |
+| `toc.json` | `catalogue/toc/xml` | 2026-12-27T13:54:25Z |
 | `freq.json` | `sdmx/2.1/codelist/ESTAT/FREQ` | 2026-12-03T11:28:21Z |
 | `geo.json` | `sdmx/2.1/codelist/ESTAT/GEO` | 2026-12-03T11:28:24Z |
 | `unit.json` | `sdmx/2.1/codelist/ESTAT/UNIT` | 2026-12-27T13:09:13Z |
@@ -103,3 +103,4 @@ fetch.
 | `cxt_free_iso.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO` | 2026-12-03T11:28:58Z |
 | `cxt_eu_flux.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_EU_FLUX` | 2026-12-03T11:29:02Z |
 | `comext_dataflows.json` | `https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/dataflow/ESTAT/all` | 2026-12-03T11:29:04Z |
+| `folders.json` | `catalogue/toc/xml` | 2026-12-27T13:54:25Z |
