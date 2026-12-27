@@ -9,7 +9,8 @@
 The list tasks answer from the packaged lists, so theirs check upstream's side: that the
 answers ``scripts/refresh_reference.py`` packages still read as it reads them, through
 the script's own functions; ``list_datasets``'s reads the start of the table of contents
-only (its test says why), ``list_codes``'s fetches the STATINFO codelist through the
+only (its test says why) and stands for ``list_folders`` too, whose folders come from the
+same answer, ``list_codes``'s fetches the STATINFO codelist through the
 script's declared fetch. ``list_codes`` has one more for what it asks of Eurostat itself, a
 codelist that the package does not carry, NA_ITEM, with French labels.
 ``download_dataset``'s downloads the slice its fixture holds, apro_mk_cola for Austria in
@@ -30,10 +31,10 @@ the live parser tests of SDMX-ML on both bases.
 Core's nightly comparison, collected by the star import below, compares each of the
 eighteen packaged codelists, declared in ``LIVE_LISTS``, with the codelist that
 ``codeListQuery`` serves now, through the script's declared fetch (sdk-core ADR-0055); the
-table of contents stands in ``NO_LIVE_LIST`` with its reason, and so does the Comext base's
-list of its dataflows, which ``test_list_dataflows_upstream_comext_list_is_current`` compares
-by the datasets' ids and titles through core's ``assert_list_current``, the comparison's
-assertion.
+table of contents and its folders stand in ``NO_LIVE_LIST`` with their reasons, and so does
+the Comext base's list of its dataflows, which
+``test_list_dataflows_upstream_comext_list_is_current`` compares by the datasets' ids and
+titles through core's ``assert_list_current``, the comparison's assertion.
 The suite asks for 32 answers, eighteen by the comparison, which runs first, and fourteen by
 the tests of this module, and sends 31 requests where the client's cache, which keeps an
 answer for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
@@ -114,6 +115,10 @@ NO_LIVE_LIST: dict[str, str] = {
         "values, which change whenever Eurostat updates the data, twice a day, so a nightly "
         "comparison of it would fail every night."
     ),
+    params.FOLDERS: (
+        "The folders come with the leaves, in the one answer of the table of contents, about "
+        "24 MB, too much to fetch every night for them alone."
+    ),
 }
 NO_LIVE_LIST[params.COMEXT_DATAFLOWS] = (
     "Each dataflow nests its dataset's id under extension, which no declared code reaches, "
@@ -121,9 +126,9 @@ NO_LIVE_LIST[params.COMEXT_DATAFLOWS] = (
     "test_list_dataflows_upstream_comext_list_is_current compares the ids and titles each "
     "night."
 )
-"""The table of contents and the Comext base's list of its dataflows, not compared whole:
-the start of the first is read by ``test_list_datasets_upstream_toc_still_reads``, and the
-second compared by its ids and titles in
+"""The table of contents, its folders and the Comext base's list of its dataflows, not
+compared whole: the start of the first, a leaf and the code of its folder, is read by
+``test_list_datasets_upstream_toc_still_reads``, and the last compared by its ids and titles in
 ``test_list_dataflows_upstream_comext_list_is_current``."""
 
 
@@ -318,10 +323,14 @@ async def test_list_datasets_upstream_toc_still_reads() -> None:
     assert first.code
     assert first.title
     assert first.path
+    assert first.folder, "the code of the folder it stands in, read before its leaves"
     assert isinstance(first.last_update, date), "printed day first, read into a date"
     result = await tasks.list_datasets_async(search="apro_mk_cola")
     assert result.data
     assert result.meta.published_at_naive is True
+    folders = await tasks.list_folders_async(search="apro_mk")
+    assert folders.data
+    assert folders.meta.vintage == result.meta.vintage, "one answer"
 
 
 async def test_list_dataflows_upstream_comext_list_is_current() -> None:

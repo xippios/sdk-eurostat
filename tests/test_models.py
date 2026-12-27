@@ -11,7 +11,8 @@ no fixture is written. ``Lang``, ``GeoLevel`` and
 and ``DataFormat``, ``Detail``, ``ReturnData`` and ``Label`` against its data query's page
 and the Open API document (sdk-core ADR-0061, decision 12). A ``ComextDataflow`` is read
 from the recorded list of the Comext base's dataflows,
-``tests/fixtures/dataflow_query/comext_all.json``.
+``tests/fixtures/dataflow_query/comext_all.json``, and a ``Dataset`` from records written in
+memory by its tests, the form that an earlier release packaged among them.
 """
 
 import inspect
@@ -466,6 +467,27 @@ def test_a_dataset_reads_each_last_update_as_a_date(printed: str, read: date) ->
     again = Dataset.model_validate(dataset.dump_upstream())
     assert again == dataset
     assert type(again.last_modified) is date
+
+
+def test_a_dataset_of_an_earlier_release_reads_without_the_added_fields() -> None:
+    """A leaf's record that a caller kept from 0.5.0 has no short description and no folder,
+    and reads as before, both ``None`` (sdk-core ``docs/conventions.md`` §12: an added field
+    is a patch). The record in memory is an input of the test, not an answer from Eurostat."""
+    record = {
+        "code": "x",
+        "type": "table",
+        "title": "x",
+        "path": "y",
+        "lastUpdate": "2026-10-02",
+        "lastModified": "2026-10-02",
+        "dataStart": None,
+        "dataEnd": None,
+        "values": None,
+        "metadata_html": None,
+    }
+    dataset = Dataset.model_validate(record)
+    assert (dataset.short_description, dataset.folder) == (None, None)
+    assert dataset.dump_upstream() == record | {"shortDescription": None, "folder": None}
 
 
 def test_a_comext_dataflow_keeps_its_times_with_their_zone() -> None:

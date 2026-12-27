@@ -9,7 +9,7 @@ period coverage, multilingual. The file is large, over 10,000 leaves with their 
 three languages, so it is streamed to disk with core's ``download`` (sdk-core ADR-0040),
 never held in memory, and read by ``scripts/refresh_reference.py`` alone (decision D1 of
 https://github.com/xippios/sdk-eurostat/pull/6): no task calls this operation, the package
-answers ``list_datasets`` from its packaged copy.
+answers ``list_datasets`` and ``list_folders`` from its packaged copy.
 """
 
 import os
@@ -21,7 +21,8 @@ from xippios.eurostat._client import client
 __all__ = ["PATH", "get_toc_xml"]
 
 PATH = "catalogue/toc/xml"
-"""The operation's path under the base URL, the packaged TOC's ``endpoint``."""
+"""The operation's path under the base URL, the ``endpoint`` of the packaged TOC and of its
+folders."""
 
 
 async def get_toc_xml(dest: str | os.PathLike[str]) -> Downloaded:

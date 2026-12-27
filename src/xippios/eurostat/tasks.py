@@ -40,15 +40,16 @@ the filter that is no dimension of the dataset (``docs/upstream/OBSERVED.md``, "
 base judges a query's size before its dimensions"), and each one's description says so
 (sdk-core ADR-0061, decision 8).
 
-``list_datasets``, ``list_dataflows``, and ``list_codes`` for a packaged codelist in
-English and without a version, answer from the packaged lists (``params``) without a
-request, by sdk-core ADR-0041 decision 1: ``meta.retrieved_at`` is the list's ``fetched``,
+``list_datasets``, ``list_folders``, ``list_dataflows``, and ``list_codes`` for a packaged
+codelist in English and without a version, answer from the packaged lists (``params``)
+without a request, by sdk-core ADR-0041 decision 1: ``meta.retrieved_at`` is the list's ``fetched``,
 ``meta.endpoint`` the operation it was fetched from (``catalogue/toc/xml``,
 ``sdmx/2.1/codelist/ESTAT/<ID>``, or for a list of the Comext base its full URL),
 ``meta.total`` ``None``. Their release metadata (decision D4 of
 https://github.com/xippios/sdk-eurostat/pull/6) comes from ``reference/lists.json``: for
-the table of contents ``meta.vintage`` is its ``creationDate`` as printed
-(``"20261203T1000"``) and ``meta.published_at`` the same time without a zone,
+the table of contents, its leaves and its folders alike, ``meta.vintage`` is its
+``creationDate`` as printed
+(``"20261227T1000"``) and ``meta.published_at`` the same time without a zone,
 ``published_at_naive`` set (sdk-core ADR-0041 decision 2); for the Comext base's list of
 its dataflows ``meta.vintage`` is its ``updated`` as printed
 (``"2026-12-03T12:21:11+0100"``) and ``meta.published_at`` the same time with its zone;
@@ -146,6 +147,7 @@ from xippios.eurostat.models import (
     DatasetCode,
     DatasetStructure,
     Detail,
+    Folder,
     GeoLevel,
     Label,
     Lang,
@@ -168,14 +170,16 @@ __all__ = [
     "list_dataflows",
     "list_dataset_codes",
     "list_datasets",
+    "list_folders",
 ]
 
 MCP_INSTRUCTIONS = (
     "Eurostat dissemination API via xippios. "
     "Tools are read-only. "
     "eurostat_list_datasets finds a dataset's code in the table of contents, by a word of "
-    "its code, title or folders, and eurostat_list_dataflows the Comext base's trade and "
-    "production datasets, whose codes start with DS-; "
+    "its code, title or folders, eurostat_list_folders the folders themselves, and "
+    "eurostat_list_dataflows the Comext base's trade and production datasets, whose codes "
+    "start with DS-; "
     "eurostat_get_dataset_structure gives a dataset's dimensions, in key order, with their "
     "codelists, and eurostat_list_dataset_codes the codes it holds, the values its filters "
     "take; eurostat_list_codes lists the codes of any of Eurostat's codelists whole."
@@ -211,6 +215,13 @@ MCP_CAPS: Mapping[str, ResultCap] = {
             "and milk products), to see the rest"
         ),
     ),
+    "list_folders": ResultCap(
+        paged=True,
+        note=(
+            "pass search, a part of the code, of the title or of the code of the folder above "
+            "(apro_mk, milk), to see the rest"
+        ),
+    ),
     "list_dataflows": ResultCap(
         paged=True,
         note="pass search, a part of the id or of the label (DS-, trade), to see the rest",
@@ -234,10 +245,12 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 keep the default cap. The list tasks' caps add the note that names ``search``, and for
 ``list_datasets`` the folders it reads too. ``list_dataflows`` keeps the family's 200 rows
 or 64 KB, which its eleven dataflows stay far below. ``list_datasets`` keeps them too: no
-agent needs the whole table of contents at once (over 10,000 leaves, 492 bytes a
-row on average as compact JSON with the link to a leaf's explanation, and 531 on the first
-page, so the bytes cut that page at 121 rows, as measured on the packaged lists, which a
-refresh moves), and a search of a word or a folder narrows it to what it looks for.
+agent needs the whole table of contents at once (over 10,000 leaves, 610 bytes a
+row on average as compact JSON with a leaf's short description and folder, and 623 on the
+first page, so the bytes cut that page at 104 rows, as measured on the packaged lists, which
+a refresh moves), and a search of a word or a folder narrows it to what it looks for.
+``list_folders`` keeps them as well: a folder takes 81 bytes on average, so the rows cut its
+nearly 2,000 folders, and a search of a folder's code answers it with those right under it.
 ``list_codes`` takes up to 1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision
 4): a code of the main base's codelists takes about 35 to 85 bytes as compact JSON, on average
 by codelist, so a codelist comes whole up to the byte bound, every packaged one but GEO's
@@ -245,15 +258,14 @@ thousands, the two PRODCOM product lists, whose labels are long, and CXT_NC's te
 thousands, which are cut with the note; UNIT's 776 codes, the most of those that come whole,
 are about 58 KB.
 
-The caps of ``list_datasets``, ``list_dataflows`` and ``list_codes`` are paged,
-``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names the
-offset to continue with: the next page runs the task again and sends nothing, since the
-three tasks read packaged tables
-(sdk-core ADR-0047, as amended), and a codelist that ``list_codes`` asked Eurostat for comes
-from the client's cache, which holds bodies up to ``_client.CACHE_MAX_BYTES`` for five
-minutes (sdk-core ADR-0061, decision 9). A codelist that only the second base of the two
-asked has costs the first base's refusal once: the next page asks first the base whose answer
-the cache holds, and sends nothing.
+The caps of ``list_datasets``, ``list_folders``, ``list_dataflows`` and ``list_codes`` are
+paged, ``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names
+the offset to continue with: the next page runs the task again and sends nothing, since the
+four tasks read packaged tables (sdk-core ADR-0047, as amended), and a codelist that
+``list_codes`` asked Eurostat for comes from the client's cache, which holds bodies up to
+``_client.CACHE_MAX_BYTES`` for five minutes (sdk-core ADR-0061, decision 9). A codelist that
+only the second base of the two asked has costs the first base's refusal once: the next page
+asks first the base whose answer the cache holds, and sends nothing.
 
 ``list_dataset_codes`` takes the 1,000 rows of ``list_codes`` and is not paged: it reads
 Eurostat's structure in SDMX-ML, which the client does not cache, so a second page would send
@@ -624,16 +636,33 @@ CREATION_DATE = "%Y%m%dT%H%M"
 """How the TOC prints its ``creationDate``: ``"20261027T1000"``, no zone."""
 
 
+def _toc_meta(name: str, search: str | None) -> ResultMeta:
+    """``meta`` of a list cut from the table of contents, its leaves or its folders.
+
+    Its ``creationDate`` as printed is the ``vintage``, and the same time without a zone
+    ``published_at`` (sdk-core ADR-0041 decision 2).
+    """
+    created = params.list_info()[name].creation_date
+    return params.packaged(name).meta(
+        SOURCE,
+        request={"search": search},
+        vintage=created,
+        published_at=_release_time(created, CREATION_DATE),
+        published_at_naive=created is not None,
+    )
+
+
 async def list_datasets_async(*, search: str | None = None) -> Result[list[Dataset]]:
     """Find Eurostat datasets and tables by code, title or folder.
 
     Answers from the package's copy of Eurostat's table of contents, without a request:
     every dataset and pre-defined table of the navigation tree, over 10,000 leaves. A leaf
     has its ``code``, what ``get_data`` takes, ``type``, English ``title``, folders
-    (``path``), last data update and structure change, periods, number of values and
-    explanation (``metadata_html``). The copy takes no filter, so the package filters after
-    the fetch, by ``search``. The Comext base's DS- datasets, which the table of contents
-    does not hold, are ``list_dataflows``'s. ``meta.vintage`` is the table of contents'
+    (``path``) and the nearest one's code (``folder``), last data update and structure
+    change, periods, number of values, explanation (``metadata_html``) and, on most tables,
+    a ``short_description``, plain text or HTML. The copy takes no filter, so the package
+    filters after the fetch, by ``search``. The Comext base's DS- datasets, which the table
+    of contents lacks, are ``list_dataflows``'s. ``meta.vintage`` is the table of contents'
     ``creationDate`` and ``meta.retrieved_at`` the copy's fetch: a dataset added since is
     missing until a refresh.
 
@@ -643,22 +672,41 @@ async def list_datasets_async(*, search: str | None = None) -> Result[list[Datas
             milk products"`` for the leaves below that folder; give one, since the whole
             table is far more than one answer shows. ``None`` keeps every leaf.
     """
-    toc = params.packaged(params.TOC)
-    created = params.list_info()[params.TOC].creation_date
     found = [
         leaf for leaf in params.datasets() if matches(search, leaf.code, leaf.title, leaf.path)
     ]
-    meta = toc.meta(
-        SOURCE,
-        request={"search": search},
-        vintage=created,
-        published_at=_release_time(created, CREATION_DATE),
-        published_at_naive=created is not None,
-    )
-    return Result(data=found, meta=meta)
+    return Result(data=found, meta=_toc_meta(params.TOC, search))
 
 
 list_datasets = sync(list_datasets_async)
+
+
+async def list_folders_async(*, search: str | None = None) -> Result[list[Folder]]:
+    """Find the folders of Eurostat's table of contents by code, title or folder above.
+
+    Answers from the package's copy of the table of contents, the one ``list_datasets``
+    reads, without a request: every folder of the navigation tree, in its order, with its
+    ``code``, English ``title`` and ``parent``, the code of the folder above it, ``None`` at
+    the top. ``list_datasets`` names each leaf's folder by its code (``folder``), and its
+    ``search`` takes a folder's title for the leaves below it. A folder that Eurostat lists
+    at several places is one record per place. The copy takes no filter, so the package
+    filters after the fetch, by ``search``. ``meta.vintage`` is the table of contents'
+    ``creationDate`` and ``meta.retrieved_at`` the copy's fetch.
+
+    Args:
+        search: Text to look for, ignoring case, in a folder's ``code``, English ``title`` or
+            ``parent``, e.g. ``"Milk and milk products"``, or ``"apro_mk"`` for that folder
+            and those right under it. ``None`` keeps every folder.
+    """
+    found = [
+        folder
+        for folder in params.folders()
+        if matches(search, folder.code, folder.title, folder.parent)
+    ]
+    return Result(data=found, meta=_toc_meta(params.FOLDERS, search))
+
+
+list_folders = sync(list_folders_async)
 
 
 async def list_dataflows_async(*, search: str | None = None) -> Result[list[ComextDataflow]]:

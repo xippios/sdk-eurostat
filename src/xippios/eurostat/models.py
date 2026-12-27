@@ -14,7 +14,8 @@ is computed beyond that reading. No dataframe type (sdk-core ADR-0002, sdk-core 
 
 The lists have models of their own. ``Dataset`` is one leaf of the Catalogue
 API's table of contents (``catalogue/toc/xml``,
-``docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md``),
+``docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md``) and ``Folder``
+one folder of its tree,
 ``ComextDataflow`` one DS- dataset of the Comext base, which that table does not hold, read
 from its dataflow under the dataflow's own names, and ``Code`` one code of an SDMX
 codelist; they are what the list tasks return. ``Codelist`` mirrors the SDMX 2.1
@@ -25,7 +26,8 @@ API's codelist answer in JSON-stat
 (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6). ``DataflowCollection``
 mirrors the same API's list of dataflows in JSON
 (``sdmx/2.1/dataflow/ESTAT/all?format=JSON``), the Comext base's list of its datasets;
-``scripts/refresh_reference.py`` packages the leaves, the codes and the dataflows, and
+``scripts/refresh_reference.py`` packages the leaves, the folders, the codes and the
+dataflows, and
 ``Dataflow.record`` reads a dataflow as a ``ComextDataflow``.
 
 A dataset's structure comes in SDMX-ML alone (ADR-0001): the ``Sdmx*`` models mirror the
@@ -85,6 +87,7 @@ __all__ = [
     "DatasetStructure",
     "Detail",
     "Dimension",
+    "Folder",
     "GeoLevel",
     "Label",
     "Lang",
@@ -437,7 +440,7 @@ class LeafType(StrEnum):
 
     The TOC's "type (dataset, table, folder)": "Dataset: i.e. an "open dataset"",
     "Table: i.e. a "pre-defined table"", "Folder: i.e. a "section" or "chapter"". A folder
-    is a ``branch`` of the tree, never a ``leaf``, and is not packaged.
+    is a ``branch`` of the tree, never a ``leaf``, and a record of its own, ``Folder``.
     """
 
     DATASET = "dataset"
@@ -449,11 +452,11 @@ class LeafType(StrEnum):
 class Dataset(UpstreamModel):
     """One leaf of Eurostat's table of contents: a dataset or a pre-defined table.
 
-    A leaf's elements as the TOC's XML prints them, the English title only, plus the
-    folders it sits in. A code classified at several places of the navigation tree is one
-    leaf per place, each with its own ``path``; the TOC also lists a few leaves twice under
-    one folder, which are packaged twice, as listed. A DS- dataset of the Comext base, which
-    the table of contents does not hold, is a ``ComextDataflow``.
+    A leaf's elements as the TOC's XML prints them, the English title and short description
+    only, plus the folders it sits in. A code classified at several places of the navigation
+    tree is one leaf per place, each with its own ``path``; the TOC also lists a few leaves
+    twice under one folder, which are packaged twice, as listed. A DS- dataset of the Comext
+    base, which the table of contents does not hold, is a ``ComextDataflow``.
 
     Attributes:
         code: The leaf's code, e.g. ``"apro_mk_cola"``.
@@ -481,6 +484,16 @@ class Dataset(UpstreamModel):
             leaf's ``metadata`` element in the ``html`` format, the guide's "reference
             metadata (ESMS) access via url"; ``None`` where Eurostat gives none
             (https://github.com/xippios/sdk-eurostat/issues/40).
+        short_description: The English text that says what the leaf shows, e.g. ``"Total raw
+            milk production on farms from cows, ewes, goats and buffaloes. ..."``, as
+            printed, so with the HTML tags and entities that some hold; ``None`` where
+            Eurostat prints none, as on every dataset (``docs/upstream/OBSERVED.md``, "A
+            leaf's short description is a table's, in plain text or HTML"). Upstream's
+            ``shortDescription``.
+        folder: The code of the folder the leaf stands in, a ``Folder``'s ``code``, e.g.
+            ``"apro_mk"``: the nearest folder above it, so a table listed under a dataset
+            has that dataset's folder. The package's reading of the tree's nesting, as
+            ``path`` is.
     """
 
     code: str
@@ -493,6 +506,8 @@ class Dataset(UpstreamModel):
     data_end: str | None = Field(default=None, validation_alias="dataEnd")
     values: int | None = None
     metadata_html: str | None = None
+    short_description: str | None = Field(default=None, validation_alias="shortDescription")
+    folder: str | None = None
 
     @field_validator("last_update", "last_modified", mode="before")
     @classmethod
@@ -509,6 +524,27 @@ class Dataset(UpstreamModel):
             return datetime.strptime(value, TOC_DATE).date()
         except ValueError:
             return value
+
+
+class Folder(UpstreamModel):
+    """One folder of Eurostat's table of contents, a ``branch`` of its navigation tree.
+
+    A folder's elements as the TOC's XML prints them, the English title only, plus the folder
+    it stands in. A folder that Eurostat lists at several places of the tree is one record per
+    place, as a leaf is, so a folder below it repeats with the same three values
+    (https://github.com/xippios/sdk-eurostat/issues/154).
+
+    Attributes:
+        code: The folder's code, which each leaf in it names as its ``folder``, e.g.
+            ``"apro_mk"``.
+        title: The English title, e.g. ``"Milk and milk products"``.
+        parent: The code of the folder above it, e.g. ``"apro_anip"``; ``None`` for a folder
+            at the top of the tree. The package's reading of the tree's nesting.
+    """
+
+    code: str
+    title: str
+    parent: str | None = None
 
 
 class Code(UpstreamModel):

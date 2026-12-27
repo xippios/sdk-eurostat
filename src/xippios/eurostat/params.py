@@ -2,17 +2,21 @@
 
 ``/refresh-reference-data`` writes them; ``PackagedList.load(PACKAGE, name)`` reads one.
 
-The table of contents, eighteen codelists with English labels and the Comext base's list of
-its dataflows ship inside the package under ``reference/`` so that ``list_datasets``,
-``list_dataflows``, and ``list_codes`` for these codelists, need no request, with an index
-of their release identifiers beside them; ``scripts/refresh_reference.py`` writes the
-twenty-one JSON files, never by hand (sdk-core ADR-0041). The twenty lists are
-packaged-list files that ``PackagedList.load`` reads (``{"param", "endpoint", "fetched",
-"records"}`` and an optional ``note``); the index is plain JSON:
+The table of contents, its folders, eighteen codelists with English labels and the Comext
+base's list of its dataflows ship inside the package under ``reference/`` so that
+``list_datasets``, ``list_folders``, ``list_dataflows``, and ``list_codes`` for these
+codelists, need no request, with an index of their release identifiers beside them;
+``scripts/refresh_reference.py`` writes the twenty-two JSON files, never by hand (sdk-core
+ADR-0041). The twenty-one lists are packaged-list files that ``PackagedList.load`` reads
+(``{"param", "endpoint", "fetched", "records"}`` and an optional ``note``); the index is plain
+JSON:
 
 - ``toc.json``: every leaf of the Catalogue API's table of contents
   (``catalogue/toc/xml``), datasets and tables, as ``models.Dataset`` records; ``param``
   ``datasetCode``, what a leaf's code feeds.
+- ``folders.json``: every folder of the same table of contents, from the same answer, as
+  ``models.Folder`` records; ``param`` ``folder``, the field of a leaf that holds a folder's
+  code (https://github.com/xippios/sdk-eurostat/issues/154).
 - ``<codelist>.json``, the codelist's id lower-cased (``geo.json``,
   ``cxt_prodcom2_sold.json``): the codes of one SDMX codelist as ``models.Code`` records;
   ``param`` the dimension code the Statistics API takes, ``CODELISTS``'s (``geo``,
@@ -34,11 +38,11 @@ packaged-list files that ``PackagedList.load`` reads (``{"param", "endpoint", "f
   with ``load_json`` (``ListIndex``): the latest ``fetched`` among the packaged lists
   and one ``ListInfo`` record per packaged list, with the release identifiers upstream
   gives each, which a packaged-list file has no key for (sdk-core ADR-0041, decision 5;
-  https://github.com/xippios/sdk-core/issues/81): the TOC's ``creationDate``, a
-  codelist's ``version`` and ``LAST_UPDATED``, and the list of dataflows' ``updated``. It
-  is derived from the twenty answers the packaged lists come from and names no upstream
-  operation. The list tasks read their ``vintage`` and ``published_at`` from it, and
-  ``list_codes`` the codelists that the package carries.
+  https://github.com/xippios/sdk-core/issues/81): the TOC's ``creationDate``, for its
+  folders too, a codelist's ``version`` and ``LAST_UPDATED``, and the list of dataflows'
+  ``updated``. It is derived from the twenty answers the packaged lists come from and names
+  no upstream operation. The list tasks read their ``vintage`` and ``published_at`` from it,
+  and ``list_codes`` the codelists that the package carries.
 
 No enum is generated from them (too large for one,
 https://github.com/xippios/sdk-eurostat/pull/6), so the package holds no ``enums.py``.
@@ -53,12 +57,13 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from xippios.core import PackagedList, UpstreamModel, load_json, parse
 
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE
-from xippios.eurostat.models import Code, ComextDataflow, Dataflow, Dataset
+from xippios.eurostat.models import Code, ComextDataflow, Dataflow, Dataset, Folder
 
 __all__ = [
     "AGENCY",
     "CODELISTS",
     "COMEXT_DATAFLOWS",
+    "FOLDERS",
     "INDEX",
     "PACKAGE",
     "PACKAGED_LISTS",
@@ -75,6 +80,7 @@ __all__ = [
     "codes",
     "dataflows",
     "datasets",
+    "folders",
     "index",
     "list_info",
     "packaged",
@@ -173,6 +179,9 @@ COMEXT_DATAFLOWS = "comext_dataflows"
 """The packaged list of the Comext base's dataflows, ``reference/comext_dataflows.json``: its
 DS- datasets, which its table of contents does not list."""
 
+FOLDERS = "folders"
+"""The packaged folders of the table of contents, ``reference/folders.json``."""
+
 INDEX = "lists"
 """The index of the packaged lists, ``reference/lists.json``; not a packaged list."""
 
@@ -180,9 +189,10 @@ PACKAGED_LISTS: tuple[str, ...] = (
     TOC,
     *(codelist.lower() for codelist in CODELISTS),
     COMEXT_DATAFLOWS,
+    FOLDERS,
 )
-"""The packaged-list files under ``reference/``, without ``.json``, the list of dataflows the
-last added; ``lists.json``, the index, is not one."""
+"""The packaged-list files under ``reference/``, without ``.json``, the list of dataflows and
+the folders the last added; ``lists.json``, the index, is not one."""
 
 
 class ListInfo(UpstreamModel):
@@ -194,17 +204,18 @@ class ListInfo(UpstreamModel):
 
     Attributes:
         name: The packaged file, without ``.json``, e.g. ``"geo"``,
-            ``"cxt_prodcom2_sold"``, ``"toc"`` or ``"comext_dataflows"``.
-        kind: ``"toc"``, ``"codelist"`` or ``"dataflow"``, the list of dataflows.
-        id: The codelist's id, e.g. ``"GEO"`` (``extension.id``); ``None`` for the TOC.
+            ``"cxt_prodcom2_sold"``, ``"toc"``, ``"folders"`` or ``"comext_dataflows"``.
+        kind: ``"toc"``, ``"folder"``, ``"codelist"`` or ``"dataflow"``, the list of
+            dataflows.
+        id: The codelist's id, e.g. ``"GEO"`` (``extension.id``); ``None`` for another list.
         label: The codelist's name, e.g. ``"Geopolitical entity (reporting)"``;
-            ``None`` for the TOC.
+            ``None`` for another list.
         version: The codelist's version, e.g. ``"28.0"`` (``extension.version``);
-            ``None`` for the TOC.
+            ``None`` for another list.
         last_updated: The codelist's ``LAST_UPDATED`` annotation as printed, e.g.
-            ``"2026-03-25T23:00:00+0100"``; ``None`` for the TOC.
-        creation_date: The TOC's ``creationDate`` as printed, e.g. ``"20261027T1000"``;
-            ``None`` for a codelist.
+            ``"2026-03-25T23:00:00+0100"``; ``None`` for another list.
+        creation_date: The TOC's ``creationDate`` as printed, e.g. ``"20261027T1000"``, the
+            leaves' and the folders' alike; ``None`` for another list.
         updated: The list of dataflows' ``updated`` as printed, e.g.
             ``"2026-12-03T00:19:33+0100"``; ``None`` for another list.
         count: The records the packaged file holds, e.g. ``4292``.
@@ -277,6 +288,16 @@ def _datasets() -> tuple[Dataset, ...]:
 def datasets() -> list[Dataset]:
     """The packaged table of contents' leaves, in the tree's order; a new list each call."""
     return list(_datasets())
+
+
+@functools.cache
+def _folders() -> tuple[Folder, ...]:
+    return tuple(packaged(FOLDERS).parse(Folder, source=SOURCE))
+
+
+def folders() -> list[Folder]:
+    """The packaged table of contents' folders, in the tree's order; a new list each call."""
+    return list(_folders())
 
 
 @functools.cache
