@@ -85,8 +85,8 @@ tests/
                    DataFormat, Detail, ReturnData and Label against its data query's page
                    and the Open API document
   test_observed.py docs/upstream/OBSERVED.md as committed: each note's probe and sample,
-                   no dated note of what Eurostat answered outside it, and each citation
-                   of a note by its heading
+                   no dated note of what Eurostat answered outside it, each citation
+                   of a note by its heading, and the packaged version that one note names
   test_parse.py    parse_sdmx_csv on the samples under tests/fixtures/files/sdmx-csv/ and
                    the guide's layouts, parse_json_stat and _read_updated on the sample
                    under tests/fixtures/files/json-stat/, and the one parser each module

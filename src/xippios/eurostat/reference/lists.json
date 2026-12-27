@@ -1,5 +1,5 @@
 {
-  "fetched": "2026-12-04T00:17:13Z",
+  "fetched": "2026-12-27T13:09:29Z",
   "lists": [
     {
       "name": "toc",
@@ -39,11 +39,11 @@
       "kind": "codelist",
       "id": "UNIT",
       "label": "Unit of measure",
-      "version": "85.0",
-      "LAST_UPDATED": "2026-12-03T23:00:00+0100",
+      "version": "86.0",
+      "LAST_UPDATED": "2026-12-09T23:00:00+0100",
       "creationDate": null,
       "updated": null,
-      "count": 774
+      "count": 776
     },
     {
       "name": "crops",
@@ -182,11 +182,11 @@
       "kind": "codelist",
       "id": "CXT_NC",
       "label": "NC",
-      "version": "11.0",
-      "LAST_UPDATED": "2025-01-19T11:00:00+0100",
+      "version": "12.0",
+      "LAST_UPDATED": "2026-01-30T23:00:00+0100",
       "creationDate": null,
       "updated": null,
-      "count": 40409
+      "count": 40442
     },
     {
       "name": "cxt_free_iso",
