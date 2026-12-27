@@ -5,10 +5,11 @@ scope or out with its reason, and names each documented parameter of an operatio
 serves that a caller cannot set, with its public issue (sdk-core ``docs/conventions.md`` §2;
 sdk-core ADR-0060, decision 8). The tests read the operations and their parameters from the
 WADL files, so a capture that documents a new one fails here until the scope names it or a
-task takes it. The README and ``get_data``'s docstring say which of Eurostat's two country
-lists a filter takes, and a test holds the codes they name against the packaged lists. The
-package docstring of ``xippios.eurostat.api`` names each wrapper, endpoint constant and folder
-of recordings, and the last test holds it against the modules and ``tests/fixtures/``.
+task takes it, and hold the scope's counts to the operations it names. The README and
+``get_data``'s docstring say which of Eurostat's two country lists a filter takes, and a test
+holds the codes they name against the packaged lists. The package docstring of
+``xippios.eurostat.api`` names each wrapper, endpoint constant and folder of recordings, and
+the last test holds it against the modules and ``tests/fixtures/``.
 """
 
 import importlib
@@ -54,6 +55,18 @@ LOOKUPS = {
 """The Statistics API's two lookups, which Eurostat no longer supports, each with the wrapper
 that serves what its name promises: the geo codes by level and a country's label
 (https://github.com/xippios/sdk-eurostat/issues/160)."""
+NUMBERS = {
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+}
+"""The counts that the scope writes as words."""
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-eurostat/issues/\d+")
 TAKES = re.compile(
     r"`(?P<task>\w+)` takes (?:the [^`]*?'s )?(?P<names>`\w+`(?:(?:, |,? and )`\w+`)*)"
@@ -106,6 +119,13 @@ def waiting() -> set[str]:
 def left_out() -> set[str]:
     """The operations that the scope leaves out, before what it leaves out beside them."""
     return placed(r"are left out\.", "Out beside them:")
+
+
+def counted(sentence: str) -> int:
+    """The count that the scope writes where ``sentence`` has its one group, a word or digits."""
+    found = re.search(sentence, scope())
+    assert found is not None, sentence
+    return NUMBERS.get(found[1].lower()) or int(found[1])
 
 
 def cannot() -> list[str]:
@@ -222,6 +242,16 @@ def test_the_wrapper_that_serves_a_lookup_s_content_names_it(
     """The docstring of the wrapper beside each lookup names it, so a reader of the WADL finds
     why it has no wrapper of its own."""
     assert f"``{operation}``" in (wrapper.__doc__ or "")
+
+
+def test_the_scope_counts_the_operations_it_places() -> None:
+    """The scope's counts are those of the operations it names: the served ones are
+    ``SERVED``, both they and those that wait are in scope, and the rest is left out."""
+    assert counted(r"(\w+) are served today") == len(SERVED)
+    assert counted(r"The other (\w+) wait") == len(waiting())
+    assert counted(r"(\w+) of them") == len(SERVED) + len(waiting())
+    assert counted(r"(\w+) are left out") == len(left_out())
+    assert len(SERVED) + len(waiting()) + len(left_out()) == len(operations())
 
 
 def test_every_parameter_of_a_served_operation_is_an_argument_or_named() -> None:
