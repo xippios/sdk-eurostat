@@ -3012,6 +3012,8 @@ TASKS = [
     "download_dataset",
     "get_data",
     "get_dataset_structure",
+    "list_categories",
+    "list_categorisations",
     "list_codes",
     "list_dataflows",
     "list_dataset_codes",
@@ -3020,23 +3022,26 @@ TASKS = [
 ]
 """The four tasks that the boundary of a source package left this one, the two of a
 dataset's structure (https://github.com/xippios/sdk-eurostat/issues/105), the list of
-the Comext base's dataflows and the folders of the table of contents
-(https://github.com/xippios/sdk-eurostat/issues/154)."""
+the Comext base's dataflows, the folders of the table of contents
+(https://github.com/xippios/sdk-eurostat/issues/154) and the two of the navigation tree
+(https://github.com/xippios/sdk-eurostat/issues/168)."""
 
 TOOLS = {
     "eurostat_get_data",
     "eurostat_get_dataset_structure",
+    "eurostat_list_categories",
+    "eurostat_list_categorisations",
     "eurostat_list_codes",
     "eurostat_list_dataflows",
     "eurostat_list_dataset_codes",
     "eurostat_list_datasets",
     "eurostat_list_folders",
 }
-"""The tools of the seven tasks that are not bulk tasks."""
+"""The tools of the nine tasks that are not bulk tasks."""
 
 
 @pytest.mark.anyio
-async def test_the_package_serves_eight_tasks_and_seven_tools() -> None:
+async def test_the_package_serves_ten_tasks_and_nine_tools() -> None:
     """The slices (``get_series``, ``get_latest_period``, ``get_cross_section``), the
     production and trade tasks (``get_sold_production``, ``get_total_production``,
     ``get_trade``, ``get_trade_hs``, ``download_trade``) and the lists cut from one codelist
@@ -3046,6 +3051,8 @@ async def test_the_package_serves_eight_tasks_and_seven_tools() -> None:
     assert sorted(tasks.__all__) == TASKS
     assert sorted(set(xippios.eurostat.__all__) - {"__version__"}) == TASKS
     assert set(tasks.MCP_CAPS) == {
+        "list_categories",
+        "list_categorisations",
         "list_codes",
         "list_dataflows",
         "list_dataset_codes",
@@ -3093,6 +3100,8 @@ ARGUMENTS: dict[str, tuple[list[str], list[str]]] = {
     "list_dataflows": ([], ["search"]),
     "list_folders": ([], ["search"]),
     "get_dataset_structure": (["dataset_code"], ["lang"]),
+    "list_categories": ([], ["search"]),
+    "list_categorisations": ([], ["search"]),
     "list_dataset_codes": (["dataset_code"], ["dimension", "search", "lang"]),
 }
 """Each task's arguments by position, in the order of upstream's path, then those by name."""

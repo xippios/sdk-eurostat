@@ -26,17 +26,19 @@ it is given none.
 check that the Comext base answers. ``get_dataset_structure`` reads apro_mk_cola's structure
 on the main base, one request, and ``list_dataset_codes`` the indicators that DS-059358
 holds on the Comext base, two requests, labelled from the package's copy of CXT_INDICATORS:
-the live parser tests of SDMX-ML on both bases.
+the live parser tests of SDMX-ML on both bases. ``list_categories``'s fetches the category
+schemes, about 1.6 MB, through the script's fetch, and ``list_categorisations``'s reads the
+start of the categorisations' 24 MB only, as ``list_datasets``'s does.
 
 Core's nightly comparison, collected by the star import below, compares each of the
 eighteen packaged codelists, declared in ``LIVE_LISTS``, with the codelist that
 ``codeListQuery`` serves now, through the script's declared fetch (sdk-core ADR-0055); the
-table of contents and its folders stand in ``NO_LIVE_LIST`` with their reasons, and so does
-the Comext base's list of its dataflows, which
+table of contents and its folders stand in ``NO_LIVE_LIST`` with their reasons, and so do the
+navigation tree's two lists and the Comext base's list of its dataflows, which
 ``test_list_dataflows_upstream_comext_list_is_current`` compares by the datasets' ids and
 titles through core's ``assert_list_current``, the comparison's assertion.
-The suite asks for 32 answers, eighteen by the comparison, which runs first, and fourteen by
-the tests of this module, and sends 31 requests where the client's cache, which keeps an
+The suite asks for 34 answers, eighteen by the comparison, which runs first, and sixteen by
+the tests of this module, and sends 33 requests where the client's cache, which keeps an
 answer for five minutes, has the second one for STATINFO. Core's testing plugin prints the run's
 requests as ``requests sent by the live run: <n>``, the count that ``live.yml``'s log holds.
 The tests send no key. They assert shape and release metadata, never values, which Eurostat
@@ -45,7 +47,8 @@ revises twice a day, nor which period is the latest.
 
 import importlib.util
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
 from types import ModuleType
@@ -57,10 +60,11 @@ from xippios.core import PackagedCodes, PackagedList, Result
 from xippios.core.testing.live import *  # noqa: F403
 from xippios.core.testing.live import assert_list_current
 
-from xippios.eurostat import params, tasks
+from xippios.eurostat import api, params, tasks
 from xippios.eurostat._client import BASE_URL, config
-from xippios.eurostat.api import catalogue
+from xippios.eurostat._sdmx_ml import read_structure
 from xippios.eurostat.models import (
+    Categorisation,
     Code,
     Cube,
     DataFormat,
@@ -68,6 +72,7 @@ from xippios.eurostat.models import (
     DatasetCode,
     DatasetStructure,
     Lang,
+    SchemeCategory,
     SdmxCsvRow,
 )
 from xippios.eurostat.parse import parse_json_stat, parse_sdmx_csv
@@ -119,6 +124,17 @@ NO_LIVE_LIST: dict[str, str] = {
         "The folders come with the leaves, in the one answer of the table of contents, about "
         "24 MB, too much to fetch every night for them alone."
     ),
+    params.CATEGORIES: (
+        "The tree changes between two releases: the folders of the table of contents, the "
+        "same sections, differed between each two of its six packaged copies, two of them "
+        "fetched a day apart, so a nightly comparison would fail soon after each release. "
+        "test_list_categories_upstream_schemes_still_read reads the answer each night."
+    ),
+    params.CATEGORISATIONS: (
+        "The answer is about 24 MB, too much to fetch every night, and each dataset that "
+        "Eurostat adds or moves changes it, as it changes the table of contents. "
+        "test_list_categorisations_upstream_places_still_read reads its start each night."
+    ),
 }
 NO_LIVE_LIST[params.COMEXT_DATAFLOWS] = (
     "Each dataflow nests its dataset's id under extension, which no declared code reaches, "
@@ -126,10 +142,32 @@ NO_LIVE_LIST[params.COMEXT_DATAFLOWS] = (
     "test_list_dataflows_upstream_comext_list_is_current compares the ids and titles each "
     "night."
 )
-"""The table of contents, its folders and the Comext base's list of its dataflows, not
-compared whole: the start of the first, a leaf and the code of its folder, is read by
-``test_list_datasets_upstream_toc_still_reads``, and the last compared by its ids and titles in
-``test_list_dataflows_upstream_comext_list_is_current``."""
+"""The table of contents, its folders, the navigation tree's two lists and the Comext base's
+list of its dataflows, not compared whole: the start of the first, a leaf and the code of its
+folder, is read by ``test_list_datasets_upstream_toc_still_reads``, and the last compared by
+its ids and titles in ``test_list_dataflows_upstream_comext_list_is_current``."""
+
+MOST_OF_A_START = 1 << 20
+"""The most bytes a test reads of an answer whose start it wants, a megabyte: an answer whose
+elements changed their names ends the test there and not after 24 MB."""
+
+
+@asynccontextmanager
+async def streamed(path: str) -> AsyncIterator[httpx.Response]:
+    """The main base's answer to ``path`` as it arrives, one request, closed on leaving.
+
+    Sent with a plain ``httpx`` client and the family's User-Agent, since core's client
+    streams only to a file.
+    """
+    async with (
+        httpx.AsyncClient(
+            headers={"User-Agent": config.user_agent},
+            timeout=httpx.Timeout(10.0, read=config.read_timeout),
+        ) as http,
+        http.stream("GET", f"{BASE_URL}/{path}") as response,
+    ):
+        assert response.status_code == 200
+        yield response
 
 
 def flow_codes(records: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -296,21 +334,13 @@ async def test_list_datasets_upstream_toc_still_reads() -> None:
 
     ``list_datasets`` answers from the packaged copy, so this checks upstream's side. The
     TOC is 23 MB, too much to fetch every night for a smoke test, so the test streams it
-    and stops after the first complete leaf, a few kilobytes: one request, closed early,
-    sent with a plain ``httpx`` client and the family's User-Agent, since core's client
-    streams only to a file. It checks the root's ``creationDate`` and the first leaf's
+    (``streamed``) and stops after the first complete leaf, a few kilobytes: one request,
+    closed early. It checks the root's ``creationDate`` and the first leaf's
     shape through the script's ``TocParser``; the packaged answer's metadata is checked
     on the way, without a request.
     """
     parser = script.TocParser()
-    async with (
-        httpx.AsyncClient(
-            headers={"User-Agent": config.user_agent},
-            timeout=httpx.Timeout(10.0, read=config.read_timeout),
-        ) as http,
-        http.stream("GET", f"{BASE_URL}/{catalogue.PATH}") as response,
-    ):
-        assert response.status_code == 200
+    async with streamed(api.catalogue.PATH) as response:
         async for chunk in response.aiter_bytes():
             parser.feed(chunk)
             if parser.completed:
@@ -446,3 +476,63 @@ async def test_list_dataset_codes_ds_059358_indicators() -> None:
     assert result.meta.endpoint == "contentConstraintQuery"
     assert result.meta.vintage is not None
     assert UPDATED.fullmatch(result.meta.vintage)
+
+
+async def test_list_categories_upstream_schemes_still_read() -> None:
+    """The category schemes upstream serves still read as the refresh script reads them.
+
+    One request, about 1.6 MB, through the package's client and the script's
+    ``fetch_categories``, the fetch its declaration hands core's frame: the milk category of
+    the database by themes and the tree of pre-defined tables, the reason of the task, and a
+    ``Prepared`` with a zone. The packaged answer's metadata is checked on the way, without a
+    request.
+    """
+    script.RUN.start(samples=False)
+    current = await script.fetch_categories()
+    info = script.RUN.infos[params.CATEGORIES]
+    script.RUN.start(samples=False)
+    assert current.endpoint == params.packaged(params.CATEGORIES).endpoint
+    rows = current.parse(SchemeCategory, source="eurostat")
+    assert {"ALL_DATA", "T"} <= {row.dissemination_perspective_id for row in rows}
+    milk = [row for row in rows if row.id == "apro_mk"]
+    assert any(row.category and row.category.endswith(".apro_mk") for row in milk)
+    assert any(row.label for row in milk)
+    assert info.prepared is not None
+    assert datetime.fromisoformat(info.prepared).utcoffset() is not None
+    result = await tasks.list_categories_async(search="t_agric")
+    assert result.data
+    assert result.meta.published_at_naive is False
+
+
+async def test_list_categorisations_upstream_places_still_read() -> None:
+    """The categorisations upstream serves still read as the refresh script reads them.
+
+    The answer is about 24 MB, too much to fetch every night for a smoke test, so the test
+    streams it and stops after the first complete categorisation: one request, closed early,
+    sent as the table of contents' is above. The start is closed as the whole message is and
+    read by the package's reader and the script's ``read_categorisations``. That the rest
+    reads too shows at the next refresh, which writes nothing where it does not. The packaged
+    answer is checked on the way, without a request.
+    """
+    end = b"</s:Categorisation>"
+    body = b""
+    async with streamed(api.sdmx.categorisation_path(params.AGENCY, script.ALL)) as response:
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if end in body or len(body) > MOST_OF_A_START:
+                break
+    start, found, _ = body.rpartition(end)
+    assert found, "a complete categorisation at the start of the answer"
+    message = start + end + b"</s:Categorisations></m:Structures></m:Structure>"
+    structure = read_structure(message, endpoint=api.sdmx.CATEGORISATION_ENDPOINT)
+    assert structure.prepared is not None
+    assert datetime.fromisoformat(structure.prepared).utcoffset() is not None
+    rows = script.read_categorisations(structure)
+    assert rows
+    assert all(isinstance(row, Categorisation) for row in rows)
+    assert all(row.source and row.category_scheme and row.category for row in rows)
+    kinds = {row.dissemination_object_type for row in rows}
+    assert kinds <= {"DATASET", "EXTRACTION", "EXTERNAL_LINK"}
+    result = await tasks.list_categorisations_async(search="apro_mk_cola")
+    assert result.data
+    assert result.meta.published_at_naive is False
