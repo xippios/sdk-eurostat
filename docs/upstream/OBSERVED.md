@@ -374,6 +374,39 @@ empty; no leaf left any of the three elements out. Sample
 creationDate `20261028T1000`, printed a number on each of its 10,379 leaves and did not
 list `tai13`.
 
+### A leaf's short description is a table's, in plain text or HTML
+
+The user guide lists a short description in English, French and German among what the table
+of contents in XML holds
+(`docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md`, "TOC by format and
+type of information") and says neither which leaves have one nor in what form. Eurostat
+prints the element in the three languages on every leaf, empty on each dataset and on a few
+of the pre-defined tables. Where it holds a text, the text is plain on some tables and HTML
+on others, its paragraphs in `<p>`, some with a link or a list, and the element's one
+attribute, its language, tells the two apart nowhere. The package keeps the English text as
+printed (`Dataset.short_description`), `None` where the element is empty.
+
+Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
+`20261120T1004`: 1,445 of its 1,541 pre-defined tables held a short description, in each of
+the three languages, 658 of the English ones with a tag and 787 without, and none of its
+8,913 datasets did. Sample `tests/fixtures/files/toc/ai.xml`.
+
+### A leaf names its source and no sub-title
+
+The user guide's list of what the table of contents in XML holds
+(`docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md`, "TOC by format and
+type of information") names a sub-title in three languages and a download in SDMX format,
+and neither a source nor a unit. Eurostat prints no element of a sub-title and one
+`downloadLink`, in TSV, the data query of the leaf's code. Beside them each leaf has a
+`source` and a `unit` in the three languages, the `unit` empty and the `source` the
+institution the data comes from, "Eurostat" on most leaves and another one, alone or beside
+Eurostat, on the others.
+
+Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
+`20261120T1004`: of its 10,454 leaves 265 named another institution in `source`, among them
+"European Environment Agency (EEA)", every `unit` was empty and no leaf held a second
+`downloadLink`. Sample `tests/fixtures/files/toc/ai.xml`.
+
 ### The Comext base answers the table of contents with HTTP 404
 
 The Comext base's Catalogue WADL lists `getTocXml` at `catalogue/toc/xml`

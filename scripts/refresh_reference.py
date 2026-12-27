@@ -1,6 +1,6 @@
 """Refresh the packaged reference data from upstream (``/refresh-reference-data``).
 
-The script declares Eurostat's twenty packaged lists in one ``Lists`` and hands it to
+The script declares Eurostat's twenty-one packaged lists in one ``Lists`` and hands it to
 core's ``run`` (sdk-core ADR-0062), which fetches every list through the declared fetch,
 then writes each to ``reference/<name>.json`` with ``PackagedList.write`` and the
 provenance rows of ``reference/README.md``, and no ``enums.py``, since no list declares an
@@ -10,13 +10,15 @@ through the package's client, ``RetryPolicy(max_attempts=1)`` for the run, so a 
 429 spends no second request of upstream's fair use; it fetches every list before it
 writes the first file, so a run that fails writes nothing and is run again, and it prints
 the requests it sent, a failed run's too, and the quota left, which Eurostat reports in no
-header. Each list is one request, so a run sends twenty at most, and the script holds that
-number itself: ``MOST_REQUESTS``, the maintainer's consent of 2026-12-03, through the
-client's ``before_request`` hook (``capped``), which refuses a request past it before it is
-sent, so that the run stops and writes nothing. ``--only <list> [<list> ...]`` fetches the
-lists named by their files (``statinfo``, ``cxt_prodcom2_sold``, ``toc``) alone and keeps
-every other list's file and row; ``--render-only`` writes the rows from the packaged files
-without a request.
+header. Each list is one request but the folders, which come with the table of contents, so
+a run sends twenty at most, and the script holds that number itself: ``MOST_REQUESTS``, the
+maintainer's consent of 2026-12-03, through the client's ``before_request`` hook
+(``capped``), which refuses a request past it before it is sent, so that the run stops and
+writes nothing. ``--only <list> [<list> ...]`` fetches the lists named by their files
+(``statinfo``, ``cxt_prodcom2_sold``, ``toc``) alone and keeps every other list's file and
+row; ``toc`` and ``folders`` are refreshed together, whichever is named, from one request
+(``with_the_toc``). ``--render-only`` writes the rows from the packaged files without a
+request.
 
 The lists (conventions §3, sdk-core ADR-0041):
 
@@ -28,10 +30,16 @@ The lists (conventions §3, sdk-core ADR-0041):
   English titles of the folders above it joined with ``" > "`` (``path``), ``lastUpdate``
   and ``lastModified``, printed day first and read into dates, which ``toc.json`` holds as
   ISO dates (``Dataset``, ``dump_upstream``), ``dataStart``, ``dataEnd`` and ``values``
-  as printed, and its ``metadata`` in the ``html`` format, the link to the page that
-  explains it, as ``metadata_html``. The table of contents is parsed here alone (decision
-  D1 of https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision 3); at
-  run time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001).
+  as printed, its ``metadata`` in the ``html`` format, the link to the page that
+  explains it, as ``metadata_html``, its ``shortDescription`` in English as printed, and the
+  code of the folder it stands in (``folder``). The table of contents is parsed here alone
+  (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision
+  3); at run time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001).
+- ``folders.json``: every ``branch`` of the same table of contents, its folders, each with
+  its code, its English title and the code of the folder above it (``parent``), read from
+  the same file as the leaves, without a request of their own
+  (https://github.com/xippios/sdk-eurostat/issues/154); its ``param`` is ``folder``, the
+  field of a leaf that holds a folder's code.
 - ``<codelist>.json``: one codelist each, the latest version in JSON-stat through
   ``api.sdmx.code_list_query`` with English labels (decisions D1 and D2 of
   https://github.com/xippios/sdk-eurostat/pull/6), its codes and labels in upstream's
@@ -59,7 +67,7 @@ them:
 - ``lists.json``: not a packaged list but a derived index, plain JSON with keys of its
   own (``params.ListIndex``): ``fetched``, the latest ``fetched`` among the packaged
   lists, and ``lists``, one record per packaged list with what upstream gives each as
-  its release (the TOC's ``creationDate``, a codelist's ``version`` and
+  its release (the TOC's ``creationDate``, for its folders too, a codelist's ``version`` and
   ``LAST_UPDATED``, the list of dataflows' ``updated``), since a packaged file holds its
   four keys and a ``note`` and nothing else (sdk-core ADR-0041, decision 5;
   https://github.com/xippios/sdk-core/issues/81).
@@ -87,6 +95,7 @@ dataflows, each sent once and paced by the package's client, to ``ec.europa.eu``
 bases, ``/eurostat/api/dissemination`` and ``/eurostat/api/comext/dissemination``.
 """
 
+import argparse
 import functools
 import hashlib
 import importlib.util
@@ -108,7 +117,7 @@ from xippios.core.refresh import Listed, Lists, run
 
 from xippios.eurostat import api, params
 from xippios.eurostat._client import BASE_URL, COMEXT_BASE_URL, SOURCE, client
-from xippios.eurostat.models import Codelist, DataflowCollection, Dataset
+from xippios.eurostat.models import Codelist, DataflowCollection, Dataset, Folder
 from xippios.eurostat.params import ListInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,8 +138,17 @@ PATH_SEPARATOR = " > "
 TOC_PARAM = "datasetCode"
 """What a TOC leaf's code feeds: the Statistics API's ``datasetCode`` (``getData``)."""
 
+FOLDER_PARAM = "folder"
+"""What a folder's code is on a leaf, ``Dataset.folder``, and the user guide's word for the
+item (``toc.md``, "type (dataset, table, folder)"): no parameter of upstream's takes it."""
+
+OF_THE_TOC = (params.TOC, params.FOLDERS)
+"""The two lists cut from the one answer of ``getTocXml``: a leaf names its folder by its
+code, so a run refreshes both or neither (``with_the_toc``)."""
+
 LANG = "en"
-"""The codelists' language: English labels, as the TOC's English titles."""
+"""The codelists' language: English labels, as the TOC's English titles and short
+descriptions."""
 
 ALL = "all"
 """The ``resourceID`` of every dataflow: "The keyword 'all' can be used as a wildcard with the
@@ -142,8 +160,9 @@ DATAFLOWS_ENDPOINT = f"{COMEXT_BASE_URL}/{api.sdmx.dataflow_path(params.AGENCY, 
 Comext base's codelists (conventions §4)."""
 
 MOST_REQUESTS = 20
-"""The most requests a run sends: one per declared list, as the maintainer consented on
-2026-12-03 to the refresh of all twenty, each sent once (``capped``)."""
+"""The most requests a run sends: one per declared list but the folders, which come with the
+table of contents, as the maintainer consented on 2026-12-03 to twenty, each sent once
+(``capped``)."""
 
 TOC_SAMPLES: dict[str, tuple[str, ...]] = {
     "apro_mk": ("apro_mk_cola", "apro_mk_farm"),
@@ -179,19 +198,38 @@ def _text(element: ET.Element, name: str) -> str | None:
     return text if text else None
 
 
+def _in_english(element: ET.Element, name: str) -> str | None:
+    """The text of ``element``'s child ``name`` in English, ``None`` when absent or empty."""
+    return next(
+        (
+            child.text
+            for child in element.iterfind(_tag(name))
+            if child.get("language") == LANG and child.text
+        ),
+        None,
+    )
+
+
 class Toc(NamedTuple):
-    """The table of contents as read: its ``creationDate`` and its leaves in tree order."""
+    """The table of contents as read: its ``creationDate``, leaves and folders, in tree order."""
 
     creation_date: str | None
     leaves: list[Dataset]
+    folders: list[Folder]
 
 
 @dataclass
 class _Node:
-    """A branch or leaf the reader is inside: its English title, its place if a leaf."""
+    """A branch or leaf the reader is inside, with its place among the folders or the leaves.
 
-    slot: int | None
+    Its English title and its code stand in the TOC before what it holds, so both are read
+    once a folder or a leaf in it is.
+    """
+
+    folder: bool
+    slot: int
     title: str | None = None
+    code: str | None = None
 
 
 class TocParser:
@@ -202,8 +240,9 @@ class TocParser:
     ``completed`` counts the leaves read so far, so a reader of a stream can stop early. Every
     ``leaf`` becomes one ``Dataset``, wherever it sits: under a folder, or under a
     dataset, as a pre-defined table can. Its ``path`` joins the English titles of every
-    branch and leaf above it, top first. Each element is cleared once read, so the tree
-    is never held whole.
+    branch and leaf above it, top first, and its ``folder`` is the code of the nearest
+    branch above it. Every ``branch`` becomes one ``Folder``, its ``parent`` the code of the
+    branch above it. Each element is cleared once read, so the tree is never held whole.
 
     Attributes:
         creation_date: The root's ``creationDate`` as printed, e.g. ``"20261027T1000"``;
@@ -217,6 +256,7 @@ class TocParser:
         self._parser: ET.XMLPullParser[ET.Element] = ET.XMLPullParser(events=("start", "end"))
         self._stack: list[_Node] = []
         self._leaves: list[Dataset | None] = []
+        self._folders: list[Folder | None] = []
         self._rooted = False
 
     def feed(self, chunk: bytes) -> None:
@@ -226,7 +266,8 @@ class TocParser:
             ValueError: The document is not the TOC: its root is not the navigation
                 tree's ``tree``.
             xml.etree.ElementTree.ParseError: The bytes are not well-formed XML.
-            pydantic.ValidationError: A leaf lacks what a ``Dataset`` needs.
+            pydantic.ValidationError: A leaf lacks what a ``Dataset`` needs, or a branch
+                what a ``Folder`` does.
         """
         self._parser.feed(chunk)
         self._read()
@@ -239,8 +280,8 @@ class TocParser:
         """
         self._parser.close()
         self._read()
-        leaves = [leaf for leaf in self._leaves if leaf is not None]
-        return Toc(creation_date=self.creation_date, leaves=leaves)
+        folders = [folder for folder in self._folders if folder is not None]
+        return Toc(creation_date=self.creation_date, leaves=self.leaves(), folders=folders)
 
     def leaves(self) -> list[Dataset]:
         """The leaves read completely so far, in tree order."""
@@ -263,22 +304,34 @@ class TocParser:
             self._rooted = True
             self.creation_date = element.get("creationDate")
         if element.tag == BRANCH:
-            self._stack.append(_Node(slot=None))
+            self._stack.append(_Node(folder=True, slot=len(self._folders)))
+            self._folders.append(None)
         elif element.tag == LEAF:
-            self._stack.append(_Node(slot=len(self._leaves)))
+            self._stack.append(_Node(folder=False, slot=len(self._leaves)))
             self._leaves.append(None)
 
     def _end(self, element: ET.Element) -> None:
-        if element.tag == TITLE and element.get("language") == "en" and self._stack:
+        if element.tag == TITLE and element.get("language") == LANG and self._stack:
             node = self._stack[-1]
             if node.title is None:
                 node.title = element.text
-        elif element.tag in (BRANCH, LEAF):
+        elif element.tag == CODE and self._stack:
+            self._stack[-1].code = element.text
+        elif element.tag == BRANCH:
             node = self._stack.pop()
-            if node.slot is not None:
-                self._leaves[node.slot] = self._dataset(element, node)
-                self.completed += 1
+            self._folders[node.slot] = Folder.model_validate(
+                {"code": node.code, "title": node.title, "parent": self._folder_above()}
+            )
             element.clear()
+        elif element.tag == LEAF:
+            node = self._stack.pop()
+            self._leaves[node.slot] = self._dataset(element, node)
+            self.completed += 1
+            element.clear()
+
+    def _folder_above(self) -> str | None:
+        """The code of the nearest branch the reader is inside, ``None`` at the top."""
+        return next((above.code for above in reversed(self._stack) if above.folder), None)
 
     def _dataset(self, element: ET.Element, node: _Node) -> Dataset:
         path = PATH_SEPARATOR.join(above.title for above in self._stack if above.title)
@@ -292,7 +345,7 @@ class TocParser:
         )
         return Dataset.model_validate(
             {
-                "code": _text(element, "code"),
+                "code": node.code,
                 "type": element.get("type"),
                 "title": node.title,
                 "path": path,
@@ -302,6 +355,8 @@ class TocParser:
                 "dataEnd": _text(element, "dataEnd"),
                 "values": _text(element, "values"),
                 "metadata_html": html,
+                "shortDescription": _in_english(element, "shortDescription"),
+                "folder": self._folder_above(),
             }
         )
 
@@ -328,8 +383,8 @@ def toc_list(toc: Toc, fetched: datetime) -> PackagedList:
 
     A leaf's record is its ``Dataset`` whole, as ``dump_upstream`` writes it: every field,
     under the name the TOC prints where the field has one (``lastUpdate``, ``dataStart``)
-    and under its own otherwise (``path``, ``metadata_html``), a date as an ISO date, which
-    ``Dataset`` reads back, and ``None`` as ``null``.
+    and under its own otherwise (``path``, ``metadata_html``, ``folder``), a date as an ISO
+    date, which ``Dataset`` reads back, and ``None`` as ``null``.
     """
     records = [leaf.dump_upstream() for leaf in toc.leaves]
     return PackagedList(
@@ -341,6 +396,26 @@ def toc_info(toc: Toc) -> ListInfo:
     """The TOC's record in ``lists.json``."""
     return ListInfo(
         name=params.TOC, kind="toc", creation_date=toc.creation_date, count=len(toc.leaves)
+    )
+
+
+def folder_list(toc: Toc, fetched: datetime) -> PackagedList:
+    """The packaged folders of the TOC: every ``Folder`` whole, in tree order."""
+    return PackagedList(
+        param=FOLDER_PARAM,
+        endpoint=api.catalogue.PATH,
+        fetched=fetched,
+        records=[folder.dump_upstream() for folder in toc.folders],
+    )
+
+
+def folder_info(toc: Toc) -> ListInfo:
+    """The folders' record in ``lists.json``: the TOC's release and their count."""
+    return ListInfo(
+        name=params.FOLDERS,
+        kind="folder",
+        creation_date=toc.creation_date,
+        count=len(toc.folders),
     )
 
 
@@ -521,6 +596,8 @@ class Gathered:
     Attributes:
         samples: Whether the run cuts the parser tests' samples (``--samples``).
         infos: Each fetched list's record in ``lists.json``, by the list's name.
+        toc: The table of contents that the run fetched, with the time its answer was
+            complete, which the folders' fetch reads; ``None`` before it.
         pending: The samples to cut once every list is fetched, in the order of their
             fetches, which ``after`` cuts and writes.
         answered: The body of the sampled codelist's answer as it came from the wire,
@@ -530,6 +607,7 @@ class Gathered:
     def __init__(self) -> None:
         self.samples = False
         self.infos: dict[str, ListInfo] = {}
+        self.toc: tuple[Toc, datetime] | None = None
         self.pending: list[Callable[[], Sample]] = []
         self.answered: bytes | None = None
         self._work: tempfile.TemporaryDirectory[str] | None = None
@@ -541,6 +619,7 @@ class Gathered:
         self._work = tempfile.TemporaryDirectory(prefix="xippios-eurostat-") if samples else None
         self.samples = samples
         self.infos = {}
+        self.toc = None
         self.pending = []
         self.answered = None
 
@@ -589,9 +668,9 @@ def sampling(target: AsyncClient) -> Iterator[None]:
 async def fetch_toc() -> PackagedList:
     """The packaged TOC through ``api.catalogue.get_toc_xml``: one request.
 
-    The XML is streamed to a temporary file and read from it; a ``--samples`` run keeps the
-    file until the run ends, its samples of ``TOC_SAMPLES`` cut from it once every list is
-    fetched.
+    The XML is streamed to a temporary file and read from it, its folders with its leaves,
+    which the run keeps for ``fetch_folders``; a ``--samples`` run keeps the file until the
+    run ends, its samples of ``TOC_SAMPLES`` cut from it once every list is fetched.
     """
     kept = RUN.kept()
     with tempfile.TemporaryDirectory(prefix="xippios-eurostat-toc-") as work:
@@ -606,7 +685,27 @@ async def fetch_toc() -> PackagedList:
                 )
             )
     RUN.infos[params.TOC] = toc_info(toc)
+    RUN.toc = toc, downloaded.retrieved_at
     return toc_list(toc, downloaded.retrieved_at)
+
+
+async def fetch_folders() -> PackagedList:
+    """The packaged folders, cut from the TOC that this run fetched: no request of their own.
+
+    The frame fetches the lists in the declared order, the TOC first, and ``with_the_toc``
+    names it in every run that names the folders.
+
+    Raises:
+        SystemExit: The run fetched no TOC; nothing is written then.
+    """
+    if RUN.toc is None:
+        raise SystemExit(
+            f"{params.FOLDERS}.json is cut from the table of contents that the same run fetches "
+            f"for {params.TOC}.json, and this run fetched none. Nothing was written."
+        )
+    toc, fetched = RUN.toc
+    RUN.infos[params.FOLDERS] = folder_info(toc)
+    return folder_list(toc, fetched)
 
 
 async def fetch_codelist(resource_id: str) -> PackagedList:
@@ -675,15 +774,21 @@ LISTS = Lists(
             endpoint=DATAFLOWS_ENDPOINT,
             param=TOC_PARAM,
         ),
+        Listed(
+            params.FOLDERS,
+            fetch=fetch_folders,
+            endpoint=api.catalogue.PATH,
+            param=FOLDER_PARAM,
+        ),
     ),
     packaged=params.PACKAGED_LISTS,
     client=client,
     quota_header=None,
 )
-"""The twenty packaged lists, the TOC, the codelists in ``params.CODELISTS``' order and the
-Comext base's list of dataflows, each a table and no enum. Eurostat reports its quota in no
-header: the user guide states a fair-use rule without a number (``asynchronous-api.md``) and
-no such header."""
+"""The twenty-one packaged lists, the TOC, the codelists in ``params.CODELISTS``' order, the
+Comext base's list of dataflows and the TOC's folders, each a table and no enum. Eurostat
+reports its quota in no header: the user guide states a fair-use rule without a number
+(``asynchronous-api.md``) and no such header."""
 
 
 class RequestCap:
@@ -707,7 +812,7 @@ class RequestCap:
         """Count the request, or refuse it past the cap; then the hook the client had."""
         if self.sent >= self._most:
             raise InvalidRequestError(
-                f"A run sends at most {self._most} requests, one per list: the next, to "
+                f"A run sends at most {self._most} requests, one per answer: the next, to "
                 f"{request.url.copy_with(query=None)}, was refused before it was sent. "
                 "Nothing was written.",
                 source=SOURCE,
@@ -856,10 +961,28 @@ def write_beside(package: str, written: Mapping[str, PackagedList]) -> None:
             print(f"{sample.path.relative_to(SAMPLES)}: {len(sample.text.encode())} bytes")  # noqa: T201
 
 
+def with_the_toc(given: Sequence[str]) -> list[str]:
+    """The command line ``given``, both lists of the TOC under ``--only`` where it names one.
+
+    ``toc.json`` and ``folders.json`` are cut from one answer and a leaf names its folder by
+    its code, so a run that refreshed one alone could leave a leaf in a folder that the other
+    file lacks. The option is read as the frame's parser reads it, an abbreviation and
+    ``--only=toc`` too, and every other argument is handed on as given.
+    """
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--only", nargs="+", default=[], metavar="LIST")
+    known, others = parser.parse_known_args(list(given))
+    only: list[str] = known.only
+    if not set(OF_THE_TOC) & set(only):
+        return list(given)
+    return [*others, "--only", *only, *(name for name in OF_THE_TOC if name not in only)]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run core's frame on ``LISTS``, writing the index and any samples in its ``after``.
 
-    The client is held to ``MOST_REQUESTS`` requests for the run (``capped``).
+    The client is held to ``MOST_REQUESTS`` requests for the run (``capped``), and a run that
+    names one of the TOC's two lists refreshes both (``with_the_toc``).
 
     ``--samples``, the script's own option, is read first and handed on to no parser: it
     takes no other option, so the run fetches every list, and the client keeps the sampled
@@ -885,7 +1008,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             capped(declaration.client, MOST_REQUESTS),
             sampling(declaration.client) if samples else nullcontext(),
         ):
-            return run(replace(declaration, after=after), given)
+            return run(replace(declaration, after=after), with_the_toc(given))
     finally:
         RUN.start(samples=False)
 

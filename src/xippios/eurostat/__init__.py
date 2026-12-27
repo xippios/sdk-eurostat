@@ -13,6 +13,7 @@ from xippios.eurostat.tasks import (
     list_dataflows,
     list_dataset_codes,
     list_datasets,
+    list_folders,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "list_dataflows",
     "list_dataset_codes",
     "list_datasets",
+    "list_folders",
 ]

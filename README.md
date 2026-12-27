@@ -347,13 +347,14 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | --- | --- | --- | --- |
 | `getData` (`statistics/1.0/data/{datasetCode}`) | `get_data(dataset_code, filters)`, a JSON-stat cube | `eurostat_get_data` | alpha |
 | `getTocXml` (`catalogue/toc/xml`), packaged | `list_datasets(search)`, the datasets and tables of the table of contents | `eurostat_list_datasets` | alpha |
+| the same | `list_folders(search)`, the folders of the table of contents, each with the code of the one above it | `eurostat_list_folders` | alpha |
 | `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/all`) on the Comext base, packaged | `list_dataflows(search)`, the DS- datasets of the Comext base as their dataflows | `eurostat_list_dataflows` | alpha |
 | `codeListQuery` (`sdmx/2.1/codelist/ESTAT/{resourceID}`), eighteen codelists packaged in English | `list_codes(codelist, search, lang, version)`, the codes of any codelist of either base | `eurostat_list_codes` | alpha |
 | `dataQuery` (`sdmx/2.1/data/{flowRef}/{key}/{providerRef}`), each form of the query | `download_dataset(flow_ref, key, dest)`, a file on disk in the form asked, Eurostat's own default without a setting, with every setting of the query | none: a bulk task, Python only, which the adapters skip | alpha |
 | `dataflowQuery` (`sdmx/2.1/dataflow/ESTAT/{resourceID}/1.0`), SDMX-ML, and `contentConstraintQuery` for a `DS-` dataset | `get_dataset_structure(dataset_code, lang)`, a dataset's title, last updates, size, periods and dimensions | `eurostat_get_dataset_structure` | alpha |
 | the same | `list_dataset_codes(dataset_code, dimension, search, lang)`, the codes a dataset holds, each with its dimension and label | `eurostat_list_dataset_codes` | alpha |
 
-Five of these seven tasks choose the base URL by a code: `get_data`, `download_dataset`,
+Five of these eight tasks choose the base URL by a code: `get_data`, `download_dataset`,
 `get_dataset_structure` and `list_dataset_codes` request a dataset whose code starts with
 `DS-`, Eurostat's Comext and Prodcom datasets, on
 `https://ec.europa.eu/eurostat/api/comext/dissemination`, and every other on the main base
@@ -363,8 +364,8 @@ DS-059341. `list_codes` requests a codelist whose id starts with `CXT_` on the C
 base first and every other on the main base first, and on the other one where the first
 has no such codelist; of the eighteen packaged, twelve are the main base's and six the
 Comext base's, CXT_PRODCOM2_SOLD and CXT_NC among them, the products of the Prodcom and
-trade datasets. `list_datasets` lists the main base's table of contents, and
-`list_dataflows` the Comext and Prodcom datasets from the Comext base's list of its
+trade datasets. `list_datasets` and `list_folders` list the main base's table of contents,
+and `list_dataflows` the Comext and Prodcom datasets from the Comext base's list of its
 dataflows, since the Comext base answers
 `catalogue/toc/xml` with HTTP 404, though its WADL lists it (`docs/upstream/OBSERVED.md`,
 "The Comext base answers the table of contents with HTTP 404").
