@@ -496,7 +496,9 @@ and neither a source nor a unit. Eurostat prints no element of a sub-title and o
 `downloadLink`, in TSV, the data query of the leaf's code. Beside them each leaf has a
 `source` and a `unit` in the three languages, the `unit` empty and the `source` the
 institution the data comes from, "Eurostat" on most leaves and another one, alone or beside
-Eurostat, on the others.
+Eurostat, on the others. Several institutions stand in one text, joined by a semicolon, a
+comma or an "and", so the package keeps the English text whole as printed
+(`Dataset.source`).
 
 Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
 `20261120T1004`: of its 10,454 leaves 265 named another institution in `source`, among them

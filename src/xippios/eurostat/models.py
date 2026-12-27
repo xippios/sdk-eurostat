@@ -463,8 +463,8 @@ class LeafType(StrEnum):
 class Dataset(UpstreamModel):
     """One leaf of Eurostat's table of contents: a dataset or a pre-defined table.
 
-    A leaf's elements as the TOC's XML prints them, the English title and short description
-    only, plus the folders it sits in. A code classified at several places of the navigation
+    A leaf's elements as the TOC's XML prints them, the English title, short description and
+    source only, plus the folders it sits in. A code classified at several places of the navigation
     tree is one leaf per place, each with its own ``path``; the TOC also lists a few leaves
     twice under one folder, which are packaged twice, as listed. A DS- dataset of the Comext
     base, which the table of contents does not hold, is a ``ComextDataflow``.
@@ -505,6 +505,12 @@ class Dataset(UpstreamModel):
             ``"apro_mk"``: the nearest folder above it, so a table listed under a dataset
             has that dataset's folder. The package's reading of the tree's nesting, as
             ``path`` is.
+        source: The institution that Eurostat names for the data, in English and as printed:
+            ``"Eurostat"`` on most leaves, another one on the others, e.g. ``"European
+            Environment Agency (EEA)"``, and one text where it names several, Eurostat among
+            them or not; ``None`` where it prints none. The package judges no dataset's reuse
+            by it (``docs/upstream/OBSERVED.md``, "A leaf names its source and no
+            sub-title"). Upstream's ``source``.
     """
 
     code: str
@@ -519,6 +525,7 @@ class Dataset(UpstreamModel):
     metadata_html: str | None = None
     short_description: str | None = Field(default=None, validation_alias="shortDescription")
     folder: str | None = None
+    source: str | None = None
 
     @field_validator("last_update", "last_modified", mode="before")
     @classmethod

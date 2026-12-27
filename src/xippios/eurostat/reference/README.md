@@ -20,9 +20,10 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   `dataStart`, `dataEnd` and `values` as printed, and from 0.5.0 on `metadata_html`, the
   leaf's `metadata` in the `html` format, the page that explains the dataset, and from
   0.5.1 on `shortDescription`, its short description in English as printed, `null` where
-  Eurostat prints none, and `folder`, the code of the folder it stands in. The package
+  Eurostat prints none, `folder`, the code of the folder it stands in, and `source`, the
+  institution that Eurostat names for its data, in English as printed. The package
   reads a date in either form, as the file written on 2026-11-27 held the printed one, and
-  a leaf without one of the three later fields as one without that value.
+  a leaf without one of the four later fields as one without that value.
 - `folders.json`: every folder of the same table of contents, from 0.5.1 on, with its code,
   its English title and the code of the folder above it (`parent`), `null` at the top. It
   comes from the answer that `toc.json` comes from, without a request of its own, so a
@@ -76,7 +77,7 @@ of dataflows as JSON-stat (decision D1 of https://github.com/xippios/sdk-eurosta
 and the categories and the categorisations in SDMX-ML, the one form they come in, through
 the package's reader; at run time the package parses a dataset's structure alone, in
 SDMX-ML (ADR-0001). A record's fields are upstream's
-where upstream names them (`lastUpdate`, `shortDescription`), and `path`, `folder`,
+where upstream names them (`lastUpdate`, `shortDescription`, `source`), and `path`, `folder`,
 `parent`, `metadata_html`, `code` and `label` name what the package reads out of the tree's
 nesting, a leaf's `metadata` link in the `html` format and a codelist's `category`. No enum is generated from these lists, too
 large for one, so the package holds no `enums.py`.

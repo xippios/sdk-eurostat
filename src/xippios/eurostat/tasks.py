@@ -695,8 +695,9 @@ async def list_datasets_async(*, search: str | None = None) -> Result[list[Datas
     every dataset and pre-defined table of the navigation tree, over 10,000 leaves. A leaf
     has its ``code``, what ``get_data`` takes, ``type``, English ``title``, folders
     (``path``) and the nearest one's code (``folder``), last data update and structure
-    change, periods, number of values, explanation (``metadata_html``) and, on most tables,
-    a ``short_description``, plain text or HTML. The copy takes no filter, so the package
+    change, periods, number of values, explanation (``metadata_html``), the institution
+    that Eurostat names for its data (``source``) and, on most tables, a
+    ``short_description``, plain text or HTML. The copy takes no filter, so the package
     filters after the fetch, by ``search``. The Comext base's DS- datasets, which the table
     of contents lacks, are ``list_dataflows``'s. ``meta.vintage`` is the table of contents'
     ``creationDate`` and ``meta.retrieved_at`` the copy's fetch: a dataset added since is

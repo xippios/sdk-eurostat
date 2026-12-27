@@ -32,8 +32,10 @@ The lists (conventions §3, sdk-core ADR-0041):
   and ``lastModified``, printed day first and read into dates, which ``toc.json`` holds as
   ISO dates (``Dataset``, ``dump_upstream``), ``dataStart``, ``dataEnd`` and ``values``
   as printed, its ``metadata`` in the ``html`` format, the link to the page that
-  explains it, as ``metadata_html``, its ``shortDescription`` in English as printed, and the
-  code of the folder it stands in (``folder``). The table of contents is parsed here alone
+  explains it, as ``metadata_html``, its ``shortDescription`` in English as printed, the
+  code of the folder it stands in (``folder``) and its ``source``, the institution that
+  Eurostat names for its data, in English as printed
+  (https://github.com/xippios/sdk-eurostat/issues/169). The table of contents is parsed here alone
   (decision D1 of https://github.com/xippios/sdk-eurostat/pull/6; sdk-core ADR-0020 decision
   3); at run time the package parses a dataset's structure alone, in SDMX-ML (ADR-0001).
 - ``folders.json``: every ``branch`` of the same table of contents, its folders, each with
@@ -183,8 +185,8 @@ CATEGORISATION_PARAM = "categorisation"
 of upstream's takes one."""
 
 LANG = "en"
-"""The codelists' language: English labels, as the TOC's English titles and short
-descriptions."""
+"""The codelists' language: English labels, as the TOC's English titles, short
+descriptions and sources."""
 
 ALL = "all"
 """The ``resourceID`` of every dataflow, category scheme or categorisation: "The keyword 'all'
@@ -401,6 +403,7 @@ class TocParser:
                 "metadata_html": html,
                 "shortDescription": _in_english(element, "shortDescription"),
                 "folder": self._folder_above(),
+                "source": _in_english(element, "source"),
             }
         )
 
