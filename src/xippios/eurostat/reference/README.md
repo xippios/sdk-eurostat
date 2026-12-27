@@ -13,7 +13,7 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
 ```
 
 - `toc.json`: every leaf of the Catalogue API's table of contents, datasets and
-  pre-defined tables, with its code, type, English title, the folders above it
+  pre-defined tables (about 7.6 MB, the largest file here), with its code, type, English title, the folders above it
   (`path`, their English titles joined with ` > `), `lastUpdate` and `lastModified`,
   which the table of contents prints day first (`05.11.2026`) and the script, from 0.4.0
   on, writes as ISO dates (`2026-11-05`), the form `dump_upstream` writes a date in, and
@@ -39,7 +39,7 @@ geo.records[0]  # {"code": "EUR", "label": "Europe*"}
   `cxt_indicators.json`, the `indicators` codes of both, which Comext's trade datasets
   share. Three are the codelists of the Comext trade datasets DS-045409 and DS-059341:
   `cxt_nc.json`, their `product` codes, the Combined Nomenclature's eight-digit codes with
-  the HS chapters, headings and subheadings (about 7 MB, the largest file here);
+  the HS chapters, headings and subheadings (about 7 MB);
   `cxt_free_iso.json`, their `reporter` and `partner` codes, its `param` the first of the
   two, which the Prodcom datasets' `reporter` takes too; and `cxt_eu_flux.json`, their
   `flow` codes, a codelist without a `LAST_UPDATED` annotation.

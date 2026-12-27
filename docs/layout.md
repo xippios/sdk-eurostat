@@ -61,14 +61,16 @@ src/xippios/eurostat/
                    packaged lists: packaged(), a list's file, datasets(), the table of
                    contents' leaves, folders(), its folders, dataflows(), the Comext base's
                    datasets, codes(), a codelist, list_info(), the index lists.json
-  reference/       the table of contents (toc) and its folders (folders), twelve codelists of the main base and six of the
-                   Comext base (CXT_PRODCOM2_SOLD, CXT_PRODCOM2_TOTAL, CXT_INDICATORS, CXT_NC,
-                   CXT_FREE_ISO, CXT_EU_FLUX), the Comext base's list of its dataflows
+  reference/       the table of contents (toc) and its folders (folders), twelve codelists
+                   of the main base and six of the Comext base (CXT_PRODCOM2_SOLD,
+                   CXT_PRODCOM2_TOTAL, CXT_INDICATORS, CXT_NC, CXT_FREE_ISO,
+                   CXT_EU_FLUX), the Comext base's list of its dataflows
                    (comext_dataflows) and the index lists.json
 scripts/
   refresh_reference.py   declares LISTS, the twenty-one lists, with the reader of the table
-                         of contents, its leaves and its folders, the cut of the samples and the cap of twenty requests
-                         a run; --samples writes the samples under tests/fixtures/files/
+                         of contents, its leaves and its folders, the cut of the samples
+                         and the cap of twenty requests a run; --samples writes the
+                         samples under tests/fixtures/files/
   refresh_upstream.py    declares SNAPSHOT, its client of the website, the converter of the
                          user-guide pages and the rule that keeps a WADL file as recorded
   cut_constraint_sample.py  cuts DS-045409's content constraint, recorded whole, to the

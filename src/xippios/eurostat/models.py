@@ -484,11 +484,11 @@ class Dataset(UpstreamModel):
             leaf's ``metadata`` element in the ``html`` format, the guide's "reference
             metadata (ESMS) access via url"; ``None`` where Eurostat gives none
             (https://github.com/xippios/sdk-eurostat/issues/40).
-        short_description: The English text that says what the leaf shows, as printed, plain
-            on some leaves and HTML on others, e.g. ``"<p>Total raw milk production on farms
-            from cows, ewes, goats and buffaloes. ...</p>"``; ``None`` where Eurostat prints
-            none, as on every dataset (``docs/upstream/OBSERVED.md``, "A leaf's short
-            description is a table's, in plain text or HTML"). Upstream's
+        short_description: The English text that says what the leaf shows, e.g. ``"Total raw
+            milk production on farms from cows, ewes, goats and buffaloes. ..."``, as
+            printed, so with the HTML tags and entities that some hold; ``None`` where
+            Eurostat prints none, as on every dataset (``docs/upstream/OBSERVED.md``, "A
+            leaf's short description is a table's, in plain text or HTML"). Upstream's
             ``shortDescription``.
         folder: The code of the folder the leaf stands in, a ``Folder``'s ``code``, e.g.
             ``"apro_mk"``: the nearest folder above it, so a table listed under a dataset

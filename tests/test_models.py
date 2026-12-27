@@ -11,7 +11,8 @@ no fixture is written. ``Lang``, ``GeoLevel`` and
 and ``DataFormat``, ``Detail``, ``ReturnData`` and ``Label`` against its data query's page
 and the Open API document (sdk-core ADR-0061, decision 12). A ``ComextDataflow`` is read
 from the recorded list of the Comext base's dataflows,
-``tests/fixtures/dataflow_query/comext_all.json``.
+``tests/fixtures/dataflow_query/comext_all.json``, and a ``Dataset`` from records written in
+memory by its tests, the form that an earlier release packaged among them.
 """
 
 import inspect

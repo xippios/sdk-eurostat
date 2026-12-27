@@ -49,7 +49,7 @@ without a request, by sdk-core ADR-0041 decision 1: ``meta.retrieved_at`` is the
 https://github.com/xippios/sdk-eurostat/pull/6) comes from ``reference/lists.json``: for
 the table of contents, its leaves and its folders alike, ``meta.vintage`` is its
 ``creationDate`` as printed
-(``"20261203T1000"``) and ``meta.published_at`` the same time without a zone,
+(``"20261227T1000"``) and ``meta.published_at`` the same time without a zone,
 ``published_at_naive`` set (sdk-core ADR-0041 decision 2); for the Comext base's list of
 its dataflows ``meta.vintage`` is its ``updated`` as printed
 (``"2026-12-03T12:21:11+0100"``) and ``meta.published_at`` the same time with its zone;
@@ -245,10 +245,12 @@ MCP_CAPS: Mapping[str, ResultCap] = {
 keep the default cap. The list tasks' caps add the note that names ``search``, and for
 ``list_datasets`` the folders it reads too. ``list_dataflows`` keeps the family's 200 rows
 or 64 KB, which its eleven dataflows stay far below. ``list_datasets`` keeps them too: no
-agent needs the whole table of contents at once (over 10,000 leaves, 492 bytes a
-row on average as compact JSON with the link to a leaf's explanation, and 531 on the first
-page, so the bytes cut that page at 121 rows, as measured on the packaged lists, which a
-refresh moves), and a search of a word or a folder narrows it to what it looks for.
+agent needs the whole table of contents at once (over 10,000 leaves, 610 bytes a
+row on average as compact JSON with a leaf's short description and folder, and 623 on the
+first page, so the bytes cut that page at 104 rows, as measured on the packaged lists, which
+a refresh moves), and a search of a word or a folder narrows it to what it looks for.
+``list_folders`` keeps them as well: a folder takes 81 bytes on average, so the rows cut its
+nearly 2,000 folders, and a search of a folder's code answers it with those right under it.
 ``list_codes`` takes up to 1,000 rows within the family's 64 KB (sdk-core ADR-0038 decision
 4): a code of the main base's codelists takes about 35 to 85 bytes as compact JSON, on average
 by codelist, so a codelist comes whole up to the byte bound, every packaged one but GEO's
@@ -256,15 +258,14 @@ thousands, the two PRODCOM product lists, whose labels are long, and CXT_NC's te
 thousands, which are cut with the note; UNIT's 776 codes, the most of those that come whole,
 are about 58 KB.
 
-The caps of ``list_datasets``, ``list_dataflows`` and ``list_codes`` are paged,
-``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names the
-offset to continue with: the next page runs the task again and sends nothing, since the
-three tasks read packaged tables
-(sdk-core ADR-0047, as amended), and a codelist that ``list_codes`` asked Eurostat for comes
-from the client's cache, which holds bodies up to ``_client.CACHE_MAX_BYTES`` for five
-minutes (sdk-core ADR-0061, decision 9). A codelist that only the second base of the two
-asked has costs the first base's refusal once: the next page asks first the base whose answer
-the cache holds, and sends nothing.
+The caps of ``list_datasets``, ``list_folders``, ``list_dataflows`` and ``list_codes`` are
+paged, ``ResultCap(paged=True)``, so their tools take ``offset`` and a cut answer's note names
+the offset to continue with: the next page runs the task again and sends nothing, since the
+four tasks read packaged tables (sdk-core ADR-0047, as amended), and a codelist that
+``list_codes`` asked Eurostat for comes from the client's cache, which holds bodies up to
+``_client.CACHE_MAX_BYTES`` for five minutes (sdk-core ADR-0061, decision 9). A codelist that
+only the second base of the two asked has costs the first base's refusal once: the next page
+asks first the base whose answer the cache holds, and sends nothing.
 
 ``list_dataset_codes`` takes the 1,000 rows of ``list_codes`` and is not paged: it reads
 Eurostat's structure in SDMX-ML, which the client does not cache, so a second page would send

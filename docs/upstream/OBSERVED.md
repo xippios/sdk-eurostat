@@ -380,16 +380,20 @@ The user guide lists a short description in English, French and German among wha
 of contents in XML holds
 (`docs/upstream/user-guide/api-detailed-guidelines/catalogue-api/toc.md`, "TOC by format and
 type of information") and says neither which leaves have one nor in what form. Eurostat
-prints the element in the three languages on every leaf, empty on each dataset and on a few
+prints the element in the three languages on every leaf, empty on each dataset and on some
 of the pre-defined tables. Where it holds a text, the text is plain on some tables and HTML
-on others, its paragraphs in `<p>`, some with a link or a list, and the element's one
-attribute, its language, tells the two apart nowhere. The package keeps the English text as
-printed (`Dataset.short_description`), `None` where the element is empty.
+on others, with entities such as `&nbsp;`, a link, a list or its paragraphs in `<p>`, and
+nothing on the element, whose one attribute is its language, tells the two apart. The same
+text may stand in `<p>` in one release of the table of contents and without it in a later
+one. The package keeps the English text as printed (`Dataset.short_description`), `None`
+where the element is empty.
 
 Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
 `20261120T1004`: 1,445 of its 1,541 pre-defined tables held a short description, in each of
 the three languages, 658 of the English ones with a tag and 787 without, and none of its
-8,913 datasets did. Sample `tests/fixtures/files/toc/ai.xml`.
+8,913 datasets did. Sample `tests/fixtures/files/toc/ai.xml`. The table of contents fetched
+on 2026-12-27, creationDate `20261227T1000`, held one in English on 1,469 of its 1,572
+pre-defined tables, 46 of them with a tag, and on none of its 9,069 datasets.
 
 ### A leaf names its source and no sub-title
 
