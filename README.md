@@ -113,7 +113,7 @@ cola.title  # "Production of main cows' milk products - annual data"
 cola.path  # "Database by themes > Agriculture, forestry and fisheries > ... > Milk and milk products"
 cola.last_update, cola.data_start, cola.data_end  # (date(2026, 11, 5), "1968", "2025")
 cola.metadata_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/apro_anip_esms.htm"
-milk.meta.vintage, milk.meta.published_at  # "20261227T1000", 2026-12-27 10:00 without a zone
+milk.meta.vintage, milk.meta.published_at  # "20261227T2200", 2026-12-27 22:00 without a zone
 farms = list_datasets(search="tag00041").data[0]  # a pre-defined table
 farms.short_description  # "Total raw milk production on farms from cows, ewes, goats and buffaloes. ..."
 farms.folder  # "apro_mk", the code of the folder it stands in
@@ -125,7 +125,7 @@ list_folders(search="Milk and milk products").data
 list_datasets(search="Milk and milk products")  # the 20 leaves below the folder
 trade = list_dataflows(search="DS-045409").data[0]  # a dataflow of the Comext base
 trade.id, trade.label  # ("DS-045409", "EU trade since 1988 by HS2-4-6 and CN8")
-trade.dissemination_object_type, trade.update_data  # "DATASET", 2026-11-13 11:00+01:00
+trade.dissemination_object_type, trade.update_data  # "DATASET", 2026-12-16 11:00+01:00
 trade.esms_html  # "https://ec.europa.eu/eurostat/cache/metadata/en/ext_go_detail_sims.htm"
 austria = list_codes("geo", search="austria")
 austria.data  # [Code(code="AT", label="Austria")]

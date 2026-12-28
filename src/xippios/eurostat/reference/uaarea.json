@@ -1,7 +1,7 @@
 {
   "param": "uaarea",
   "endpoint": "sdmx/2.1/codelist/ESTAT/UAAREA",
-  "fetched": "2026-12-03T11:28:48Z",
+  "fetched": "2026-12-28T05:47:52Z",
   "records": [
     {
       "code": "TOTAL",

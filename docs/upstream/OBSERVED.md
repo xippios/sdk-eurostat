@@ -238,7 +238,7 @@ the latest, and the reference refresh packages the version it answers.
 Probe: 2026-10-27, `codeListQuery`, `GET sdmx/2.1/codelist/ESTAT/UNIT?format=JSON&lang=en`,
 written here as `api.sdmx.code_list_query` builds it, since no record holds the request as
 sent, version 84.0, which kept no answer; the refresh of 2026-11-27 packaged UNIT at 84.0
-again, that of 2026-12-04 at 85.0 and that of 2026-12-27 at 86.0,
+again, that of 2026-12-04 at 85.0 and those of 2026-12-27 and 2026-12-28 at 86.0,
 `src/xippios/eurostat/reference/lists.json`.
 
 ### The main base does not serve the Comext base's CXT_FREQ
@@ -402,15 +402,18 @@ Compared by their ids with the 1,913 folder codes of the packaged table of conte
 2,142 schemes and categories are no folder: the 178 of `T` and six of `ALL_DATA`, `prom`,
 `prom_`, `ext_go_detail`, `rail_go_h`, `rail_ac_h` and `hsw_exp`. The other way, one folder is
 neither, `data`, the "Database by themes" above the nine schemes. The answer's `Prepared`,
-11:15 CET, is later than the `creationDate` of that table of contents, `20261227T1000`, which
-is printed without a zone, whether that is read as UTC or as CET. So a publication between the
-two may explain a part of the difference, and nothing in the two answers rules that out. Every
-leaf of the six versions of the table of contents packaged up to 2026-12-27 stands below
-"Database by themes", "EU policies" or "Cross cutting topics", the tops of the other two trees
-beside `T`. `list_categories` answers all three trees.
+2026-12-27 at 11:15 CET, lies between two tables of contents with the same leaves and folders,
+`creationDate` `20261227T1000` and `20261227T2200`, which are printed without a zone, whether
+they are read as UTC or as CET. So a publication between the two answers does not explain the
+difference. The answer prepared at 23:15 CET that day held the same schemes and categories, the
+schemes in another order. Every leaf of the seven versions of the table of contents packaged up
+to 2026-12-28 stands below "Database by themes", "EU policies" or "Cross cutting topics", the
+tops of the other two trees beside `T`. `list_categories` answers all three trees.
 
 Probe: 2026-12-27, `categorySchemeQuery`, the agency's `all`, 1,572,613 bytes, a sample of
-them at `tests/fixtures/category_scheme_query/all.json`; the folders in
+them at `tests/fixtures/category_scheme_query/all.json`, and 2026-12-28 by the refresh,
+`GET sdmx/2.1/categoryscheme/ESTAT/all`, the same counts, packaged as
+`src/xippios/eurostat/reference/categories.json`; the folders in
 `src/xippios/eurostat/reference/folders.json`.
 
 ### The categorisations place datasets where the table of contents does not
@@ -434,13 +437,15 @@ Those 74 and 45 others, 119 in all, name such a category. The other way, 540 of 
 contents' 10,330 places by code and folder have no categorisation, though each of its codes has
 one elsewhere. The name of every categorisation but the 18 links reads `MISSING_CONTENT`, and
 `EXTERNAL_URL` holds an address on 177 of the 563 that carry it. The answer's `Prepared`,
-11:03 CET, is later than that table of contents' `creationDate` too, read as UTC or as CET. So a
-publication between the two may explain a part of these differences, and nothing in the two
-answers rules that out. `list_categorisations` answers them all, those of a category that no
-scheme holds too.
+2026-12-27 at 11:03 CET, lies between the two tables of contents of the note above too, read as
+UTC or as CET. So a publication between the two answers does not explain these differences
+either. The answer prepared at 23:03 CET that day held the same categorisations in another
+order. `list_categorisations` answers them all, those of a category that no scheme holds too.
 
 Probe: 2026-12-27, `categorisationQuery`, the agency's `all`, 24,190,086 bytes, a sample of
-them at `tests/fixtures/categorisation_query/all.json`; the leaves in
+them at `tests/fixtures/categorisation_query/all.json`, and 2026-12-28 by the refresh,
+`GET sdmx/2.1/categorisation/ESTAT/all`, the same counts, packaged as
+`src/xippios/eurostat/reference/categorisations.json`; the leaves in
 `src/xippios/eurostat/reference/toc.json`.
 
 ## Catalogue API
@@ -484,7 +489,7 @@ Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
 `20261120T1004`: 1,445 of its 1,541 pre-defined tables held a short description, in each of
 the three languages, 658 of the English ones with a tag and 787 without, and none of its
 8,913 datasets did. Sample `tests/fixtures/files/toc/ai.xml`. The table of contents fetched
-on 2026-12-27, creationDate `20261227T1000`, held one in English on 1,469 of its 1,572
+on 2026-12-28, creationDate `20261227T2200`, held one in English on 1,469 of its 1,572
 pre-defined tables, 46 of them with a tag, and on none of its 9,069 datasets.
 
 ### A leaf names its source and no sub-title
@@ -504,7 +509,7 @@ Probe: 2026-11-20, `getTocXml` (`catalogue/toc/xml`), one download, creationDate
 `20261120T1004`: of its 10,454 leaves 265 named another institution in `source`, among them
 "European Environment Agency (EEA)", every `unit` was empty and no leaf held a second
 `downloadLink`. Sample `tests/fixtures/files/toc/ai.xml`. The table of contents fetched on
-2026-12-27 by the same request, `GET catalogue/toc/xml`, creationDate `20261227T1000`, named
+2026-12-28 by the same request, `GET catalogue/toc/xml`, creationDate `20261227T2200`, named
 Eurostat alone on 10,373 of its 10,641 leaves and another institution on 268, 179 of them
 without Eurostat and 89 beside it, and left the `source` of none empty. An English text that
 reads "Eurostat" and nothing more counts as Eurostat alone, a longer one with that word in it

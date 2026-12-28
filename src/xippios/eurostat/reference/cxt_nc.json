@@ -1,7 +1,7 @@
 {
   "param": "product",
   "endpoint": "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_NC",
-  "fetched": "2026-12-27T13:09:29Z",
+  "fetched": "2026-12-28T05:48:11Z",
   "records": [
     {
       "code": "00",

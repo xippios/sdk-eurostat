@@ -50,10 +50,10 @@ decision 1: ``meta.retrieved_at`` is the list's ``fetched``,
 https://github.com/xippios/sdk-eurostat/pull/6) comes from ``reference/lists.json``: for
 the table of contents, its leaves and its folders alike, ``meta.vintage`` is its
 ``creationDate`` as printed
-(``"20261227T1000"``) and ``meta.published_at`` the same time without a zone,
+(``"20261227T2200"``) and ``meta.published_at`` the same time without a zone,
 ``published_at_naive`` set (sdk-core ADR-0041 decision 2); for the Comext base's list of
 its dataflows ``meta.vintage`` is its ``updated`` as printed
-(``"2026-12-03T12:21:11+0100"``) and ``meta.published_at`` the same time with its zone;
+(``"2026-12-28T00:15:50+0100"``) and ``meta.published_at`` the same time with its zone;
 for the categories and the categorisations the time that Eurostat prepared the answer,
 its ``Prepared``, in the same two forms; for a codelist ``meta.vintage`` is its version
 (``"29.0"``) and ``meta.published_at`` its ``LAST_UPDATED`` annotation with the zone Eurostat
