@@ -16,9 +16,9 @@ standard library's ``csv``, never values or sizes typed into a test (conventions
 ``test_documented_shape_*`` read the user guide's SDMX-CSV examples verbatim from the
 snapshot at test time, neither recorded nor hand-written: a dataset whose attributes
 differ from apro_mk_cola's, and its series without observations, as ``detail`` makes them.
-A sample changed in memory to show a refusal, handed straight to the parser, is an input of
-the test, and its test's docstring says so in conventions §10's sentence (sdk-core
-ADR-0064); so is the JSON-stat sample gzip-compressed or cut in memory.
+A sample as it stands, a sample changed in memory and an example of the guide each go straight
+to the parser, so each is an input of the test, and its test's docstring says so in conventions
+§10's sentence (sdk-core ADR-0064).
 """
 
 import csv
@@ -109,6 +109,8 @@ def test_samples_are_the_recorded_bodies() -> None:
 
 @pytest.mark.parametrize("sample", [PLAIN, PACKED], ids=["plain", "gzip"])
 def test_parse_sdmx_csv_reads_every_row_as_printed(sample: Path) -> None:
+    """One row for each line under the header, its fields read from the line's cells. The sample
+    is an input of the test, not an answer from Eurostat."""
     header, table = table_of(text_of(sample))
     time = header.index("TIME_PERIOD")
     rows = list(parse_sdmx_csv(sample))
@@ -140,6 +142,8 @@ def test_parse_sdmx_csv_reads_every_row_as_printed(sample: Path) -> None:
 
 @pytest.mark.parametrize(("plain", "packed"), PAIRS, ids=["main", "comext", "comext-trade"])
 def test_parse_sdmx_csv_reads_gzip_and_plain_alike(plain: Path, packed: Path) -> None:
+    """The gzip sample gives the rows of the plain one. Each sample is an input of the test, not
+    an answer from Eurostat."""
     assert list(parse_sdmx_csv(packed)) == list(parse_sdmx_csv(plain))
 
 
@@ -148,7 +152,8 @@ def test_parse_sdmx_csv_reads_the_rows_through_core(
     sample: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Both files' rows come from core's ``decode_csv``: a plain file by its path, a gzip
-    file as the text stream the parser opens on it, never decompressed to disk."""
+    file as the text stream the parser opens on it, never decompressed to disk. The sample
+    is an input of the test, not an answer from Eurostat."""
     read: list[object] = []
 
     def spy(data: object, **kwargs: object) -> object:
@@ -169,7 +174,8 @@ def test_parse_sdmx_csv_keeps_prodcom_text_values_as_printed(sample: Path) -> No
     """DS-059358's ``indicators`` mix measures with units and flags, and ``OBS_VALUE``
     prints them as text: ``obs_value`` keeps every value as printed, and
     ``obs_value_number`` beside it reads a number and is ``None`` for a text (sdk-core
-    ADR-0060, decisions 1 and 7). Its header ends at ``OBS_VALUE``: no attribute column."""
+    ADR-0060, decisions 1 and 7). Its header ends at ``OBS_VALUE``: no attribute column.
+    The sample is an input of the test, not an answer from Eurostat."""
     header, table = table_of(text_of(sample))
     assert header[-1] == "OBS_VALUE"
     time = header.index("TIME_PERIOD")
@@ -200,7 +206,8 @@ def test_parse_sdmx_csv_keeps_prodcom_text_values_as_printed(sample: Path) -> No
 @pytest.mark.parametrize("sample", [TRADE_PLAIN, TRADE_PACKED], ids=["plain", "gzip"])
 def test_parse_sdmx_csv_reads_comext_trade_rows(sample: Path) -> None:
     """DS-045409's columns: ``partner`` and ``flow`` among the dimensions, monthly periods,
-    every value a number as printed, and no attribute column after ``OBS_VALUE``."""
+    every value a number as printed, and no attribute column after ``OBS_VALUE``. The
+    sample is an input of the test, not an answer from Eurostat."""
     header, table = table_of(text_of(sample))
     assert header[-1] == "OBS_VALUE"
     time = header.index("TIME_PERIOD")
@@ -232,6 +239,9 @@ def test_parse_sdmx_csv_reads_comext_trade_rows(sample: Path) -> None:
 
 
 def test_parse_sdmx_csv_is_a_generator(tmp_path: Path) -> None:
+    """The rows come one by one, and a header without a row, or an empty file, gives none. Each
+    file, a sample, the plain sample's header line alone or an empty text, is an input of the
+    test, not an answer from Eurostat."""
     rows = parse_sdmx_csv(PACKED)
     assert inspect.isgenerator(rows)
     first = next(rows)
@@ -260,7 +270,8 @@ def test_documented_shape_attributes_are_kept_by_their_headers(
 ) -> None:
     """Documented shape, read verbatim from the snapshot at test time; neither recorded nor
     hand-written: ENV_WAT_RES with ``detail=full``, whose attributes are ``OBS_FLAG``,
-    ``LTAA_FLAG`` and ``LTAA``, and with ``detail=dataonly``, which has none."""
+    ``LTAA_FLAG`` and ``LTAA``, and with ``detail=dataonly``, which has none. The guide's
+    example is an input of the test, not an answer from Eurostat."""
     text = documented_lines(heading)
     header, table = table_of(text)
     path = tmp_path / "env_wat_res.csv"
@@ -295,7 +306,8 @@ def test_documented_shape_a_series_without_observations(
     hand-written: ENV_WAT_RES with ``detail=nodata``, one row per series with its
     attributes, and with ``detail=seriesKeysOnly``, its key alone; neither has
     ``TIME_PERIOD`` nor ``OBS_VALUE``, and the dimensions, in lower case, end before the
-    first column in capitals."""
+    first column in capitals. The guide's example is an input of the test, not an answer from
+    Eurostat."""
     text = documented_lines(heading)
     header, table = table_of(text)
     assert "TIME_PERIOD" not in header
@@ -362,7 +374,8 @@ def test_parse_sdmx_csv_refuses_a_row_that_does_not_match_its_header(tmp_path: P
 @pytest.mark.parametrize("sample", ["toc/apro_mk.xml", "codelist/statinfo.json"])
 def test_parse_sdmx_csv_refuses_another_file_kind(sample: str) -> None:
     """The TOC sample, XML, and the codelist sample, JSON on one line, are no SDMX-CSV:
-    refused at the header, before any row."""
+    refused at the header, before any row. The sample is an input of the test, not an answer
+    from Eurostat."""
     path = FIXTURES / "files" / sample
     with pytest.raises(ValidationError, match=rf"^eurostat: {re.escape(path.name)} does not "):
         next(parse_sdmx_csv(path))

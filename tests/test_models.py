@@ -82,6 +82,8 @@ def raw(case: str) -> dict[str, Any]:
 
 
 def cube(case: str) -> Cube:
+    """The recorded answer ``case`` as a ``Cube``. The recorded body, handed to the model
+    straight, is an input of the test, not an answer from Eurostat."""
     return parse(Cube, raw(case), source="eurostat", endpoint="getData")
 
 
@@ -209,8 +211,9 @@ def test_observations_come_in_cube_order(case: str) -> None:
 
 
 def test_dense_value_reads_like_the_sparse_one() -> None:
-    """NOT RECORDED as such: the recorded cube with ``value`` and ``status`` in
-    JSON-stat's dense array form, built in memory; Eurostat serves the sparse form."""
+    """``value`` in JSON-stat's dense array form reads as the sparse form that Eurostat
+    serves. The cube built from a recording is an input of the test, not an answer from
+    Eurostat."""
     sparse = raw("apro_mk_cola_AT_2022_2023")
     cells = 1
     for count in sparse["size"]:
@@ -330,9 +333,9 @@ def test_incoherent_arrays_are_refused(change: Any, message: str) -> None:
     ],
 )
 def test_incoherent_cube_is_refused(change: dict[str, Any], message: str) -> None:
-    """NOT RECORDED: the recorded cube with one member changed in memory. Core's text
-    names the first error's location, type and message, and chains no pydantic error,
-    whose text would quote the input."""
+    """Core's text names the first error's location, type and message, and chains no pydantic
+    error, whose text would quote the input. The recorded cube with one member changed in
+    memory is an input of the test, not an answer from Eurostat."""
     broken = dict(raw("apro_mk_cola_AT_2022_2023"), **change)
     with pytest.raises(ValidationError) as refused:
         parse(Cube, broken, source="eurostat", endpoint="getData")
@@ -383,6 +386,9 @@ def test_leaf_type_holds_the_types_of_a_leaf_in_the_user_guide() -> None:
 
 
 def comext_dataflows() -> tuple[dict[str, Any], DataflowCollection]:
+    """The recorded list of the Comext base's dataflows, and the collection read from it. The
+    recorded body, handed to the model straight, is an input of the test, not an answer from
+    Eurostat."""
     body: dict[str, Any] = json.loads(
         load_fixture(FIXTURES.parent / "dataflow_query" / "comext_all.json").response.body
     )

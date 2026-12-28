@@ -54,8 +54,8 @@ TABLES = "T"
 
 
 def body(wrapper: str) -> str:
-    """The body of a sample, handed to the reader or the cut straight. It is an input of the
-    test there, not an answer from Eurostat."""
+    """The body of a sample, handed to the reader or the cut straight. The body is an input of
+    the test, not an answer from Eurostat."""
     return load_fixture(FIXTURES / wrapper / "all.json").response.body
 
 

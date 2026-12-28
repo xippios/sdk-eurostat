@@ -2254,7 +2254,8 @@ def test_download_dataset_reads_last_update_day_first(cube: str, sample: str) ->
     """The recorded pairs fix the order: the JSON-stat answer's ``updated`` and the
     SDMX-CSV answer's ``LAST UPDATE`` of one dataset, recorded the same day, are one time,
     the CSV's printed day first and without the zone, on either base (apro_mk_cola's
-    05/10/26, DS-059358's 20/10/26, DS-045409's 16/10/26)."""
+    05/10/26, DS-059358's 20/10/26, DS-045409's 16/10/26). The sample, handed to the parser
+    straight, is an input of the test, not an answer from Eurostat."""
     updated = datetime.fromisoformat(recorded_updated(cube))
     printed = next(parse_sdmx_csv(FIXTURES / "files" / "sdmx-csv" / f"{sample}.csv"))
     assert printed.last_update == updated.replace(tzinfo=None)
@@ -2600,7 +2601,9 @@ def download_slice(tmp_path: Path, **settings: Any) -> tuple[Path, Any]:
 
 
 def recorded_rows(case: str, tmp_path: Path) -> list[models.SdmxCsvRow]:
-    """The rows of the recorded SDMX-CSV answer ``case``, written to a file as it came."""
+    """The rows of the recorded SDMX-CSV answer ``case``, written to a file as it came. The
+    recorded body, handed to the parser straight, is an input of the test, not an answer from
+    Eurostat."""
     path = tmp_path / f"{case}.csv"
     path.write_bytes(recorded_data(case).response.content)
     return list(parse_sdmx_csv(path))
