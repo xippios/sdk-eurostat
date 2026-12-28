@@ -4,6 +4,80 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.5.1] - 2026-12-28
+
+### Added
+
+- `api.sdmx.category_scheme_query` and `api.sdmx.categorisation_query` call the SDMX 2.1 API's `categorySchemeQuery`
+  and `categorisationQuery`, `category_scheme_query("ESTAT", "all")` for every category scheme, and return core's
+  `Answer` around an `SdmxStructure`.
+  That model gains `category_schemes`, `categorisations` and `prepared`, the time that Eurostat prepared the answer,
+  and holds the new models `SdmxCategoryScheme`, `SdmxCategory`, `SdmxCategorisation` and `SdmxCategoryRef`.
+  `category_scheme_path` and `categorisation_path` give the operations' paths, and `CATEGORY_SCHEME_ENDPOINT` and
+  `CATEGORISATION_ENDPOINT` their names.
+  (https://github.com/xippios/sdk-eurostat/issues/182)
+- `folders()`, `categories()` and `categorisations()` of `xippios.eurostat.params` return the packaged records that
+  `list_folders`, `list_categories` and `list_categorisations` search, each a `Folder`, a `SchemeCategory` or a
+  `Categorisation`, new models of `xippios.eurostat.models`.
+  The constants `FOLDERS`, `CATEGORIES` and `CATEGORISATIONS` name the lists, as in `packaged(FOLDERS)`.
+  `ListInfo` gains `prepared`, the time that Eurostat prepared the answer behind the categories or the
+  categorisations, which is `None` for every other list.
+  (https://github.com/xippios/sdk-eurostat/issues/182)
+- `list_datasets` answers a leaf's `source`, the institution that Eurostat names for its data: Eurostat itself on
+  most leaves and another one, alone or beside it, on some.
+  The text comes in English as Eurostat prints it, `search` does not read it, and the package does not judge a
+  dataset's reuse by it.
+  (https://github.com/xippios/sdk-eurostat/issues/169)
+- `list_categories` and `list_categorisations` answer Eurostat's navigation tree, with what the table of
+  contents lacks: the tree of pre-defined tables, the saved extractions of a dataset and the links to the
+  Comext base's datasets.
+  Both read copies that ship with the package, without a request, and `search` narrows what they answer.
+  The MCP tools are `eurostat_list_categories` and `eurostat_list_categorisations`.
+  (https://github.com/xippios/sdk-eurostat/issues/168)
+- `list_folders` finds the folders of Eurostat's table of contents, each with its code, its English title and the code
+  of the folder above it, from the package's copy and without a request.
+  Its `search` keeps a folder whose code, title or folder above holds the text, and the MCP tool is
+  `eurostat_list_folders`.
+  (https://github.com/xippios/sdk-eurostat/issues/154)
+- `list_datasets` answers a leaf's `short_description`, the English text that says what a pre-defined table
+  shows, and its `folder`, the code of the folder the leaf stands in.
+  The text comes as Eurostat prints it, with HTML in some, and is `None` on every dataset.
+  The package's copy of the table of contents is fetched anew with them, so datasets that Eurostat added since 0.5.0 are
+  found too and those it removed are gone.
+  (https://github.com/xippios/sdk-eurostat/issues/155)
+
+### Changed
+
+- Over MCP a page of `eurostat_list_datasets` holds fewer leaves, about 100 on the first one without `search` where it
+  held about 120, since each leaf carries its short description, its folder and its source too.
+  The cap is still 200 rows or 64 KB, and the note of a cut answer names the `offset` to continue with, as before.
+  (https://github.com/xippios/sdk-eurostat/issues/182)
+- Every packaged list is fetched anew, on 2026-12-28.
+  `list_dataflows` answers newer times of update for ten of the Comext base's eleven dataflows, `update_data` and
+  `update_structure` of 2026-12-15 or 2026-12-16. Every codelist but UNIT and CXT_NC keeps the codes and the labels
+  that it had in 0.5.0, CXT_INDICATORS at version 54.0 where it was 51.0.
+  (https://github.com/xippios/sdk-eurostat/issues/157)
+- The tests say in their docstrings which recorded body, sample or text is an input of the test, also where a route of
+  the same test serves it, and which answer is composed for it. A comment in `models.py` names the four queries whose
+  SDMX-ML messages the package reads. No answer of the package changes.
+  (https://github.com/xippios/sdk-eurostat/issues/177, https://github.com/xippios/sdk-eurostat/issues/188)
+- `CLAUDE.md` names the packaged lists beside the codelists and the ones that a refresh fetches together, the
+  notes that `docs/upstream/OBSERVED.md` gained, and the samples and tasks of Eurostat's navigation tree.
+  No answer of the package changes.
+  (https://github.com/xippios/sdk-eurostat/issues/162)
+- The README's scope leaves out the SDMX 2.1 API's `dataStructureQuery` and `conceptSchemeQuery`, which repeat
+  what `get_dataset_structure` reads already, so 13 of the main base's 24 documented operations are in scope.
+  (https://github.com/xippios/sdk-eurostat/issues/161)
+- The packaged codelists UNIT and CXT_NC hold what Eurostat served on 2026-12-28, at versions 86.0 and 12.0.
+  UNIT gains `C_RCH_M` and `C_RCH_A`, the contributions to the monthly and to the annual rate of change, which
+  `get_data` now takes in a `unit` filter. CXT_NC, the products of the Comext trade datasets, gains 33 codes, and
+  154 of its codes have a new label.
+  (https://github.com/xippios/sdk-eurostat/issues/152)
+- The README's scope leaves out the Statistics API's `getGeoCategoricalResponse` and
+  `getCountryLabelResponse`, which Eurostat no longer supports. `get_data` with `geo_level` answers the geo
+  codes of one level that a dataset holds, and `list_codes("geo")` a country's label.
+  (https://github.com/xippios/sdk-eurostat/issues/160)
+
 ## [0.5.0] - 2026-12-04
 
 ### Added
