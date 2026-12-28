@@ -82,7 +82,9 @@ def recorded_url(endpoint: str, case: str) -> str:
 
 
 def sample_values() -> dict[str, list[str]]:
-    """The values of each dimension in DS-045409's sample, read by the parser."""
+    """The values of each dimension in DS-045409's sample, read by the parser. Also where a
+    route replays the same answer, the recorded body handed to the parser here is an input of
+    the test, not an answer from Eurostat."""
     structure = read_structure(
         recorded_body(CONSTRAINT, "DS-045409"), endpoint="contentConstraintQuery"
     )
