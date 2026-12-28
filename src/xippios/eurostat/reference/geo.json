@@ -1,7 +1,7 @@
 {
   "param": "geo",
   "endpoint": "sdmx/2.1/codelist/ESTAT/GEO",
-  "fetched": "2026-12-03T11:28:24Z",
+  "fetched": "2026-12-28T05:47:31Z",
   "records": [
     {
       "code": "EUR",

@@ -1,5 +1,5 @@
 {
-  "fetched": "2026-12-27T17:39:23Z",
+  "fetched": "2026-12-28T05:49:04Z",
   "lists": [
     {
       "name": "toc",
@@ -8,7 +8,7 @@
       "label": null,
       "version": null,
       "LAST_UPDATED": null,
-      "creationDate": "20261227T1000",
+      "creationDate": "20261227T2200",
       "updated": null,
       "Prepared": null,
       "count": 10641
@@ -186,8 +186,8 @@
       "kind": "codelist",
       "id": "CXT_INDICATORS",
       "label": "INDICATORS",
-      "version": "51.0",
-      "LAST_UPDATED": "2026-11-27T23:00:00+0100",
+      "version": "54.0",
+      "LAST_UPDATED": "2026-12-16T11:00:00+0100",
       "creationDate": null,
       "updated": null,
       "Prepared": null,
@@ -237,7 +237,7 @@
       "version": null,
       "LAST_UPDATED": null,
       "creationDate": null,
-      "updated": "2026-12-03T12:21:11+0100",
+      "updated": "2026-12-28T00:15:50+0100",
       "Prepared": null,
       "count": 11
     },
@@ -248,7 +248,7 @@
       "label": null,
       "version": null,
       "LAST_UPDATED": null,
-      "creationDate": "20261227T1000",
+      "creationDate": "20261227T2200",
       "updated": null,
       "Prepared": null,
       "count": 1959
@@ -262,7 +262,7 @@
       "LAST_UPDATED": null,
       "creationDate": null,
       "updated": null,
-      "Prepared": "2026-12-27T11:15:59.147+01:00",
+      "Prepared": "2026-12-27T23:15:45.076+01:00",
       "count": 2142
     },
     {
@@ -274,7 +274,7 @@
       "LAST_UPDATED": null,
       "creationDate": null,
       "updated": null,
-      "Prepared": "2026-12-27T11:03:14.44+01:00",
+      "Prepared": "2026-12-27T23:03:15.927+01:00",
       "count": 11388
     }
   ]

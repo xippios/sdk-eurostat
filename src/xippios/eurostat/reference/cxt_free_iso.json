@@ -1,7 +1,7 @@
 {
   "param": "reporter",
   "endpoint": "https://ec.europa.eu/eurostat/api/comext/dissemination/sdmx/2.1/codelist/ESTAT/CXT_FREE_ISO",
-  "fetched": "2026-12-03T11:28:58Z",
+  "fetched": "2026-12-28T05:48:15Z",
   "records": [
     {
       "code": "AD",

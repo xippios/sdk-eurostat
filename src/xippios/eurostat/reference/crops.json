@@ -1,7 +1,7 @@
 {
   "param": "crops",
   "endpoint": "sdmx/2.1/codelist/ESTAT/CROPS",
-  "fetched": "2026-12-03T11:28:29Z",
+  "fetched": "2026-12-28T05:47:34Z",
   "records": [
     {
       "code": "CRP",
