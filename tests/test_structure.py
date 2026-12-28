@@ -271,7 +271,8 @@ the test, not an answer from Eurostat."""
 def test_a_document_type_is_refused_before_anything_is_expanded_or_read(content: bytes) -> None:
     """The refusal comes at the declaration: an entity that ElementTree would expand, or an
     external one it would leave undefined, never reaches the tree, and the error is the
-    package's, not a parse error of what follows."""
+    package's, not a parse error of what follows. The document is an input of the test, not an
+    answer from Eurostat."""
     with pytest.raises(ValidationError) as refused:
         read_structure(content, endpoint="dataflowQuery")
     assert str(refused.value) == (
@@ -310,7 +311,8 @@ and one that expands the entities some 40 ms or more."""
 @pytest.mark.parametrize("content", EXPANDING.values(), ids=EXPANDING.keys())
 def test_a_document_type_is_refused_before_its_entities_are_declared(content: bytes) -> None:
     """The parse stops where the declaration starts, before its internal subset: its time is
-    that of the prolog, never that of the entities the declaration would expand."""
+    that of the prolog, never that of the entities the declaration would expand. The document
+    is an input of the test, not an answer from Eurostat."""
     times = []
     for _ in range(5):
         start = time.perf_counter()
@@ -361,7 +363,7 @@ def test_an_encoding_python_does_not_read_is_refused(encoding: str) -> None:
     ids=["cut", "empty", "a page"],
 )
 def test_what_is_no_structure_message_is_refused(content: bytes, reason: str) -> None:
-    """A text built for the test, an input of the test, not an answer from Eurostat."""
+    """The text, built for the test, is an input of the test, not an answer from Eurostat."""
     with pytest.raises(ValidationError, match=f"^eurostat dataflowQuery: {reason}"):
         read_structure(content, endpoint="dataflowQuery")
 

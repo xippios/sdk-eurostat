@@ -132,6 +132,8 @@ def in_english(element: ET.Element, name: str) -> str | None:
 
 
 def statinfo() -> tuple[dict[str, Any], Codelist]:
+    """The STATINFO sample, and the ``Codelist`` read from it. The sample, handed to the model
+    straight, is an input of the test, not an answer from Eurostat."""
     payload: dict[str, Any] = json.loads(CODELIST_SAMPLE.read_text(encoding="utf-8"))
     return payload, parse(Codelist, payload, source="eurostat", endpoint="codeListQuery")
 
@@ -266,6 +268,9 @@ def test_the_readme_example_shows_the_first_packaged_geo_record() -> None:
 
 
 def test_read_toc_reads_every_leaf_with_its_folders() -> None:
+    """Each leaf of the sample is a ``Dataset`` with its code, its title, its two dates and the
+    folders above it, top first. The sample is an input of the test, not an answer from
+    Eurostat."""
     toc = script.read_toc(TOC_SAMPLE)
     assert re.fullmatch(r"\d{8}T\d{4}", toc.creation_date)
     leaves: list[Dataset] = toc.leaves
@@ -284,7 +289,8 @@ def test_read_toc_reads_a_leaf_s_dates_day_first() -> None:
     """A leaf's ``lastUpdate`` and ``lastModified`` as the samples print them, ``"17.11.2026"``,
     read into a ``date`` day first: the samples hold a day past 12, which no other order
     reads, and each leaf's dates are its printed day, month and year (conventions §3;
-    https://github.com/xippios/sdk-usda-esr/issues/60, part 3)."""
+    https://github.com/xippios/sdk-usda-esr/issues/60, part 3). Each sample is an input of the
+    test, not an answer from Eurostat."""
     printed: list[tuple[str, str]] = []
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         leaves = script.read_toc(sample).leaves
@@ -305,7 +311,8 @@ def test_read_toc_reads_a_leaf_s_dates_day_first() -> None:
 
 def test_read_toc_reads_a_table_under_a_dataset_after_it() -> None:
     """A pre-defined table filed under a dataset: its path ends with the dataset's title,
-    and it follows the dataset, in the tree's order."""
+    and it follows the dataset, in the tree's order. The sample is an input of the test, not
+    an answer from Eurostat."""
     leaves: list[Dataset] = script.read_toc(TOC_SAMPLE).leaves
     tables = [index for index, leaf in enumerate(leaves) if leaf.type == LeafType.TABLE]
     assert tables, "the sample keeps a table under a dataset"
@@ -323,7 +330,8 @@ def test_read_toc_reads_a_table_under_a_dataset_after_it() -> None:
 def test_read_toc_reads_a_leaf_that_prints_no_number_of_values() -> None:
     """A leaf whose ``values`` element is empty, as upstream printed a pre-defined table,
     reads with ``values`` ``None`` and its other fields as printed
-    (https://github.com/xippios/sdk-eurostat/issues/72)."""
+    (https://github.com/xippios/sdk-eurostat/issues/72). The sample is an input of the test,
+    not an answer from Eurostat."""
     values = script._tag("values")
     printed = [
         leaf.findtext(script.CODE)
@@ -343,7 +351,8 @@ def test_read_toc_reads_a_leaf_that_prints_no_number_of_values() -> None:
 
 def test_toc_list_writes_an_absent_number_of_values_as_null(tmp_path: Path) -> None:
     """The packaged table keeps the leaf: ``values`` is written as ``null`` under its
-    upstream name and read back as ``None``."""
+    upstream name and read back as ``None``. The sample is an input of the test, not an
+    answer from Eurostat."""
     toc = script.read_toc(TOC_SAMPLE_WITHOUT_VALUES)
     script.toc_list(toc, FETCHED).write(tmp_path / "toc.json")
     written = json.loads((tmp_path / "toc.json").read_text(encoding="utf-8"))
@@ -363,7 +372,8 @@ async def test_list_datasets_tool_serves_an_absent_number_of_values_as_null(
     """``eurostat_list_datasets`` serves the leaf with every field, ``values`` ``null``.
 
     The table is the one the script packages from the sample, in place of the package's
-    own, so the test holds whatever leaves a refresh packages."""
+    own, so the test holds whatever leaves a refresh packages. The sample is an input of the
+    test, not an answer from Eurostat."""
     toc = script.read_toc(TOC_SAMPLE_WITHOUT_VALUES)
     script.toc_list(toc, FETCHED).write(tmp_path / "toc.json")
     packaged = PackagedList.model_validate_json((tmp_path / "toc.json").read_text(encoding="utf-8"))
@@ -382,7 +392,8 @@ async def test_list_datasets_tool_serves_an_absent_number_of_values_as_null(
 def test_read_toc_reads_the_link_to_a_leaf_s_explanation() -> None:
     """A leaf's ``metadata`` element in the ``html`` format, the page that explains the
     dataset, as printed, and ``None`` where a leaf prints none
-    (https://github.com/xippios/sdk-eurostat/issues/40)."""
+    (https://github.com/xippios/sdk-eurostat/issues/40). Each sample is an input of the test,
+    not an answer from Eurostat."""
     metadata = script._tag("metadata")
     linked = 0
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
@@ -407,7 +418,8 @@ def test_read_toc_reads_the_link_to_a_leaf_s_explanation() -> None:
 def test_read_toc_reads_every_folder_with_the_one_above_it(sample: Path) -> None:
     """Each ``branch`` of the tree is a ``Folder``, in the tree's order: its code, its English
     title and the code of the folder above it, ``None`` at the top
-    (https://github.com/xippios/sdk-eurostat/issues/154)."""
+    (https://github.com/xippios/sdk-eurostat/issues/154). The sample is an input of the test,
+    not an answer from Eurostat."""
     folders = script.read_toc(sample).folders
     assert [(folder.code, folder.title, folder.parent) for folder in folders] == [
         (code_of(element), in_english(element, "title"), code_of(above))
@@ -423,7 +435,8 @@ def test_read_toc_reads_every_folder_with_the_one_above_it(sample: Path) -> None
 def test_read_toc_reads_the_folder_a_leaf_stands_in() -> None:
     """A leaf's ``folder`` is the code of the nearest folder above it, one of the tree's
     folders; a pre-defined table under a dataset stands in that dataset's folder
-    (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    (https://github.com/xippios/sdk-eurostat/issues/155). Each sample is an input of the test,
+    not an answer from Eurostat."""
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         toc = script.read_toc(sample)
         assert [leaf.folder for leaf in toc.leaves] == [
@@ -441,7 +454,8 @@ def test_read_toc_reads_the_folder_a_leaf_stands_in() -> None:
 def test_read_toc_reads_the_short_description_in_english_as_printed() -> None:
     """A leaf's ``shortDescription`` in English, the text as Eurostat prints it, the HTML it
     may hold among it, and ``None`` where the element is empty, as on the samples' datasets
-    (https://github.com/xippios/sdk-eurostat/issues/155)."""
+    (https://github.com/xippios/sdk-eurostat/issues/155). Each sample is an input of the test,
+    not an answer from Eurostat."""
     described = 0
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         elements = [element for element in folder_above(sample) if element.tag == script.LEAF]
@@ -457,7 +471,8 @@ def test_read_toc_reads_the_short_description_in_english_as_printed() -> None:
 
 def test_read_toc_reads_the_source_in_english_as_printed() -> None:
     """A leaf's ``source`` in English, the institution that Eurostat names for its data, on
-    each leaf of the samples (https://github.com/xippios/sdk-eurostat/issues/169)."""
+    each leaf of the samples (https://github.com/xippios/sdk-eurostat/issues/169). Each sample
+    is an input of the test, not an answer from Eurostat."""
     for sample in (TOC_SAMPLE, TOC_SAMPLE_WITHOUT_VALUES):
         elements = [element for element in folder_above(sample) if element.tag == script.LEAF]
         leaves = script.read_toc(sample).leaves
@@ -489,6 +504,9 @@ def test_read_toc_keeps_the_names_of_other_institutions_whole() -> None:
 
 
 def test_toc_parser_reads_a_stream_in_pieces() -> None:
+    """The sample fed in pieces, the first up to the end of its root's tag, reads as
+    ``read_toc`` reads the file. The sample is an input of the test, not an answer from
+    Eurostat."""
     data = TOC_SAMPLE.read_bytes()
     root_tag_end = data.index(b">", data.index(b"<nt:tree")) + 1
     parser = script.TocParser()
@@ -503,12 +521,17 @@ def test_toc_parser_reads_a_stream_in_pieces() -> None:
 
 
 def test_toc_parser_refuses_another_document() -> None:
+    """An HTML page is no table of contents. The page is an input of the test, not an answer
+    from Eurostat."""
     parser = script.TocParser()
     with pytest.raises(ValueError, match="not the table of contents"):
         parser.feed(b"<html><body/></html>")
 
 
 def test_toc_list_is_a_packaged_list_of_the_leaves(tmp_path: Path) -> None:
+    """The leaves are a packaged list, each record its ``Dataset`` whole, with the TOC's
+    ``creationDate`` in its record of the index. The sample is an input of the test, not an
+    answer from Eurostat."""
     toc = script.read_toc(TOC_SAMPLE)
     script.toc_list(toc, FETCHED).write(tmp_path / "toc.json")
     written = json.loads((tmp_path / "toc.json").read_text(encoding="utf-8"))
@@ -560,7 +583,7 @@ def test_toc_list_writes_the_packaged_toc_again_unchanged(tmp_path: Path) -> Non
 def test_folder_list_is_a_packaged_list_of_the_folders(tmp_path: Path) -> None:
     """The folders are a packaged list of their own, from the operation the leaves come from,
     each record its ``Folder`` whole, with the TOC's ``creationDate`` in its record of the
-    index."""
+    index. The sample is an input of the test, not an answer from Eurostat."""
     toc = script.read_toc(TOC_SAMPLE)
     script.folder_list(toc, FETCHED).write(tmp_path / "folders.json")
     written = json.loads((tmp_path / "folders.json").read_text(encoding="utf-8"))
@@ -807,7 +830,9 @@ def test_the_folders_are_fetched_with_the_toc_alone(respx_mock: respx.MockRouter
 
 
 def tree(wrapper: str) -> SdmxStructure:
-    """The structures of a sample of the navigation tree, read as the wrapper reads them."""
+    """The structures of a sample of the navigation tree, read as the wrapper reads them. The
+    sample, handed to the reader straight, is an input of the test, not an answer from
+    Eurostat."""
     fixture = load_fixture(ROOT / "tests" / "fixtures" / wrapper / "all.json")
     return read_structure(fixture.response.content, endpoint=wrapper)
 
@@ -980,8 +1005,10 @@ def test_an_answer_without_the_tree_writes_nothing(
     other: str,
     refusal: str,
 ) -> None:
-    """NOT RECORDED: a message built for the test that holds no structure (conventions §10,
-    kind 4). An answer without a row would empty the copy, so the run stops."""
+    """NOT RECORDED: a message that holds no structure, composed of the root element alone that
+    the user guide's SDMX 2.1 page (``sdmx2.1.md``) prints and the recorded structure messages
+    have (conventions §10, kind 2). An answer without a row would empty the copy, so the run
+    stops."""
     replay_fixture(other, "all")
     message = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"
     respx_mock.get(f"{BASE_URL}/{path}").mock(
@@ -1067,7 +1094,7 @@ def test_samples_readme_keeps_the_rows_the_script_does_not_cut(
     """``--samples`` writes its samples and rewrites the rows of the kinds it cuts
     (``toc/``, ``codelist/``) and keeps the others, the ``sdmx-csv/`` and ``json-stat/``
     bodies of the recorded ``dataQuery`` exchanges; the committed README is what the script
-    writes."""
+    writes. The new sample's text is an input of the test, not an answer from Eurostat."""
     committed = (SAMPLES / "README.md").read_text(encoding="utf-8")
     assert committed.startswith(script.SAMPLES_README)
     rows = [line for line in committed.splitlines() if line.startswith("| `")]

@@ -440,7 +440,8 @@ def test_a_user_guide_page_the_converter_does_not_recognise_stops_the_run(
 
 
 def test_the_data_query_pages_statement_of_the_key_order_is_checked() -> None:
-    """The recorded page states the key's order; a page without it stops the run."""
+    """The recorded page states the key's order; a page without it stops the run. Each page is
+    an input of the test, not an answer from Eurostat."""
     page = f"user-guide/{script.KEY_ORDER_PAGE}.md"
     script.check_key_order((UPSTREAM / page).read_bytes())
     with pytest.raises(SystemExit, match="key parameter defines"):
@@ -494,11 +495,15 @@ WADL_PAGE = Page(f"{API}statistics/1.0/statistics-rest.wadl", "api/statistics-re
 
 
 def test_a_wadl_in_another_order_is_kept_as_recorded() -> None:
+    """The same elements in another order are no change. Each WADL text is an input of the test,
+    not an answer from Eurostat."""
     assert script.canonical(WADL_PAGE, REORDERED) == script.canonical(WADL_PAGE, WADL)
     assert script.kept_as_recorded(WADL_PAGE, WADL, REORDERED) == WADL
 
 
 def test_a_wadl_with_a_line_under_another_parent_is_written_as_fetched() -> None:
+    """A line under another parent is a change, written as fetched, as is a file that the
+    snapshot lacks. Each WADL text is an input of the test, not an answer from Eurostat."""
     assert script.canonical(WADL_PAGE, MOVED) != script.canonical(WADL_PAGE, WADL)
     assert script.kept_as_recorded(WADL_PAGE, WADL, MOVED) == MOVED
     assert script.kept_as_recorded(WADL_PAGE, None, REORDERED) == REORDERED
@@ -507,7 +512,8 @@ def test_a_wadl_with_a_line_under_another_parent_is_written_as_fetched() -> None
 def test_reduce_reads_the_recorded_wadl_under_the_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``reduce`` compares an answer with the file the snapshot holds now."""
+    """``reduce`` compares an answer with the file the snapshot holds now. Each WADL text is an
+    input of the test, not an answer from Eurostat."""
     (tmp_path / "api").mkdir()
     (tmp_path / "api" / "statistics-rest.wadl").write_bytes(WADL)
     monkeypatch.setattr(script, "OUT", tmp_path)
@@ -516,6 +522,8 @@ def test_reduce_reads_the_recorded_wadl_under_the_snapshot(
 
 
 def test_a_document_that_is_no_wadl_is_compared_byte_for_byte() -> None:
+    """``canonical`` and ``reduce`` leave a document that is no WADL file as it is. Each document
+    is an input of the test, not an answer from Eurostat."""
     page = declared(f"{API}swagger-ui/sdmx-rest.yaml")
     assert script.canonical(page, REORDERED) == REORDERED
     assert script.reduce(page, kept(page)) == (UPSTREAM / "api" / "sdmx-rest.yaml").read_bytes()
