@@ -781,8 +781,8 @@ def test_only_the_toc_writes_its_leaves_and_its_folders_from_one_request(
     and row kept as committed. Naming either list refreshes both, since a leaf names its folder
     by its code, and the run needs no ``folders.json`` before it, as the first one had none.
     The route serves the TOC sample (conventions §10, kind 3). The same sample, handed to
-    ``read_toc`` straight for the rows and the records expected, is an input of the test, not an
-    answer from Eurostat."""
+    ``read_toc`` straight for the leaves, the folders and the two records expected, is an input
+    of the test, not an answer from Eurostat."""
     route = serve_toc(respx_mock)
     (copied_package / "folders.json").unlink(missing_ok=True)
     before = files_of(copied_package)
@@ -1196,8 +1196,8 @@ def test_only_two_lists_writes_their_files_their_records_and_their_rows(
     rows, the TOC's folders with them, and the script's ``after`` their records in
     ``lists.json``, every other file, record and row kept as committed, and the index's
     ``fetched`` the latest of all. The routes serve both samples (conventions §10, kind 3). The
-    same TOC sample, handed to ``read_toc`` straight for the rows and the records expected, is
-    an input of the test, not an answer from Eurostat."""
+    same TOC sample, handed to ``read_toc`` straight for the leaves and for the TOC's and the
+    folders' records expected, is an input of the test, not an answer from Eurostat."""
     toc_route = serve_toc(respx_mock)
     codelist_route = serve_statinfo(respx_mock)
     before = files_of(copied_package)
