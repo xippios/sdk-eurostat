@@ -726,7 +726,9 @@ def test_only_the_comext_list_writes_its_file_its_record_and_its_row(
     copied_package: Path, replay_fixture: ReplayFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """``--only comext_dataflows``, offline: one request, the list's file, its record in
-    ``lists.json`` and its provenance row, every other file, record and row kept."""
+    ``lists.json`` and its provenance row, every other file, record and row kept. The route
+    replays the recorded answer. The same body, handed to core's ``parse`` straight for the
+    record expected, is an input of the test, not an answer from Eurostat."""
     replay_fixture("dataflow_query", "comext_all")
     before = files_of(copied_package)
     index_before = json.loads(before["lists.json"])
@@ -777,7 +779,10 @@ def test_only_the_toc_writes_its_leaves_and_its_folders_from_one_request(
     """``--only toc``, offline: one request, whose answer gives ``toc.json`` and
     ``folders.json``, their records in ``lists.json`` and their rows, every other file, record
     and row kept as committed. Naming either list refreshes both, since a leaf names its folder
-    by its code, and the run needs no ``folders.json`` before it, as the first one had none."""
+    by its code, and the run needs no ``folders.json`` before it, as the first one had none.
+    The route serves the TOC sample (conventions §10, kind 3). The same sample, handed to
+    ``read_toc`` straight for the rows and the records expected, is an input of the test, not an
+    answer from Eurostat."""
     route = serve_toc(respx_mock)
     (copied_package / "folders.json").unlink(missing_ok=True)
     before = files_of(copied_package)
@@ -813,7 +818,9 @@ def test_only_the_toc_writes_its_leaves_and_its_folders_from_one_request(
 
 def test_the_folders_are_fetched_with_the_toc_alone(respx_mock: respx.MockRouter) -> None:
     """The folders' declared fetch sends nothing: it reads the TOC that the run fetched before
-    it, and stops the run where there is none."""
+    it, and stops the run where there is none. The route serves the TOC sample (conventions
+    §10, kind 3). The same sample, handed to ``read_toc`` straight for the folders expected, is
+    an input of the test, not an answer from Eurostat."""
     script.RUN.start(samples=False)
     with pytest.raises(SystemExit, match=r"cut from the table of contents .* Nothing was written"):
         sync(LISTED[FOLDERS].fetch)()
@@ -1188,7 +1195,9 @@ def test_only_two_lists_writes_their_files_their_records_and_their_rows(
     ``codeListQuery`` answers the STATINFO sample. The frame writes both files and their
     rows, the TOC's folders with them, and the script's ``after`` their records in
     ``lists.json``, every other file, record and row kept as committed, and the index's
-    ``fetched`` the latest of all."""
+    ``fetched`` the latest of all. The routes serve both samples (conventions §10, kind 3). The
+    same TOC sample, handed to ``read_toc`` straight for the rows and the records expected, is
+    an input of the test, not an answer from Eurostat."""
     toc_route = serve_toc(respx_mock)
     codelist_route = serve_statinfo(respx_mock)
     before = files_of(copied_package)

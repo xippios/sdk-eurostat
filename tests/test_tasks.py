@@ -2733,7 +2733,9 @@ def test_download_dataset_in_json_stat_reads_its_release_from_updated(
     replay_fixture: ReplayFixture, tmp_path: Path
 ) -> None:
     """``format="JSON"`` writes the JSON-stat dataset, which ``parse_json_stat`` reads
-    whole, and the release is its ``updated``, as printed and with Eurostat's zone."""
+    whole, and the release is its ``updated``, as printed and with Eurostat's zone. The route
+    replays the recorded answer. The same body, handed to ``Cube`` straight for the dataset
+    expected, is an input of the test, not an answer from Eurostat."""
     case = f"{MILK_SLICE}_json"
     replay_fixture(DATA_QUERY, case)
     dest, result = download_slice(tmp_path, format="JSON")
